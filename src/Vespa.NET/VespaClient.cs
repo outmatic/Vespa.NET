@@ -23,7 +23,6 @@ namespace Vespa;
 public sealed partial class VespaClient : IVespaClient
 {
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly ILogger<VespaClient>? _logger;
     private readonly Lazy<AdminOperations> _admin;
     private readonly bool _ownsHttpClient;
@@ -119,8 +118,8 @@ public sealed partial class VespaClient : IVespaClient
         X509Certificate2? ownedCertificate = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
-        _options.Validate();
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
         _logger = logger;
         _ownsHttpClient = ownsHttpClient;
         _ownedCertificate = ownedCertificate;
@@ -174,7 +173,7 @@ public sealed partial class VespaClient : IVespaClient
         Feed = new FeedOperations(Documents, options, logger);
 
         if (_logger != null)
-            LogInitialized(_logger, _options.Endpoint);
+            LogInitialized(_logger, options.Endpoint);
     }
 
     private static HttpClient CreateOwnedHttpClient(

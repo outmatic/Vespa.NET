@@ -167,7 +167,7 @@ public sealed partial class DocumentOperations
             var endedWithContinuation = false;
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var reader = new StreamReader(stream);
+            using var reader = new StreamReader(stream, leaveOpen: true);
 
             while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {

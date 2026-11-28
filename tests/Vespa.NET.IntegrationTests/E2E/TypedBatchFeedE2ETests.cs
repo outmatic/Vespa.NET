@@ -33,7 +33,7 @@ public sealed class TypedBatchFeedE2ETests(VespaFixture fixture)
         };
         var recorder = new RecordingHandler(VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options));
         using var http = new HttpClient(recorder);
-        await using var client = new VespaClient(http, options);
+        using var client = new VespaClient(http, options);
 
         try
         {

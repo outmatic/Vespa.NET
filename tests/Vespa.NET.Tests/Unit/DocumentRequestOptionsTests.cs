@@ -259,6 +259,29 @@ public class DocumentRequestOptionsTests
     }
 
     [Fact]
+    public async Task VisitJsonlAsync_StoppingEarly_DisposesStreamAsynchronouslyFirst()
+    {
+        var stream = new DisposalTrackingStream("""{"put":"id:test:music::1","fields":{"title":"Song A"}}"""u8.ToArray());
+        var content = new StreamContent(stream);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/jsonl");
+        _mockHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+
+        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        var ops = new DocumentOperations(http, _options);
+
+        await foreach (var doc in ops.VisitJsonlAsync<Dictionary<string, object>>("music"))
+        {
+            Assert.Equal("1", doc.Id);
+            break;
+        }
+
+        Assert.True(stream.FirstDisposeWasAsync);
+    }
+
+    [Fact]
     public async Task VisitJsonlAsync_ParsesRealStreamFormat()
     {
         // Real document/v1 stream=true lines use "put", interleaved with continuation
@@ -456,5 +479,23 @@ public class DocumentRequestOptionsTests
         Assert.NotNull(capturedUrl);
         Assert.Contains("stream=true", capturedUrl);
         Assert.DoesNotContain("wantedDocumentCount", capturedUrl);
+    }
+
+    private sealed class DisposalTrackingStream(byte[] data) : MemoryStream(data)
+    {
+        public bool? FirstDisposeWasAsync { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                FirstDisposeWasAsync ??= false;
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            FirstDisposeWasAsync ??= true;
+            return base.DisposeAsync();
+        }
     }
 }
