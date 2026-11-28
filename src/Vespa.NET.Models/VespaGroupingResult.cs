@@ -110,6 +110,7 @@ public sealed record GroupingSearchResponse<T>(
     public TypedGroupingSearchResponse<T> AsTyped()
     {
         var projection = new TypedGroupingProjection<T>();
+
         return new(Hits, [.. GroupingResults.Select(projection.List)], TotalCount, Timing, ContinuationTokens)
         {
             GroupingRoots = [.. GroupingRoots.Select(projection.Group)],

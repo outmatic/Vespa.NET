@@ -34,6 +34,7 @@ public static class VespaSchemaBuilder
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(options);
+
         return SchemaEmitter.Emit(SchemaModelBuilder.Build(type, GetProperties, options.RankProfiles?.GetValueOrDefault(type)));
     }
 

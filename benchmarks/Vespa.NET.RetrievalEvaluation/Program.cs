@@ -29,6 +29,7 @@ if (args.Length == 0 || args is ["--help"])
         Writes complete rankings to results.json for scripts/retrieval-quality.py report.
         Nothing deploys, feeds, downloads or deletes by default. See docs/retrieval-quality.md.
         """);
+
     return;
 }
 
@@ -174,6 +175,7 @@ await WaitUntilAsync(async () =>
         Hits = 0
     }, ct);
     CheckResponse(response);
+
     return response.Root.Fields?.TotalCount == corpus.Documents.Length;
 }, "complete corpus visibility");
 
@@ -182,6 +184,7 @@ if (flags.Contains("--ann"))
     await AnnEvaluation.RunAsync(client, corpus, runId, datasetSha256, configurations, k, scopes, explorations,
         repeats, warmup, flags.Contains("--trace-only"), output, values.GetValueOrDefault("--server-label"), schemaText, ct);
     Console.WriteLine("Completed ANN evaluation: " + Path.GetFullPath(output));
+
     return;
 }
 if (flags.Contains("--latency"))
@@ -190,6 +193,7 @@ if (flags.Contains("--latency"))
         flags.Contains("--trace-only"), output, values.GetValueOrDefault("--server-label"), schemaText,
         configurationSha256!, configurationSource!.Value, ct);
     Console.WriteLine("Completed latency evaluation: " + Path.GetFullPath(output));
+
     return;
 }
 if (flags.Contains("--load"))
@@ -198,6 +202,7 @@ if (flags.Contains("--load"))
         repeats, warmup, flags.Contains("--trace-only"), output, values.GetValueOrDefault("--server-label"),
         schemaText, configurationSha256!, configurationSource!.Value, ct);
     Console.WriteLine("Completed load evaluation: " + Path.GetFullPath(output));
+
     return;
 }
 
@@ -302,7 +307,7 @@ Console.WriteLine("Completed rankings: " + Path.GetFullPath(Path.Combine(output,
 
 Dictionary<string, object> DocumentFields(EvaluationDocument document)
 {
-    Dictionary<string, object> fields = new()
+    var fields = new Dictionary<string, object>()
     {
         ["run_id"] = runId,
         ["text"] = document.Text,
@@ -315,6 +320,7 @@ Dictionary<string, object> DocumentFields(EvaluationDocument document)
         fields["record_id"] = document.Id;
         fields["bucket"] = EvaluationScope.Bucket(document.Id);
     }
+
     return fields;
 }
 

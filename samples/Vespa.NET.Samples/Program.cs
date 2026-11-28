@@ -75,6 +75,7 @@ internal static class Program
             AnsiConsole.MarkupLine($"[red]Schema deploy failed:[/] {ex.Message}");
             AnsiConsole.MarkupLine("[dim]Is the config server running on port 19071?[/]");
             AnsiConsole.MarkupLine("[blue]docker run --detach --name vespa --publish 8080:8080 --publish 19071:19071 vespaengine/vespa[/]");
+
             return false;
         }
 
@@ -97,6 +98,7 @@ internal static class Program
         if (!isHealthy)
         {
             AnsiConsole.MarkupLine("[red bold]Vespa did not become ready within 120s.[/]");
+
             return false;
         }
 

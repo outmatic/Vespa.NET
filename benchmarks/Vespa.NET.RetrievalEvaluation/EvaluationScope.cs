@@ -16,6 +16,7 @@ internal static class EvaluationScope
             filter += " and bucket < " + scopePercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (query.ExcludeDocumentId is { } excluded)
             filter += " and !(record_id contains " + JsonSerializer.Serialize(excluded) + ")";
+
         return filter;
     }
 }

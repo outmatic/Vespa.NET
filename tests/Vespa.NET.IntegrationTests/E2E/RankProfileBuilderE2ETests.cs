@@ -89,6 +89,7 @@ public sealed class RankProfileBuilderE2ETests
                 {
                     var hit = Assert.Single(result.Root.Children);
                     Assert.Equal("one", hit.Id);
+
                     return hit;
                 }
 

@@ -145,6 +145,7 @@ public sealed class VespaTensor
             Format = TensorFormat.IndexedDense
         };
         tensor.SetDenseValues(values);
+
         return tensor;
     }
 
@@ -159,6 +160,7 @@ public sealed class VespaTensor
             Format = TensorFormat.MappedSingle
         };
         tensor.SetMappedValues(values);
+
         return tensor;
     }
 
@@ -173,6 +175,7 @@ public sealed class VespaTensor
             Format = TensorFormat.MixedSingleSparse
         };
         tensor.SetMixedSingleSparse(values);
+
         return tensor;
     }
 

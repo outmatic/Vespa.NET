@@ -29,6 +29,7 @@ public sealed class AgentFrameworkTests
         var tool = AIFunctionFactory.Create(async (string query, CancellationToken cancellationToken) =>
         {
             var hits = await collection.SearchAsync(query, 3, cancellationToken: cancellationToken).Collect();
+
             return string.Join("\n", hits.Select(h => $"[{h.Record.Id}] {h.Record.Title}"));
         }, "search_vespa", "Search the documentation in Vespa.");
         using var model = new ToolCallingChatClient();
@@ -57,6 +58,7 @@ internal sealed class ToolCallingChatClient : IChatClient
             ? new ChatMessage(ChatRole.Assistant,
                 [new FunctionCallContent("call-search", "search_vespa", new Dictionary<string, object?> { ["query"] = "How does vector search work?" })])
             : new ChatMessage(ChatRole.Assistant, result.Result?.ToString());
+
         return Task.FromResult(new ChatResponse(message));
     }
 
@@ -83,6 +85,7 @@ internal sealed class FixedEmbeddingGenerator : IEmbeddingGenerator<string, Embe
             Inputs.Add(value);
             result.Add(new Embedding<float>(new float[] { 1, 0, 0 }));
         }
+
         return Task.FromResult(result);
     }
 

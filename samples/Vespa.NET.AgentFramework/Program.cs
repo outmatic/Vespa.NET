@@ -123,6 +123,7 @@ if (historyMemory)
     Console.WriteLine(await historyAgent.RunAsync(string.IsNullOrWhiteSpace(question)
         ? "Which programming language should you use for my code examples?" : question,
         cancellationToken: cancellation.Token));
+
     return;
 }
 
@@ -137,6 +138,7 @@ if (args.Contains("--memory", StringComparer.Ordinal))
     Console.WriteLine(await memoryAgent.RunAsync(string.IsNullOrWhiteSpace(question)
         ? "Which programming language should you use for my code examples?" : question,
         cancellationToken: cancellation.Token));
+
     return;
 }
 
@@ -165,7 +167,7 @@ if (args.Contains("--seed", StringComparer.Ordinal))
     var expectedIds = Enumerable.Range(1, texts.Length).Select(i => $"agent-framework-{i}").ToHashSet(StringComparer.Ordinal);
     while (true)
     {
-        HashSet<string> visible = new(StringComparer.Ordinal);
+        var visible = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var article in articles.GetAsync(a => a.Category == sampleCategory, texts.Length,
             cancellationToken: cancellation.Token))
             visible.Add(article.Id);
@@ -182,6 +184,7 @@ if (pattern is not null)
     await ConversationPatterns.RunAsync(pattern, compaction, args.Contains("--reduce-history", StringComparer.Ordinal), onDemand,
         args.Contains("--stream", StringComparer.Ordinal), string.IsNullOrWhiteSpace(question) ? "Continue our conversation." : question,
         vespa, patternChat, embeddings, store, cancellation.Token, retrieval);
+
     return;
 }
 
@@ -193,6 +196,7 @@ async (string query, CancellationToken cancellationToken) =>
         List<string> passages = [];
         foreach (var hit in await documentation.SearchAsync(query, cancellationToken))
             passages.Add($"[{hit.Id}] {hit.Fields?.Title}\n{hit.Fields?.Body}");
+
         return string.Join("\n", passages);
     }, "search_vespa");
 
@@ -211,5 +215,6 @@ string? ReadOption(string name)
         return null;
     if (index + 1 == args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
         throw new ArgumentException($"{name} requires a value.");
+
     return args[index + 1];
 }

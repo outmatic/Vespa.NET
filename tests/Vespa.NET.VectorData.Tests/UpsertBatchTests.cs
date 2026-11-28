@@ -18,6 +18,7 @@ public sealed class UpsertBatchTests
         {
             Interlocked.Increment(ref writes);
             Assert.True(enumerated - writes < 4);
+
             return TestHarness.Json("{}");
         });
         using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
@@ -32,6 +33,7 @@ public sealed class UpsertBatchTests
             for (var i = 0; i < 9; i++)
             {
                 enumerated++;
+
                 yield return new() { ["Key"] = Guid.NewGuid(), ["UserId"] = "alice", ["Content"] = "text", ["Vector"] = "embed" };
             }
         }
@@ -64,6 +66,7 @@ public sealed class UpsertBatchTests
             lock (titles)
                 titles.Add(json.RootElement.GetProperty("fields").GetProperty("title").GetString()!);
             Interlocked.Decrement(ref active);
+
             return TestHarness.Json("{}");
         });
         using var client = Client(handler);
@@ -90,6 +93,7 @@ public sealed class UpsertBatchTests
                 record.Tags[0] = "tag-" + i;
                 Array.Clear(record.Embedding);
                 record.Embedding[i] = 1;
+
                 yield return record;
             }
         }
@@ -117,6 +121,7 @@ public sealed class UpsertBatchTests
             foreach (var key in new[] { "a", "b", "b", "c", "never-enumerated" })
             {
                 enumerated++;
+
                 yield return Record(key);
             }
         }
@@ -157,6 +162,7 @@ public sealed class UpsertBatchTests
                 cancellation.Cancel();
                 ct.ThrowIfCancellationRequested();
             }
+
             return Task.FromResult(TestHarness.Json("{}"));
         });
         using var client = Client(handler);

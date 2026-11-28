@@ -109,6 +109,7 @@ internal static class TensorJsonReader
             return VespaTensor.FromDenseValues(Array.Empty<float>(), tensorType);
         if (valueType == typeof(sbyte))
             return VespaTensor.FromDenseValues(Array.Empty<sbyte>(), tensorType);
+
         return VespaTensor.FromDenseValues(Array.Empty<double>(), tensorType);
     }
 
@@ -118,6 +119,7 @@ internal static class TensorJsonReader
             return VespaTensor.FromMappedValues(new Dictionary<string, float>(), tensorType);
         if (valueType == typeof(sbyte))
             return VespaTensor.FromMappedValues(new Dictionary<string, sbyte>(), tensorType);
+
         return VespaTensor.FromMappedValues(new Dictionary<string, double>(), tensorType);
     }
 
@@ -280,6 +282,7 @@ internal static class TensorJsonReader
             return valueElem.GetSingle();
         if (valueType == typeof(sbyte))
             return ToInt8(valueElem.GetDouble());
+
         return valueElem.GetDouble();
     }
 

@@ -616,6 +616,7 @@ public class SearchRequestSerializationTests
                 ["input.query(q)"] = 0.5
             }
         };
+
         return (fluent, initializer);
     }
 }

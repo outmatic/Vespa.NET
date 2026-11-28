@@ -37,6 +37,7 @@ public class SearchRequestE2ETests(VespaFixture fixture)
             await fixture.Client.Documents.PutAsync(id, p);
         }
         await Task.Delay(2000);
+
         return ids;
     }
 
@@ -119,6 +120,7 @@ public class SearchRequestE2ETests(VespaFixture fixture)
         {
             var response = await fixture.Client.Search.SearchAsync<TestProduct>(request, token);
             Assert.Empty(response.Root.Errors ?? []);
+
             return response.Root.Children.Select(hit => hit.Fields!.Name).Order(StringComparer.Ordinal).ToArray();
         }
     }

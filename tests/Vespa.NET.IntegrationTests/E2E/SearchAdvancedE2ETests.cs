@@ -189,7 +189,7 @@ public class SearchAdvancedE2ETests(VespaFixture fixture)
         try
         {
             // Seed 6 documents
-            for (int i = 0; i < 6; i++)
+            for (var i = 0; i < 6; i++)
             {
                 var id = NewId();
                 ids.Add(id);

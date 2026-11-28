@@ -31,6 +31,7 @@ internal static class VespaIdInjector
         var doc = await content.ReadFromJsonAsync<VespaDocument<T>>(VespaJsonOptions.Default, cancellationToken);
         if (doc is not null)
             Inject(doc);
+
         return doc;
     }
 
@@ -49,6 +50,7 @@ internal static class VespaIdInjector
         if (result is not null)
             foreach (var hit in result.Root.Children)
                 Inject(hit);
+
         return result;
     }
 
@@ -67,6 +69,7 @@ internal static class VespaIdInjector
         if (page is not null)
             foreach (var doc in page.Documents)
                 Inject(doc);
+
         return page;
     }
 
@@ -112,6 +115,7 @@ internal static class VespaIdInjector
                 System.Linq.Expressions.Expression.Property(
                     System.Linq.Expressions.Expression.Convert(objParam, t), prop),
                 valueParam);
+
             return System.Linq.Expressions.Expression
                 .Lambda<Action<object, string>>(body, objParam, valueParam)
                 .Compile();

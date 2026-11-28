@@ -32,6 +32,7 @@ internal sealed record RetrievalSettings
     internal static RetrievalSettings ForSample(string? mode = null)
     {
         var selected = mode ?? "semantic";
+
         return new()
         {
             Name = selected,
@@ -153,6 +154,7 @@ internal static class NativeRetrieval
             if (settings.WeakAndAdjustTarget is { } adjustTarget)
                 request = request.WithParameter("ranking.matching.weakand.adjustTarget", adjustTarget);
         }
+
         return request;
     }
 }

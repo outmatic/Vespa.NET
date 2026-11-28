@@ -39,6 +39,7 @@ public sealed class TensorTypeSpec
     public TensorTypeSpec WithIndexedDimension(string name, int size)
     {
         _dimensions.Add(TensorDimension.Indexed(name, size));
+
         return this;
     }
 
@@ -48,6 +49,7 @@ public sealed class TensorTypeSpec
     public TensorTypeSpec WithMappedDimension(string name)
     {
         _dimensions.Add(TensorDimension.Mapped(name));
+
         return this;
     }
 
@@ -79,6 +81,7 @@ public sealed class TensorTypeSpec
         };
 
         var dimensionsStr = string.Join(",", _dimensions.Select(d => d.ToString()));
+
         return $"tensor<{valueTypeName}>({dimensionsStr})";
     }
 

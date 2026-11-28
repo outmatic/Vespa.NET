@@ -108,6 +108,7 @@ public sealed class FileSearchTests
         fixture.Backend.BeforeGetAsync = _ =>
         {
             entered.SetResult();
+
             return release.Task;
         };
         try

@@ -22,6 +22,7 @@ public static partial class DocumentOperationsExtensions
         ArgumentNullException.ThrowIfNull(fieldOperations);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.UpdateBySelectionAsync(selector, fieldOperations, documentType, ns, cluster, requestOptions, cancellationToken);
     }
 
@@ -42,6 +43,7 @@ public static partial class DocumentOperationsExtensions
         var selector = RequireSelection(documentType, selection, rawSelection);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return ops.UpdateBySelectionAsync(selector, builder.Build(), documentType, ns, cluster, requestOptions, cancellationToken);
     }
 
@@ -61,6 +63,7 @@ public static partial class DocumentOperationsExtensions
         ArgumentNullException.ThrowIfNull(fieldOperations);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.UpdateBySelectionPageAsync(selector, fieldOperations, documentType, ns, cluster, continuation, requestOptions, cancellationToken);
     }
 
@@ -82,6 +85,7 @@ public static partial class DocumentOperationsExtensions
         var selector = RequireSelection(documentType, selection, rawSelection);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return ops.UpdateBySelectionPageAsync(selector, builder.Build(), documentType, ns, cluster, continuation, requestOptions, cancellationToken);
     }
 
@@ -98,6 +102,7 @@ public static partial class DocumentOperationsExtensions
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.DeleteBySelectionAsync(selector, documentType, ns, cluster, requestOptions, cancellationToken);
     }
 
@@ -115,6 +120,7 @@ public static partial class DocumentOperationsExtensions
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.DeleteBySelectionPageAsync(selector, documentType, ns, cluster, continuation, requestOptions, cancellationToken);
     }
 
@@ -134,6 +140,7 @@ public static partial class DocumentOperationsExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.CopyBySelectionAsync(selector, documentType, cluster, destinationCluster, ns, requestOptions, cancellationToken);
     }
 
@@ -154,6 +161,7 @@ public static partial class DocumentOperationsExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
+
         return ops.CopyBySelectionPageAsync(selector, documentType, cluster, destinationCluster, ns, continuation, requestOptions, cancellationToken);
     }
 
@@ -166,6 +174,7 @@ public static partial class DocumentOperationsExtensions
             return DocumentSelection.For(documentType, selection);
         if (string.IsNullOrWhiteSpace(rawSelection))
             throw new ArgumentException("A selection is required. Use an explicit true predicate or a nonblank native selector.", nameof(rawSelection));
+
         return rawSelection;
     }
 }

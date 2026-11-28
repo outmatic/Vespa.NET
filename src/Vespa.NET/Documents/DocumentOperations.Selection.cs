@@ -87,7 +87,7 @@ public sealed partial class DocumentOperations
         Func<HttpContent>? contentFactory,
         CancellationToken cancellationToken)
     {
-        long totalDocumentCount = 0;
+        var totalDocumentCount = 0L;
         var hadIgnoredFields = false;
         SelectionPageResult page;
         string? continuation = null;
@@ -171,6 +171,7 @@ public sealed partial class DocumentOperations
             throw await VespaErrorResponse.CreateAsync(response, cancellationToken);
 
         var body = await ReadSelectionBodyAsync(response, cancellationToken);
+
         return new SelectionPageResult
         {
             DocumentCount = body.DocumentCount!.Value,

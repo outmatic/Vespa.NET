@@ -110,6 +110,7 @@ public static class OutputFormatter
         if (groupingResults.Count == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No grouping results returned[/]");
+
             return;
         }
 

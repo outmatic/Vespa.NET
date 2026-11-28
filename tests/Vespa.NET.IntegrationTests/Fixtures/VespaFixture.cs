@@ -47,6 +47,7 @@ public sealed class VespaFixture : IAsyncLifetime
         if (!IntegrationEnabled)
         {
             Assert.True(expectedVersion is null, "VESPA_EXPECTED_VERSION requires VESPA_INTEGRATION_TESTS=1.");
+
             return;
         }
 

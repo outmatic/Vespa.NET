@@ -244,6 +244,7 @@ public sealed class NativeRetrievalTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+
             return new(HttpStatusCode.OK)
             {
                 Content = new StringContent(JsonSerializer.Serialize(new
@@ -269,10 +270,12 @@ public sealed class NativeRetrievalTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
+
             return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(values.Select(_ =>
             {
                 var vector = new float[768];
                 vector[0] = 1;
+
                 return new Embedding<float>(vector);
             })));
         }

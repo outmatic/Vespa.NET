@@ -48,6 +48,7 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
                 throw new ArgumentException("Only an existing, nonrelevant document with the identical query ID may be excluded.");
             ValidateVector(query.Vector);
         }
+
         return dimensions;
 
         void ValidateVector(float[]? vector)

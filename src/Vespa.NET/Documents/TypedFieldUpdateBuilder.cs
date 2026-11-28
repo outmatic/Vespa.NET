@@ -25,6 +25,7 @@ public sealed class TypedFieldUpdateBuilder<
         FieldOperation operation)
     {
         _fields[DocumentFieldSelector.FieldName(selector)] = operation;
+
         return this;
     }
 

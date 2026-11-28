@@ -95,6 +95,8 @@ Seven projects, organized as `src/`, `tests/`, `samples/`, `benchmarks/`:
 - Omit braces for single-statement `if`, `else`, `for`, `foreach`, `while`
 - Use braces only for multi-statement blocks
 - Prefer compact, readable code over verbose formatting
+- Use `var` for local variables when the initializer lets C# infer the intended type
+- Leave a blank line before `return`, `yield return` and `throw` when they follow another statement in the same block. Keep an unbraced guard with its body.
 
 **Prefer:**
 ```csharp

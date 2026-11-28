@@ -41,6 +41,7 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
     public override SearchHit<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var document = JsonDocument.ParseValue(ref reader);
+
         return Read(document.RootElement, options);
     }
 
@@ -48,7 +49,7 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
         JsonElement root, JsonSerializerOptions options, Func<JsonElement, string, T?>? readFields = null)
     {
         var fullId = string.Empty;
-        double relevance = 0;
+        var relevance = 0.0;
         string? source = null;
         T? fields = null;
 

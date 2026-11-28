@@ -105,6 +105,7 @@ public class ErrorHandlingTests
         var ex = await Assert.ThrowsAsync<VespaException>(async () =>
         {
             await Task.Yield();
+
             throw new VespaException("Async error", statusCode: 503);
         });
 

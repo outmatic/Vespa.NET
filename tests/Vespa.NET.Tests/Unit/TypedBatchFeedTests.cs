@@ -250,6 +250,7 @@ public sealed class TypedBatchFeedTests : IDisposable
         foreach (var row in rows)
         {
             await Task.Yield();
+
             yield return row;
         }
     }
@@ -274,6 +275,7 @@ public sealed class TypedBatchFeedTests : IDisposable
             var response = await base.SendAsync(request, cancellationToken);
             if (Requests.Count == 1)
                 AfterFirstAttempt?.Invoke();
+
             return response;
         }
     }

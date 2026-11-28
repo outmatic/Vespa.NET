@@ -125,6 +125,7 @@ internal static class LatencyEvaluation
                 throw new InvalidOperationException("Duplicate or excess latency results.");
             if (configuration.Mode == "semantic" && !configuration.Approximate && hits.Count != Math.Min(k, documentIds.Count - (query.ExcludeDocumentId is null ? 0 : 1)))
                 throw new InvalidOperationException("Incomplete exact semantic result set.");
+
             return (hits, Stopwatch.GetElapsedTime(start).TotalMilliseconds, response.Trace);
         }
     }

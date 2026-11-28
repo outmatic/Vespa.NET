@@ -47,7 +47,7 @@ public sealed class TypedDocumentOptionsTests
             Route = method != "GET" ? "default/chain.indexing" : null,
             DryRun = method != "GET"
         };
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(12) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(12) };
         Action<TypedFieldUpdateBuilder<Inventory>> configure = update => update.Field(x => x.Price, FieldOp.Assign(12));
         const string condition = "inventory.unit_price >= 0";
 
@@ -144,7 +144,7 @@ public sealed class TypedDocumentOptionsTests
         for (var i = 0; i < 13; i++)
             handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(12) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(12) };
         Action<TypedFieldUpdateBuilder<Inventory>> configure = update => update.Field(x => x.Price, FieldOp.Assign(12));
 
         await DocumentOperationsExtensions.PutAsync(documents, "item", new Inventory(), condition: null, create: false, cancellationToken: default);

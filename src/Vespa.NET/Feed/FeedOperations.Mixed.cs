@@ -13,6 +13,7 @@ public sealed partial class FeedOperations
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operations);
+
         return FeedAsync(operations.ToAsyncEnumerable(cancellationToken), options, cancellationToken);
     }
 
@@ -24,6 +25,7 @@ public sealed partial class FeedOperations
         ArgumentNullException.ThrowIfNull(operations);
         options ??= new();
         options.Validate();
+
         return ExecuteMixedPipelineAsync(operations, options, cancellationToken);
     }
 
@@ -136,6 +138,7 @@ public sealed partial class FeedOperations
             catch
             {
                 pipelineCts.Cancel();
+
                 throw;
             }
         }
@@ -149,12 +152,14 @@ public sealed partial class FeedOperations
         activity?.SetTag(VespaActivitySource.TagFeedSuccess, result.SuccessCount);
         if (_logger is not null)
             LogPipelineComplete(_logger, result.SuccessCount, result.TotalOperations, stopwatch.ElapsedMilliseconds);
+
         return result;
     }
 
     private Task<VespaResponse> ExecuteMixedOperationAsync(FeedOperation operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         return operation.ExecuteAsync(_documentOperations, _options.DefaultNamespace, cancellationToken);
     }
 

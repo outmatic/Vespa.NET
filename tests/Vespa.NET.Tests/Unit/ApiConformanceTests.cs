@@ -239,6 +239,7 @@ public sealed class ApiConformanceTests : IDisposable
         var result = new List<T>();
         await foreach (var item in source)
             result.Add(item);
+
         return result;
     }
 
@@ -257,6 +258,7 @@ public sealed class ApiConformanceTests : IDisposable
         protected override bool TryComputeLength(out long length)
         {
             length = 0;
+
             return false;
         }
     }

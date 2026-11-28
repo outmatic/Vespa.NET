@@ -88,6 +88,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 $"Field '{prop.Name}' on type '{prop.DeclaringType?.Name}' resolves to Vespa field name 'id', " +
                 "which conflicts with the document identifier. Use [VespaId] for the document ID, " +
                 "or choose a different field name.");
+
         return name;
     }
 
@@ -277,6 +278,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             var target = fieldAttr.ReferenceDocumentType
                 ?? throw new InvalidOperationException(
                     $"Field '{prop.Name}' has FieldType=Reference but ReferenceDocumentType is not set.");
+
             return new ResolvedFieldType($"reference<{target}>", FieldShape.Simple);
         }
 
@@ -311,11 +313,13 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             if (unwrappedValue.GetCustomAttribute<VespaStructAttribute>() is not null)
             {
                 var structModel = CollectStruct(unwrappedValue, context);
+
                 return new ResolvedFieldType(
                     $"map<{key},{structModel.Name}>", FieldShape.Map, MapValueStructType: unwrappedValue);
             }
 
             var value = ResolveClrType(valueType, context).VespaType;
+
             return key == "string" && value == "int"
                 ? new ResolvedFieldType("weightedset<string>", FieldShape.Simple)
                 : new ResolvedFieldType($"map<{key},{value}>", FieldShape.Map, MapValueType: value);
@@ -375,6 +379,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                     "Give one type a different [VespaStruct] name or use separate schemas.");
 
             _structIndex[structType] = named.Model;
+
             return named.Model;
         }
 
@@ -384,6 +389,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         _structIndex[structType] = model;
         _structsByName.Add(structName, (structType, context, model));
         _structs.Add(model);
+
         return model;
     }
 
@@ -505,6 +511,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         if ((mode & IndexingMode.Index) != 0) parts.Add("index");
         if ((mode & IndexingMode.Attribute) != 0) parts.Add("attribute");
         if ((mode & IndexingMode.Summary) != 0) parts.Add("summary");
+
         return string.Join(" | ", parts);
     }
 

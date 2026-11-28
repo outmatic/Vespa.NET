@@ -65,6 +65,7 @@ public abstract class FeedOperation
         ArgumentNullException.ThrowIfNull(document);
         var (type, ns) = ResolveTarget<T>(documentType, @namespace);
         var selector = ResolveCondition(type, condition, rawCondition);
+
         return new PutOperation<T>(documentId, document, type, ns, selector, create, requestOptions);
     }
 
@@ -85,6 +86,7 @@ public abstract class FeedOperation
         var selector = ResolveCondition(type, condition, rawCondition);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return Update(documentId, builder.Build(), type, ns, createIfMissing, selector, requestOptions);
     }
 
@@ -103,6 +105,7 @@ public abstract class FeedOperation
         ArgumentNullException.ThrowIfNull(fieldOperations);
         var (type, ns) = ResolveTarget<T>(documentType, @namespace);
         var selector = ResolveCondition(type, condition, rawCondition);
+
         return Update(documentId, fieldOperations, type, ns, createIfMissing, selector, requestOptions);
     }
 
@@ -117,6 +120,7 @@ public abstract class FeedOperation
         DocumentRequestOptions? requestOptions = null)
     {
         ArgumentNullException.ThrowIfNull(fieldOperations);
+
         return new UpdateOperation(documentId, new(fieldOperations), documentType, @namespace,
             createIfMissing, condition, requestOptions);
     }
@@ -132,6 +136,7 @@ public abstract class FeedOperation
     {
         var (type, ns) = ResolveTarget<T>(documentType, @namespace);
         var selector = ResolveCondition(type, condition, rawCondition);
+
         return Delete(documentId, type, ns, selector, requestOptions);
     }
 
@@ -149,6 +154,7 @@ public abstract class FeedOperation
     internal DocumentKey GetDocumentKey(string defaultNamespace)
     {
         var ns = Namespace ?? defaultNamespace;
+
         return VespaDocumentId.TryParse(Id, out var parts)
             ? new(ns, DocumentType, parts.Group, parts.Number, parts.UserSpecified)
             : new(ns, DocumentType, null, null, VespaDocumentId.GetUserSpecified(Id));
@@ -160,6 +166,7 @@ public abstract class FeedOperation
             return (documentType, @namespace);
 
         var (type, ns) = VespaDocumentMeta.For<T>();
+
         return (type, @namespace ?? ns);
     }
 
@@ -168,6 +175,7 @@ public abstract class FeedOperation
     {
         if (condition is not null && rawCondition is not null)
             throw new ArgumentException("Specify either condition or rawCondition, not both.", nameof(rawCondition));
+
         return condition is null ? rawCondition : DocumentCondition.Render(documentType, condition);
     }
 

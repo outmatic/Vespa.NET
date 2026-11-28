@@ -35,6 +35,7 @@ public sealed class SimpleQueryBuilder
     {
         if (_terms.Count == 0)
             throw new InvalidOperationException("Add a word or phrase before building the query.");
+
         return string.Join(' ', _terms);
     }
 
@@ -76,6 +77,7 @@ public sealed class SimpleQueryBuilder
         }
 
         _terms.Add(field is null ? prefix + value : $"{prefix}{field}:{value}");
+
         return this;
     }
 

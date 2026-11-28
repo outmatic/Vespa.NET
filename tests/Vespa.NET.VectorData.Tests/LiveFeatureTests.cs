@@ -49,6 +49,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         catch (VectorStoreException error)
         {
             output.WriteLine(error.ToString());
+
             throw;
         }
 
@@ -343,8 +344,11 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         {
             await Task.CompletedTask;
             cancellationToken.ThrowIfCancellationRequested();
+
             yield return "features";
+
             yield return "empty_features";
+
             yield return "tiny_features";
         }
     }
@@ -379,6 +383,7 @@ internal sealed class FeatureEmbeddingGenerator : IEmbeddingGenerator<string, Em
     {
         var inputs = values.ToArray();
         Inputs += inputs.Length;
+
         return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(inputs.Select(_ => new Embedding<float>(new float[] { 1, 0, 0 }))));
     }
     public object? GetService(Type serviceType, object? serviceKey = null) => null;

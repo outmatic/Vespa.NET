@@ -319,6 +319,7 @@ public sealed class TypedVisitTests : IDisposable
         List<VespaDocument<T>> documents = [];
         await foreach (var document in source)
             documents.Add(document);
+
         return documents;
     }
 

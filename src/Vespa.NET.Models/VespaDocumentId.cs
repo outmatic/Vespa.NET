@@ -64,6 +64,7 @@ public static class VespaDocumentId
         }
 
         parts = new VespaDocumentIdParts(segments[1], segments[2], group, number, segments[4]);
+
         return true;
     }
 }

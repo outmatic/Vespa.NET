@@ -98,6 +98,7 @@ public sealed class DynamicCollectionTests
         var values = harness.Handler.Requests.Select(request =>
         {
             using var body = JsonDocument.Parse(request.Body!);
+
             return body.RootElement.GetProperty("fields").GetProperty("embedding").GetProperty("values")[0].GetSingle();
         });
         Assert.Equal(new float[] { 0, 1 }, values.Order());
@@ -279,6 +280,7 @@ internal sealed class BatchEmbeddingGenerator(string? failure = null) : IEmbeddi
             }));
         if (failure == "count")
             result.RemoveAt(result.Count - 1);
+
         return Task.FromResult(result);
     }
 

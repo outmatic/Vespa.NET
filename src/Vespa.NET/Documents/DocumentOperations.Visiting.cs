@@ -21,6 +21,7 @@ public sealed partial class DocumentOperations
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+
         return VisitJsonlCoreAsync<T>(VisitBasePath(documentType, @namespace, options), selection, cluster, options, cancellationToken);
     }
 
@@ -33,6 +34,7 @@ public sealed partial class DocumentOperations
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+
         return VisitPagedCoreAsync<T>(VisitBasePath(documentType, @namespace, options), selection, cluster, options, cancellationToken);
     }
 
@@ -46,6 +48,7 @@ public sealed partial class DocumentOperations
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+
         return VisitPageCoreAsync<T>(VisitBasePath(documentType, @namespace, options), selection, cluster, options, continuation, cancellationToken);
     }
 
@@ -57,6 +60,7 @@ public sealed partial class DocumentOperations
         CancellationToken cancellationToken = default) where T : class
     {
         ValidateRootVisit(cluster, options);
+
         return VisitPageCoreAsync<T>($"{VespaPaths.DocV1}/", selection, cluster, options, continuation, cancellationToken);
     }
 
@@ -102,6 +106,7 @@ public sealed partial class DocumentOperations
         var page = await response.Content.ReadFromJsonAsync(VespaProtocolJsonContext.Default.VisitPageWire, cancellationToken)
             ?? throw new VespaException("The visit response did not contain a page.");
         var documents = page.Documents?.ConvertAll(document => document.ToDocument(model!));
+
         return new VespaVisitResponse<T>(documents, page.Continuation, page.DocumentCount, page.PathId);
     }
 
@@ -226,6 +231,7 @@ public sealed partial class DocumentOperations
         {
             if (token.ValueKind == JsonValueKind.String && token.GetString() is { Length: > 0 } value)
                 return value;
+
             throw new VespaException("Invalid JSONL visit continuation token.");
         }
 
@@ -297,6 +303,7 @@ public sealed partial class DocumentOperations
                 Fields = fields.ValueKind == JsonValueKind.Undefined ? null : fields.Deserialize<T>(VespaJsonOptions.Default)
             };
             VespaIdInjector.Inject(doc);
+
             return doc;
         }
 
@@ -311,6 +318,7 @@ public sealed partial class DocumentOperations
     private string VisitBasePath(string documentType, string? @namespace, VisitOptions? options)
     {
         var prefix = DocTypePrefix(documentType, ResolveNamespace(@namespace));
+
         return options switch
         {
             { Group: not null, Number: not null } => throw new ArgumentException(

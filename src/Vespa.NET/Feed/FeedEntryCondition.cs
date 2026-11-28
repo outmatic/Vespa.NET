@@ -19,6 +19,7 @@ internal static class FeedEntryCondition
             return (documentType, rawCondition);
 
         var type = documentType ?? VespaDocumentMeta.For<T>().DocumentType;
+
         return (type, DocumentCondition.Render(type, condition));
     }
 

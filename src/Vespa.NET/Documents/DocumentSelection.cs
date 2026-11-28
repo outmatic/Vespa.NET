@@ -17,6 +17,7 @@ public static class DocumentSelection
     {
         ArgumentNullException.ThrowIfNull(selection);
         var (documentType, _) = VespaDocumentMeta.For<T>();
+
         return For(documentType, selection);
     }
 
@@ -26,6 +27,7 @@ public static class DocumentSelection
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(string documentType, Expression<Func<T, bool>> selection) where T : class
     {
         ArgumentNullException.ThrowIfNull(selection);
+
         return $"({documentType} and ({DocumentCondition.Render(documentType, selection, escapeBackslashesAsHex: true)}))";
     }
 }

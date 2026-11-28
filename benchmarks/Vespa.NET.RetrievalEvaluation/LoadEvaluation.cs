@@ -160,6 +160,7 @@ internal static class LoadEvaluation
                 }
                 if (hits.Count > k || hits.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() != hits.Count)
                     throw new InvalidOperationException("Duplicate or excess load results.");
+
                 return (new(true, null, null, Stopwatch.GetElapsedTime(start).TotalMilliseconds, hits), response.Trace);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)

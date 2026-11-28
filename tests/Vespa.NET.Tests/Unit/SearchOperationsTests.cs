@@ -533,6 +533,7 @@ public class SearchOperationsTests : IDisposable
             {
                 Assert.NotNull(request.Content);
                 _sentSearchBody = await request.Content.ReadAsStringAsync(cancellationToken);
+
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
             });
     }

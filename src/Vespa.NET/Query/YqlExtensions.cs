@@ -82,6 +82,7 @@ public static class YqlExtensions
         var ranking = request.Ranking ?? new RankingConfig();
         var key = name.Contains('(') ? name : $"query({name})";
         var features = SearchParameterMap.Freeze(ranking.Features) ?? ImmutableDictionary<string, object>.Empty;
+
         return request with { Ranking = ranking with { Features = features.SetItem(key, value) } };
     }
 }

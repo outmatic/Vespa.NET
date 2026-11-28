@@ -31,6 +31,7 @@ public sealed class YqlBuilder
                 YqlIdentifier.Validate(trimmed, nameof(fields));
         }
         var builder = new YqlBuilder { _select = fields };
+
         return builder;
     }
 
@@ -45,6 +46,7 @@ public sealed class YqlBuilder
                 YqlIdentifier.Validate(token.Trim(), nameof(documentType));
         }
         _from = value;
+
         return this;
     }
 
@@ -56,6 +58,7 @@ public sealed class YqlBuilder
     public YqlBuilder<T> From<T>() where T : class
     {
         _from = VespaDocumentMeta.For<T>().DocumentType;
+
         return new YqlBuilder<T>(this);
     }
 
@@ -63,12 +66,14 @@ public sealed class YqlBuilder
     {
         _where = new YqlWhereClause();
         configure(_where);
+
         return this;
     }
 
     public YqlBuilder OrderBy(string field, SortDirection direction = SortDirection.Ascending)
     {
         _orderByClauses.Add((YqlIdentifier.Validate(field, nameof(field)), direction.IsAscending()));
+
         return this;
     }
 
@@ -81,6 +86,7 @@ public sealed class YqlBuilder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
         _orderByClauses.Add((expression, direction.IsAscending()));
+
         return this;
     }
 
@@ -94,6 +100,7 @@ public sealed class YqlBuilder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         _limit = limit;
+
         return this;
     }
 
@@ -101,6 +108,7 @@ public sealed class YqlBuilder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         _offset = offset;
+
         return this;
     }
 
@@ -108,6 +116,7 @@ public sealed class YqlBuilder
     public YqlBuilder GroupBy(GroupingBuilder grouping)
     {
         _grouping = grouping;
+
         return this;
     }
 
@@ -208,6 +217,7 @@ public sealed class YqlBuilder<T> where T : class
     {
         var fieldList = fields.Length == 0 ? "*" : string.Join(", ", fields.Select(VespaDocumentMeta.FieldName));
         var (docType, _) = VespaDocumentMeta.For<T>();
+
         return new YqlBuilder<T>(YqlBuilder.Create(fieldList, docType));
     }
 
@@ -220,24 +230,44 @@ public sealed class YqlBuilder<T> where T : class
     public YqlBuilder<T> Where(Action<TypedYqlWhereClause<T>> configure)
     {
         _inner.Where(w => configure(new TypedYqlWhereClause<T>(w)));
+
         return this;
     }
 
     public YqlBuilder<T> OrderBy(string field, SortDirection direction = SortDirection.Ascending)
     {
         _inner.OrderBy(field, direction);
+
         return this;
     }
 
     public YqlBuilder<T> OrderBy(Expression<Func<T, object?>> selector, SortDirection direction = SortDirection.Ascending)
     {
         _inner.OrderBy(VespaDocumentMeta.FieldName(selector), direction);
+
         return this;
     }
 
-    public YqlBuilder<T> Limit(int limit) { _inner.Limit(limit); return this; }
-    public YqlBuilder<T> Offset(int offset) { _inner.Offset(offset); return this; }
-    public YqlBuilder<T> GroupBy(GroupingBuilder grouping) { _inner.GroupBy(grouping); return this; }
+    public YqlBuilder<T> Limit(int limit)
+    {
+        _inner.Limit(limit);
+
+        return this;
+    }
+
+    public YqlBuilder<T> Offset(int offset)
+    {
+        _inner.Offset(offset);
+
+        return this;
+    }
+
+    public YqlBuilder<T> GroupBy(GroupingBuilder grouping)
+    {
+        _inner.GroupBy(grouping);
+
+        return this;
+    }
 
     internal YqlBuilder Inner => _inner;
 

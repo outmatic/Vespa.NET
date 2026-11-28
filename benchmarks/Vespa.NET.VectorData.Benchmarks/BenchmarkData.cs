@@ -33,12 +33,14 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
         var documents = Enumerable.Range(0, count).Select(i => new CorpusDocument(
             i.ToString(CultureInfo.InvariantCulture), ClusterVector(), random.Next(100),
             $"Synthetic benchmark passage {i}. " + new string('x', 256))).ToArray();
+
         return new(documents, Enumerable.Range(0, queryCount).Select(_ => ClusterVector()).ToArray());
 
         float[] UnitVector()
         {
             var vector = Enumerable.Range(0, dimensions).Select(_ => Gaussian()).ToArray();
             Normalize(vector);
+
             return vector;
         }
 
@@ -47,6 +49,7 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
             var center = centers[random.Next(centers.Length)];
             var vector = center.Select(value => value + 0.5f * Gaussian() / MathF.Sqrt(dimensions)).ToArray();
             Normalize(vector);
+
             return vector;
         }
 
@@ -69,7 +72,7 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         var switches = new HashSet<string>(["--deploy", "--feed"], StringComparer.Ordinal);
         var names = new HashSet<string>(["--endpoint", "--config-endpoint", "--dataset", "--out", "--server-label",
             "--documents", "--dimensions", "--queries", "--seed", "--k", "--repeats", "--warmup", "--explore", "--selectivity", "--summaries", "--feed-concurrency"], StringComparer.Ordinal);
-        Dictionary<string, string> values = new(StringComparer.Ordinal);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
         {
             var key = args[i];
@@ -83,11 +86,13 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         int Number(string name, int fallback, int min = 1)
         {
             var value = int.Parse(Get(name, fallback.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
+
             return value >= min ? value : throw new ArgumentException($"{name} must be >= {min}.");
         }
         int[] Numbers(string name, string fallback, int min, int max) => Get(name, fallback).Split(',').Select(v =>
         {
             var value = int.Parse(v, CultureInfo.InvariantCulture);
+
             return value >= min && value <= max ? value : throw new ArgumentException($"{name} values must be in [{min},{max}].");
         }).Distinct().ToArray();
         var endpoint = Get("--endpoint", "");
@@ -103,6 +108,7 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         var k = Number("--k", 10);
         if (k > 400)
             throw new ArgumentException("--k is bounded to 400 by the benchmark query profile contract.");
+
         return new(endpoint, config, values.ContainsKey("--deploy"), values.ContainsKey("--feed"), values.GetValueOrDefault("--dataset"),
             Get("--out", Path.Combine("artifacts", "vector-search-benchmarks", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8])),
             Get("--server-label", "unspecified (record image digest/server version for reproducibility)"),
@@ -126,6 +132,7 @@ internal static class Metrics
         var truth = expected.ToHashSet(StringComparer.Ordinal);
         if (truth.Count == 0)
             throw new ArgumentException("Recall is undefined for an empty ground-truth set.");
+
         return (double)actual.Distinct(StringComparer.Ordinal).Count(truth.Contains) / truth.Count;
     }
 
@@ -135,6 +142,7 @@ internal static class Metrics
         var sorted = values.Order().ToArray();
         if (sorted.Length == 0 || !double.IsFinite(fraction) || fraction is <= 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(fraction));
+
         return sorted[(int)Math.Ceiling(sorted.Length * fraction) - 1];
     }
 

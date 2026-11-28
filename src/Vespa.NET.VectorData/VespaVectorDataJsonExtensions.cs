@@ -7,6 +7,7 @@ public static class VespaVectorDataJsonExtensions
     public static VespaJsonModels WithVectorData(this VespaJsonModels models)
     {
         ArgumentNullException.ThrowIfNull(models);
+
         return models.WithFieldMaps();
     }
 }

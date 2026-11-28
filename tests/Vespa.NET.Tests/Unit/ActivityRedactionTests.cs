@@ -86,6 +86,7 @@ public class ActivityRedactionTests : IDisposable
         {
             var match = _activities.FirstOrDefault(a => a.OperationName == name && a.TraceId == traceId);
             Assert.NotNull(match);
+
             return match!;
         }
     }

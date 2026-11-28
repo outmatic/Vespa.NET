@@ -774,6 +774,7 @@ public class DocumentOperationsTests : IDisposable
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
+
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json)
@@ -811,6 +812,7 @@ public class DocumentOperationsTests : IDisposable
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
+
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json)

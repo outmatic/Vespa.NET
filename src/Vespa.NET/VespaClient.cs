@@ -51,6 +51,7 @@ public sealed partial class VespaClient : IVespaClient
             lock (_adminLock)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
+
                 return _admin.Value;
             }
         }
@@ -164,6 +165,7 @@ public sealed partial class VespaClient : IVespaClient
             var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options, out _adminOwnedCertificate);
             var adminHttpClient = new HttpClient(handler, disposeHandler: true);
             VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(adminHttpClient, configEndpoint, options);
+
             return new AdminOperations(adminHttpClient, options, logger, ownsHttpClient: true);
         }, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -188,12 +190,14 @@ public sealed partial class VespaClient : IVespaClient
         {
             var httpClient = new HttpClient(handler, disposeHandler: true);
             VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(httpClient, options.Endpoint, options);
+
             return httpClient;
         }
         catch
         {
             handler.Dispose();
             ownedCertificate?.Dispose();
+
             throw;
         }
     }
@@ -214,6 +218,7 @@ public sealed partial class VespaClient : IVespaClient
             {
                 if (_logger != null)
                     LogHealthCheckFailed(_logger, ex);
+
                 return false;
             },
             cancellationToken);
@@ -242,6 +247,7 @@ public sealed partial class VespaClient : IVespaClient
             {
                 if (_logger != null)
                     LogMetricsError(_logger, ex);
+
                 return null;
             },
             cancellationToken);
@@ -278,6 +284,7 @@ public sealed partial class VespaClient : IVespaClient
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var doc = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
                 return doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
             },
             cancellationToken);
@@ -296,6 +303,7 @@ public sealed partial class VespaClient : IVespaClient
         {
             using var response = await _httpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode) return default;
+
             return await parseResponse(response);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -316,6 +324,7 @@ public sealed partial class VespaClient : IVespaClient
 
         if (_logger != null)
             LogMetricsFailed(_logger, response.StatusCode);
+
         return default;
     }
 
@@ -345,6 +354,7 @@ public sealed partial class VespaClient : IVespaClient
     public ValueTask DisposeAsync()
     {
         Dispose();
+
         return ValueTask.CompletedTask;
     }
 

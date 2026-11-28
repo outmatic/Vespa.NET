@@ -15,6 +15,7 @@ public sealed partial class DocumentOperations
     private static string DocTypePrefix(string documentType, string ns)
     {
         VespaIdentifier.ValidateDocumentType(documentType);
+
         return $"{VespaPaths.DocV1}/{Uri.EscapeDataString(ns)}/{Uri.EscapeDataString(documentType)}";
     }
 

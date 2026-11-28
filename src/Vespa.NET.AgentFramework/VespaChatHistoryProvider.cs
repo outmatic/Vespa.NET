@@ -33,6 +33,7 @@ public sealed class VespaChatHistoryProvider : ChatHistoryProvider
     {
         ArgumentNullException.ThrowIfNull(session);
         var state = _state.GetOrInitializeState(session);
+
         return Messages(await _store.ReadAsync(Key(state), cancellationToken));
     }
 
@@ -55,6 +56,7 @@ public sealed class VespaChatHistoryProvider : ChatHistoryProvider
         }
         state.Revision = snapshot?.Revision;
         _state.SaveState(context.Session, state);
+
         return messages;
     }
 
@@ -94,6 +96,7 @@ public sealed class VespaChatHistoryProvider : ChatHistoryProvider
     private static string Key(State state)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(state.ConversationId);
+
         return "history/" + state.ConversationId;
     }
 

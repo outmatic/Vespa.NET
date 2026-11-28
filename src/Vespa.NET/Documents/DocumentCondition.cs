@@ -30,6 +30,7 @@ public static class DocumentCondition
     {
         ArgumentNullException.ThrowIfNull(condition);
         var (documentType, _) = VespaDocumentMeta.For<T>();
+
         return Render(documentType, condition);
     }
 
@@ -76,6 +77,7 @@ public static class DocumentCondition
         ArgumentNullException.ThrowIfNull(condition);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
         ValidateIdentifier(documentType, isDocumentType: true);
+
         return new Renderer<T>(documentType, condition.Parameters[0], context).Predicate(condition.Body);
     }
 
@@ -154,6 +156,7 @@ public static class DocumentCondition
                         ? $"({NullComparison(right, equalsNull: false)} and {comparison})"
                         : $"({right.Text} != null and {comparison})";
             }
+
             return comparison;
         }
 
@@ -167,6 +170,7 @@ public static class DocumentCondition
             // so reads, updates and removes still route to the content cluster.
             var field = operand.Text;
             var isNull = $"(({field} == null) or (({field} == {field}) and ({field} != {field})))";
+
             return equalsNull ? isNull : $"not ({isNull})";
         }
 
@@ -178,6 +182,7 @@ public static class DocumentCondition
                 if (Underlying(expression.Type) == typeof(decimal) && Underlying(unwrapped.Type) != typeof(decimal))
                     throw Unsupported(expression); // Native mixed numeric comparisons round decimal fractions to double.
                 var (integral, bounded) = context == RenderContext.Package ? IntegerFieldInfo(property) : (false, false);
+
                 return new(Field(unwrapped), expression.Type, false, Nullable.GetUnderlyingType(expression.Type) is not null, true, integral, bounded);
             }
             var value = Value(expression);
@@ -186,6 +191,7 @@ public static class DocumentCondition
                 throw Unsupported(expression, "Vespa rewrites the minimum signed 64-bit literal into a form its GC parser rejects. Use DocumentSelections for native expressions.");
             var integer = context == RenderContext.Package && value is not null &&
                 (IsIntegral(expression.Type) || value is decimal && !literal.Contains('.'));
+
             return new(literal, expression.Type, value is null, false, false, integer,
                 integer && Convert.ToDecimal(value, CultureInfo.InvariantCulture) is > -9007199254740992m and < 9007199254740992m);
         }
@@ -198,6 +204,7 @@ public static class DocumentCondition
                 return (fieldType is VespaFieldType.Byte or VespaFieldType.Int or VespaFieldType.Long,
                     fieldType is VespaFieldType.Byte or VespaFieldType.Int);
             var type = Underlying(property.PropertyType);
+
             return (IsIntegral(type), type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort) || type == typeof(int));
         }
 
@@ -218,6 +225,7 @@ public static class DocumentCondition
                  valueType.IsDefined(typeof(JsonConverterAttribute), inherit: false)))
                 throw Unsupported(expression, "Enum fields with JSON converters require rawCondition: to match their stored representation.");
             ValidateIdentifier(name, isDocumentType: false);
+
             return $"{documentType}.{name}";
         }
 
@@ -231,6 +239,7 @@ public static class DocumentCondition
             var field = property.GetCustomAttribute<VespaFieldAttribute>();
             if (field is null)
                 return false;
+
             return field.FieldType switch
             {
                 VespaFieldType.None => IsScalar(type),
@@ -255,6 +264,7 @@ public static class DocumentCondition
         type = Nullable.GetUnderlyingType(type) ?? type;
         if (type.IsEnum)
             type = Enum.GetUnderlyingType(type);
+
         return type == typeof(string) || type == typeof(bool) || IsNumber(type);
     }
 
@@ -267,6 +277,7 @@ public static class DocumentCondition
         type = Underlying(type);
         if (type.IsEnum)
             type = Enum.GetUnderlyingType(type);
+
         return type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort) ||
             type == typeof(int) || type == typeof(uint) || type == typeof(long);
     }
@@ -278,6 +289,7 @@ public static class DocumentCondition
             ValidateConversion(convert);
             expression = convert.Operand;
         }
+
         return expression;
     }
 
@@ -296,6 +308,7 @@ public static class DocumentCondition
         ValidateConversion(convert);
         var value = Value(convert.Operand);
         var target = Underlying(convert.Type);
+
         return value is null || Underlying(convert.Operand.Type) == target ? value :
             Convert.ChangeType(value, target, CultureInfo.InvariantCulture);
     }
@@ -342,6 +355,7 @@ public static class DocumentCondition
         // The inserted .0 preserves that form in exponent notation too.
         var text = value.ToString("R", CultureInfo.InvariantCulture);
         var exponent = text.IndexOf('E');
+
         return text.Contains('.') ? text : exponent >= 0 ? text.Insert(exponent, ".0") : text + ".0";
     }
 
@@ -350,6 +364,7 @@ public static class DocumentCondition
         var text = value.ToString(CultureInfo.InvariantCulture);
         if (value == long.MinValue && !text.Contains('.'))
             return "0x8000000000000000";
+
         // A whole decimal outside the signed 64-bit range must be parsed as a
         // floating-point literal rather than overflowing Vespa's integer parser.
         return (value < long.MinValue || value > long.MaxValue) && !text.Contains('.') ? text + ".0" : text;
@@ -375,6 +390,7 @@ public static class DocumentCondition
                 case >= 32 and <= 126: result.Append((char)value); break;
                 default: result.Append("\\x").Append(value.ToString("X2", CultureInfo.InvariantCulture)); break;
             }
+
         return result.Append('"').ToString();
     }
 
@@ -397,6 +413,7 @@ public static class DocumentCondition
                 case < ' ' or > '~': throw new NotSupportedException("Typed package string literals require printable ASCII or tab, newline, carriage return and form feed. Vespa's GC configuration rewrites other characters into unsupported Unicode escapes.");
                 default: result.Append(value); break;
             }
+
         return result.Append('"').ToString();
     }
 
@@ -405,6 +422,7 @@ public static class DocumentCondition
         if (isDocumentType)
         {
             VespaIdentifier.ValidateDocumentType(name);
+
             return;
         }
         if (!IdentifierSyntax.IsSimple(name) || name.ToLowerInvariant() is "true" or "false" or "and" or "or" or "not" or "null")

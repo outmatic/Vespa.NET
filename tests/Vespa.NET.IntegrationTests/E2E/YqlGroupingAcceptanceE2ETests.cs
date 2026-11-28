@@ -51,11 +51,13 @@ public class YqlGroupingAcceptanceE2ETests(VespaFixture fixture)
                 Assert.True(put.IsSuccess, $"Could not seed product '{id}': {put.StatusCode} {put.Message}");
             }
             await WaitForSeedAsync(QueryByTag(tag).Build(), ids);
+
             return (ids, tag);
         }
         catch
         {
             await CleanupAsync(ids);
+
             throw;
         }
     }
@@ -232,6 +234,7 @@ public class YqlGroupingAcceptanceE2ETests(VespaFixture fixture)
                 Assert.Equal(400, error.StatusCode);
                 Assert.Contains("Encountered", error.Message);
                 Assert.Contains("istrue", error.Message);
+
                 return;
             }
 
@@ -465,12 +468,14 @@ public class YqlGroupingAcceptanceE2ETests(VespaFixture fixture)
     {
         var reportedVersion = await fixture.Client.GetVersionAsync();
         Assert.True(Version.TryParse(reportedVersion, out var version), $"Unexpected Vespa version: '{reportedVersion}'.");
+
         return version;
     }
 
     private static string ParsedYql(VespaSearchResponse<TestProduct> result)
     {
         var messages = result.Trace?.Children?.OfType<JsonElement>().SelectMany(TraceMessages) ?? [];
+
         return Assert.Single(messages, message => message.StartsWith("YQL query parsed:", StringComparison.Ordinal));
     }
 

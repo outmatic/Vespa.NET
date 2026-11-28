@@ -43,6 +43,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Group(string field)
     {
         _groupField = field;
+
         return this;
     }
 
@@ -60,6 +61,7 @@ public sealed class GroupingBuilder
     {
         YqlIdentifier.Validate(field, nameof(field));
         _groupField = $"fixedwidth({field}, {width.ToString(CultureInfo.InvariantCulture)})";
+
         return this;
     }
 
@@ -113,6 +115,7 @@ public sealed class GroupingBuilder
 
         var parts = string.Join(", ", buckets.Select(b => b.Build()));
         _groupField = $"predefined({field}, {parts})";
+
         return this;
     }
 
@@ -121,6 +124,7 @@ public sealed class GroupingBuilder
     {
         _max = n;
         _maxInf = false;
+
         return this;
     }
 
@@ -133,6 +137,7 @@ public sealed class GroupingBuilder
     {
         _maxInf = true;
         _max = null;
+
         return this;
     }
 
@@ -140,6 +145,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Precision(int n)
     {
         _precision = n;
+
         return this;
     }
 
@@ -150,6 +156,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder OrderByDescending(string expr)
     {
         _orderKeys.Add($"-{expr}");
+
         return this;
     }
 
@@ -160,6 +167,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder OrderByAscending(string expr)
     {
         _orderKeys.Add($"+{expr}");
+
         return this;
     }
 
@@ -172,6 +180,7 @@ public sealed class GroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(filter);
         _filters.Add(("filter", filter));
+
         return this;
     }
 
@@ -183,6 +192,7 @@ public sealed class GroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(filter);
         _filters.Add(("keep", filter));
+
         return this;
     }
 
@@ -193,6 +203,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Alias(string name, string expression)
     {
         _aliases.Add((name, expression));
+
         return this;
     }
 
@@ -204,6 +215,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder As(string label)
     {
         _label = YqlIdentifier.Validate(label, nameof(label));
+
         return this;
     }
 
@@ -217,6 +229,7 @@ public sealed class GroupingBuilder
         var each = new EachGroupingBuilder();
         configure(each);
         _eaches.Add(each);
+
         return this;
     }
 
@@ -248,6 +261,7 @@ public sealed class GroupingBuilder
         sb.Append(')');
         if (_label is not null)
             sb.Append(" as(").Append(_label).Append(')');
+
         return sb.ToString();
     }
 
@@ -268,6 +282,7 @@ public sealed class EachGroupingBuilder
     public EachGroupingBuilder Output(params string[] expressions)
     {
         _outputs.AddRange(expressions);
+
         return this;
     }
 
@@ -285,6 +300,7 @@ public sealed class EachGroupingBuilder
         var summary = summaryClass is null ? "summary()" : $"summary({summaryClass})";
         var prefix = maxHits.HasValue ? $"max({maxHits.Value}) " : "";
         _summary = $"{prefix}each(output({summary}))";
+
         return this;
     }
 
@@ -297,6 +313,7 @@ public sealed class EachGroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(nested);
         _subGroups.Add(nested);
+
         return this;
     }
 
@@ -307,6 +324,7 @@ public sealed class EachGroupingBuilder
     public EachGroupingBuilder As(string label)
     {
         _label = YqlIdentifier.Validate(label, nameof(label));
+
         return this;
     }
 
@@ -326,6 +344,7 @@ public sealed class EachGroupingBuilder
         sb.Append(')');
         if (_label is not null)
             sb.Append(" as(").Append(_label).Append(')');
+
         return sb.ToString();
     }
 }
@@ -358,6 +377,7 @@ public sealed class GroupingBucket
     public static GroupingBucket Numeric(double? from, double? to, bool fromInclusive = true, bool toInclusive = false)
     {
         var inv = CultureInfo.InvariantCulture;
+
         return new GroupingBucket(
             from?.ToString(inv) ?? "-inf",
             to?.ToString(inv) ?? "inf",

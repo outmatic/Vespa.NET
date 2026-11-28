@@ -126,6 +126,7 @@ public sealed class FilterFeatureTests
         IEnumerable<int> Values()
         {
             executed = true;
+
             yield return 1;
         }
         var values = Values();
@@ -161,6 +162,7 @@ public sealed class FilterFeatureTests
     {
         using var harness = EmptyHarness();
         await harness.Store.GetCollection<string, FilterRecord>("article").GetAsync(filter, 1).Collect();
+
         return Query(harness);
     }
 
@@ -177,6 +179,7 @@ public sealed class FilterFeatureTests
     private static string Query(TestHarness harness)
     {
         using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body!);
+
         return body.RootElement.GetProperty("yql").GetString()!;
     }
 
@@ -203,6 +206,7 @@ public sealed class FilterFeatureTests
             get
             {
                 Reads++;
+
                 return [1, 2];
             }
         }

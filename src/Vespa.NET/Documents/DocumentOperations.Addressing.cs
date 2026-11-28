@@ -111,6 +111,7 @@ public sealed partial class DocumentOperations
             (QueryParamCluster, requestOptions?.Cluster));
 
         using var activity = StartDocumentActivity(VespaActivitySource.DocumentGet, documentType, ns);
+
         return await GetDocumentOrNullAsync<T>(url, null, cancellationToken);
     }
 
@@ -199,6 +200,7 @@ public sealed partial class DocumentOperations
             $"{DocTypePrefix(documentType, ns)}/{scheme}/{Uri.EscapeDataString(bucket)}/{Uri.EscapeDataString(localId)}",
             requestOptions,
             extraParams);
+
         return (ns, url);
     }
 }

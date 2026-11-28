@@ -12,6 +12,7 @@ internal static class GroupingAggregation
         JsonSerializerOptions? options)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+
         return aggregations.TryGetValue(name, out var element)
             ? Deserialize<TValue>(element, options)
             : throw new KeyNotFoundException($"Grouping aggregation '{name}' was not returned.");
@@ -31,6 +32,7 @@ internal static class GroupingAggregation
         try
         {
             value = Deserialize<TValue>(element, options);
+
             return true;
         }
         catch (JsonException)

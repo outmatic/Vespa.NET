@@ -78,6 +78,7 @@ internal sealed class VespaCollectionModel
         foreach (var name in required)
             if (!properties.Any(p => !p.IsVector && p.StorageName == name))
                 throw new ArgumentException($"Required data field '{name}' must be a mapped data storage field.", nameof(requiredDataFields));
+
         return new(isDynamic, constructor, key, properties.ToArray(), required);
     }
 
@@ -123,6 +124,7 @@ internal sealed class VespaCollectionModel
             (!type.IsValueType && property is not null && nullability.Create(property).ReadState == NullabilityState.Nullable);
         if (property?.IsDefined(typeof(RequiredMemberAttribute)) == true)
             nullable = false;
+
         return new(definition.Name, type, property, definition.StorageName ?? definition.Name,
             vector is not null, definition is VectorStoreDataProperty { IsIndexed: true })
         {
@@ -145,6 +147,7 @@ internal sealed class VespaCollectionModel
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
         type = CollectionElementType(type) ?? type;
+
         return type == typeof(string) || type == typeof(bool) || type == typeof(int) || type == typeof(long) ||
             type == typeof(float) || type == typeof(double) || type == typeof(DateTime) ||
             type == typeof(DateTimeOffset) || type == typeof(DateOnly);
@@ -165,8 +168,10 @@ internal sealed class VespaCollectionModel
                 var index = 0;
                 foreach (var element in collection)
                     dates[index++] = (long)ToStorageValue(elementType, element!);
+
                 return dates;
             }
+
             return value switch
             {
                 Array array => array.Clone(),
@@ -179,6 +184,7 @@ internal sealed class VespaCollectionModel
                 _ => throw new NotSupportedException($"'{type}' is not a supported data collection.")
             };
         }
+
         return value switch
         {
             DateTime date when date.Kind == DateTimeKind.Utc => date.Ticks - DateTime.UnixEpoch.Ticks,
@@ -196,6 +202,7 @@ internal sealed class VespaCollectionModel
         {
             if (type == target && type.IsValueType)
                 throw new JsonException($"Cannot read null into '{type}'.");
+
             return null;
         }
         if (CollectionElementType(target) is { } elementType && IsDateType(elementType))
@@ -206,6 +213,7 @@ internal sealed class VespaCollectionModel
                 return ReadDates<DateTime>(value, target.IsArray);
             if (elementType == typeof(DateTimeOffset))
                 return ReadDates<DateTimeOffset>(value, target.IsArray);
+
             return ReadDates<DateOnly>(value, target.IsArray);
         }
         if (!IsDateType(target))
@@ -217,6 +225,7 @@ internal sealed class VespaCollectionModel
             if (target == typeof(DateOnly))
                 return DateOnly.FromDayNumber(checked((int)(number + DateOnly.FromDateTime(DateTime.UnixEpoch).DayNumber)));
             var date = new DateTime(checked(number + DateTime.UnixEpoch.Ticks), DateTimeKind.Utc);
+
             return target == typeof(DateTime) ? date : (object)new DateTimeOffset(date);
         }
         catch (Exception exception) when (exception is ArgumentException or OverflowException or FormatException or InvalidOperationException)
@@ -231,6 +240,7 @@ internal sealed class VespaCollectionModel
         var index = 0;
         foreach (var element in value.EnumerateArray())
             dates[index++] = (T)FromStorageValue(typeof(T), element)!;
+
         return asArray ? dates : new List<T>(dates);
     }
 
@@ -263,6 +273,7 @@ internal sealed class VespaCollectionModel
                     IndexKind = vector.IndexKind
                 });
         }
+
         return result;
     }
 

@@ -126,6 +126,7 @@ public sealed class TypedBatchFeedE2ETests(VespaFixture fixture)
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             DocumentIds.Enqueue(request.RequestUri!.Segments[^1]);
+
             return base.SendAsync(request, cancellationToken);
         }
     }

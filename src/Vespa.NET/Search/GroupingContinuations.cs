@@ -33,6 +33,7 @@ public static class GroupingContinuations
             insertAt++;
 
         var annotation = $"{{ 'continuations':[{string.Join(", ", tokens.Select(t => $"'{t}'"))}] }}";
+
         return yql.Insert(insertAt, annotation);
     }
 
@@ -43,8 +44,10 @@ public static class GroupingContinuations
         {
             ArgumentOutOfRangeException.ThrowIfZero(tokens.Count, nameof(tokens));
             ValidateTokenValues(tokens);
+
             return request.WithParameter("continue", string.Join(' ', tokens));
         }
+
         return request with { Yql = Apply(request.Yql, tokens) };
     }
 
@@ -77,6 +80,7 @@ public static class GroupingContinuations
             else if (c == '|')
                 return i;
         }
+
         return -1;
     }
 }

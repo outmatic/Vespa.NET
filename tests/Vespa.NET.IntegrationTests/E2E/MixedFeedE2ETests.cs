@@ -141,6 +141,7 @@ public sealed class MixedFeedE2ETests(VespaFixture fixture)
             foreach (var operation in operations)
             {
                 await Task.Yield();
+
                 yield return operation;
             }
         }

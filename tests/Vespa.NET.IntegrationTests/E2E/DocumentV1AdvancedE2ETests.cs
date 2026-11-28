@@ -159,12 +159,14 @@ public class DocumentV1AdvancedE2ETests(VespaFixture fixture)
             Category = "tensor-upd",
             Weights = VespaTensor.FromMappedValues(weights)
         });
+
         return id;
     }
 
     private async Task<Dictionary<string, float>?> GetWeightsAsync(string id)
     {
         var doc = await fixture.Client.Documents.GetAsync<TestProduct>(id);
+
         return doc?.Fields?.Weights?.GetMappedValues<float>();
     }
 
@@ -348,6 +350,7 @@ public class DocumentV1AdvancedE2ETests(VespaFixture fixture)
 
         await fixture.Client.Feed.BulkPutAsync(docs, "product", @namespace: "test");
         await Task.Delay(2000);
+
         return [.. docs.Select(d => d.Id)];
     }
 
@@ -397,7 +400,7 @@ public class DocumentV1AdvancedE2ETests(VespaFixture fixture)
         try
         {
             var options = new SelectionRequestOptions { TimeChunk = TimeSpan.FromMilliseconds(20) };
-            long total = 0;
+            var total = 0L;
             var pages = 0;
             string? continuation = null;
             do

@@ -628,6 +628,7 @@ public class FieldOperationsTests : IDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+
             return responses.Dequeue();
         }
     }
@@ -1056,7 +1057,7 @@ public class FieldOperationsTests : IDisposable
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(responses.Dequeue);
 
-        long total = 0;
+        var total = 0L;
         string? continuation = null;
         do
         {

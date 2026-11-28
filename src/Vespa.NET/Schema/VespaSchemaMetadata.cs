@@ -48,6 +48,7 @@ public sealed class VespaSchemaMetadata
         {
             [type] = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
         };
+
         return new VespaSchemaMetadata(documents, properties);
     }
 

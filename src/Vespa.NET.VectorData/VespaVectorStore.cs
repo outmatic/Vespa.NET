@@ -34,6 +34,7 @@ public sealed class VespaVectorStore : VectorStore
         where TKey : notnull where TRecord : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return new VespaVectorStoreCollection<TKey, TRecord>(_client, name, _options, definition);
     }
 
@@ -44,6 +45,7 @@ public sealed class VespaVectorStore : VectorStore
         where TKey : notnull where TRecord : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return new VespaVectorStoreCollection<TKey, TRecord>(_client, name, ValidateAndSnapshotOptions(options), definition);
     }
 
@@ -52,6 +54,7 @@ public sealed class VespaVectorStore : VectorStore
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(definition);
+
         return new VespaVectorStoreCollection<object, Dictionary<string, object?>>(_client, name, _options, definition);
     }
 
@@ -61,6 +64,7 @@ public sealed class VespaVectorStore : VectorStore
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(definition);
+
         return new VespaVectorStoreCollection<object, Dictionary<string, object?>>(_client, name, ValidateAndSnapshotOptions(options), definition);
     }
 
@@ -70,6 +74,7 @@ public sealed class VespaVectorStore : VectorStore
         cancellationToken.ThrowIfCancellationRequested();
         var catalog = _options.CollectionCatalog ?? throw new NotSupportedException(
             "Listing deployed schemas requires a CollectionCatalog. Configure an authoritative read-only catalog; Vespa has no universal data-plane schema-list endpoint.");
+
         return ListAsync(catalog, cancellationToken);
     }
 
@@ -87,7 +92,7 @@ public sealed class VespaVectorStore : VectorStore
             throw ListingFailure(exception);
         }
 
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             while (true)
@@ -140,6 +145,7 @@ public sealed class VespaVectorStore : VectorStore
     public override Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return VespaCollectionProbe.ExistsAsync(name, _options.CollectionCatalog, nameof(CollectionExistsAsync), cancellationToken);
     }
 
@@ -148,6 +154,7 @@ public sealed class VespaVectorStore : VectorStore
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
         VespaVectorValidation.Identifier(name, nameof(name));
+
         throw VespaVectorValidation.SchemaLifecycle();
     }
 
@@ -158,6 +165,7 @@ public sealed class VespaVectorStore : VectorStore
             return null;
         if (serviceType == typeof(VectorStoreMetadata))
             return new VectorStoreMetadata { VectorStoreSystemName = "vespa" };
+
         return serviceType.IsInstanceOfType(this) ? this
             : serviceType == typeof(IVespaClient) ? _client : null;
     }
@@ -184,7 +192,7 @@ public sealed class VespaVectorStore : VectorStore
         if (options.HybridKeywordTargetHits is { } keywordTargetHits)
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keywordTargetHits, nameof(options.HybridKeywordTargetHits));
         ArgumentNullException.ThrowIfNull(options.VectorFields);
-        Dictionary<string, VespaVectorFieldOptions> vectorFields = new(StringComparer.Ordinal);
+        var vectorFields = new Dictionary<string, VespaVectorFieldOptions>(StringComparer.Ordinal);
         foreach (var (name, field) in options.VectorFields)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(options.VectorFields));
@@ -212,6 +220,7 @@ public sealed class VespaVectorStore : VectorStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxResults);
         if (options.SearchTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(options), "SearchTimeout must be positive.");
+
         return options with { RequiredDataFields = options.RequiredDataFields.ToArray(), VectorFields = vectorFields };
     }
 }

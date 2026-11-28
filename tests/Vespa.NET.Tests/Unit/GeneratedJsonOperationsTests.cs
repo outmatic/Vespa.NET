@@ -170,6 +170,7 @@ public sealed class GeneratedJsonOperationsTests
             var documentFields = "{\"embedding\":" + tensor + "}";
             if (nested)
                 documentFields = "{\"inner\":" + documentFields + "}";
+
             return "{\"fields\":" + documentFields + "}";
         }
     }

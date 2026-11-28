@@ -28,7 +28,7 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
             await SeedProducts(documents, ids, tag);
             var threshold = 25;
             var frozen = DocumentSelection.For<MutationProduct>(p => p.Category == tag && p.Price < threshold);
-            Dictionary<string, FieldOperation> fields = new() { ["price"] = FieldOp.Increment(100) };
+            var fields = new Dictionary<string, FieldOperation>() { ["price"] = FieldOp.Increment(100) };
             void Configure(TypedFieldUpdateBuilder<MutationProduct> update)
             {
                 threshold = 100;

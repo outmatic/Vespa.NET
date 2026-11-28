@@ -231,6 +231,7 @@ public class FeedOperationsTests
             .Returns(async () =>
             {
                 await Task.Delay(1); // Small delay to increase chance of race conditions
+
                 return new VespaResponse { IsSuccess = true };
             });
 
@@ -256,6 +257,7 @@ public class FeedOperationsTests
             .Returns(async () =>
             {
                 await Task.Delay(1);
+
                 throw new Exception("Test error");
             });
 
@@ -281,6 +283,7 @@ public class FeedOperationsTests
             .Returns(async () =>
             {
                 await Task.Delay(1);
+
                 throw new VespaException("Test error", statusCode: 500);
             });
 
@@ -316,8 +319,10 @@ public class FeedOperationsTests
                 if (firstCall)
                 {
                     firstCall = false;
+
                     throw new Exception("First document fails");
                 }
+
                 return Task.FromResult(new VespaResponse { IsSuccess = true });
             });
 
@@ -673,6 +678,7 @@ public class FeedOperationsTests
                 }
                 await Task.Delay(10);
                 lock (lockObj) concurrentCount--;
+
                 return new VespaResponse { IsSuccess = true };
             });
 
@@ -710,6 +716,7 @@ public class FeedOperationsTests
             .Returns<string, object, string, string?, string?, bool, DocumentRequestOptions?, CancellationToken>((_, _, _, _, _, _, _, ct) =>
             {
                 cts.Cancel();
+
                 return Task.FromCanceled<VespaResponse>(ct);
             });
 
@@ -722,6 +729,7 @@ public class FeedOperationsTests
         for (var i = 0; i < count; i++)
         {
             await Task.Yield();
+
             yield return new FeedDocument<object> { Id = $"doc-{i}", Fields = new { value = i } };
         }
     }
@@ -764,6 +772,7 @@ public class FeedOperationsTests
                 opStarted.TrySetResult();
                 await releaseOp.Task;
                 opCompleted = true;
+
                 return new VespaResponse { IsSuccess = true, StatusCode = 200 };
             });
 
@@ -771,6 +780,7 @@ public class FeedOperationsTests
         {
             yield return new FeedDocument<object> { Id = "doc-0", Fields = new { } };
             await opStarted.Task;
+
             throw new InvalidOperationException("source failed");
         }
 
@@ -975,6 +985,7 @@ public class FeedOperationsTests
                 onProgress: snapshot =>
                 {
                     progress.Add(snapshot);
+
                     throw callbackError;
                 }));
 
@@ -1015,6 +1026,7 @@ public class FeedOperationsTests
             if (Interlocked.Increment(ref started) == 2)
                 bothStarted.TrySetResult();
             await bothStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
             return new VespaResponse { IsSuccess = true, StatusCode = 200 };
         });
 
@@ -1043,6 +1055,7 @@ public class FeedOperationsTests
             .Returns<string, object, string, string?, string?, bool, DocumentRequestOptions?, CancellationToken>((_, _, _, _, _, _, _, ct) =>
             {
                 cts.Cancel();
+
                 return Task.FromCanceled<VespaResponse>(ct);
             });
 
@@ -1125,6 +1138,7 @@ public class FeedOperationsTests
         SetupPut(() =>
         {
             Interlocked.Increment(ref calls);
+
             throw new VespaTooManyRequestsException("throttled");
         });
 
@@ -1143,6 +1157,7 @@ public class FeedOperationsTests
         SetupPut(() =>
         {
             Interlocked.Increment(ref calls);
+
             throw new VespaServerException("internal error", statusCode: 500);
         });
 
@@ -1160,6 +1175,7 @@ public class FeedOperationsTests
         SetupPut(() =>
         {
             Interlocked.Increment(ref calls);
+
             throw new VespaTooManyRequestsException("throttled");
         });
 
@@ -1187,6 +1203,7 @@ public class FeedOperationsTests
         SetupPut(async () =>
         {
             await Task.Delay(1);
+
             throw new VespaException("Test error", statusCode: 400);
         });
 
@@ -1263,6 +1280,7 @@ public class FeedOperationsTests
         SetupPut(async () =>
         {
             await Task.Delay(1);
+
             return new VespaResponse { IsSuccess = true };
         });
 

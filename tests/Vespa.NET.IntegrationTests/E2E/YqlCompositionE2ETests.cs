@@ -54,6 +54,7 @@ public class YqlCompositionE2ETests(VespaFixture fixture)
             await fixture.Client.Documents.PutAsync<TestProduct>(id, p);
         }
         await Task.Delay(2000);
+
         return ids;
     }
 

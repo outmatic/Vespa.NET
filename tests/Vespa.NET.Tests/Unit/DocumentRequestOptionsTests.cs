@@ -495,6 +495,7 @@ public class DocumentRequestOptionsTests
         public override ValueTask DisposeAsync()
         {
             FirstDisposeWasAsync ??= true;
+
             return base.DisposeAsync();
         }
     }

@@ -31,6 +31,7 @@ public static class VespaDocumentMeta
             var attr = t.GetCustomAttribute<VespaDocumentAttribute>()
                 ?? throw new InvalidOperationException(
                     $"Type '{t.Name}' must be decorated with [VespaDocument(\"...\")].");
+
             return (attr.DocumentType, attr.Namespace);
         });
 

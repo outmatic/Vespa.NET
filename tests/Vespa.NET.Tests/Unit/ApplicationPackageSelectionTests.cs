@@ -348,6 +348,7 @@ public sealed class ApplicationPackageSelectionTests
     {
         using var output = new MemoryStream();
         VespaSchemaBuilder.GenerateApplicationPackage<Product>(output, options);
+
         return ReadServices(output);
     }
 
@@ -356,6 +357,7 @@ public sealed class ApplicationPackageSelectionTests
         output.Position = 0;
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
         using var reader = new StreamReader(zip.GetEntry("services.xml")!.Open());
+
         return XDocument.Parse(reader.ReadToEnd());
     }
 
@@ -377,6 +379,7 @@ public sealed class ApplicationPackageSelectionTests
         {
             if (++Enumerations != 1)
                 throw new InvalidOperationException("Types enumerated twice.");
+
             return ((IEnumerable<Type>)[typeof(Product), typeof(Other)]).GetEnumerator();
         }
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -385,7 +388,16 @@ public sealed class ApplicationPackageSelectionTests
     private sealed class Probe
     {
         public int Calls { get; private set; }
-        public string Value { get { Calls++; return "side effect"; } }
+
+        public string Value
+        {
+            get
+            {
+                Calls++;
+
+                return "side effect";
+            }
+        }
     }
 
     private enum Level { High = 2 }

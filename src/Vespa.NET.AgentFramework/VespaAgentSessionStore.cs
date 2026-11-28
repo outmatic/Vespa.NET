@@ -20,6 +20,7 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
             return null;
         var session = await agent.DeserializeSessionAsync(snapshot.Payload, cancellationToken: cancellationToken);
         _versions.Add(session, new() { Key = documentKey, Revision = snapshot.Revision });
+
         return session;
     }
 
@@ -51,6 +52,7 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
         ArgumentException.ThrowIfNullOrWhiteSpace(agent.Name);
         var partitions = key.Partitions?.OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new[] { p.Key, p.Value }).ToArray();
+
         return "session/" + JsonSerializer.Serialize(
             new SessionIdentity(agent.Name, key.SessionId, partitions), AgentStorageJsonContext.Default.SessionIdentity);
     }

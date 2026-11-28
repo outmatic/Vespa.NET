@@ -81,6 +81,7 @@ file sealed class EditingReducer(bool mutate) : IChatReducer
         cancellationToken.ThrowIfCancellationRequested();
         if (mutate)
             messages.First().Contents = [new TextContent("Edited.")];
+
         return Task.FromResult(messages);
     }
 }
@@ -93,6 +94,7 @@ file sealed class SuccessfulCallCounter : AIContextProvider
         var state = session.StateBag.GetValue<CounterState>("successful-calls")!;
         state.Count++;
         session.StateBag.SetValue("successful-calls", state);
+
         return ValueTask.CompletedTask;
     }
 }
@@ -113,6 +115,7 @@ file sealed class FailingSecondCallClient : IChatClient
         LastMessages = messages.ToList();
         if (++CallCount > 1)
             throw new InvalidOperationException("Second model call failed.");
+
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
             [new FunctionCallContent("call-1", "file_memory_write", new Dictionary<string, object?>
             {

@@ -54,6 +54,7 @@ public sealed class ClientCertificateLoadingTests : IDisposable
     {
         var request = new CertificateRequest("CN=Vespa test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var now = DateTimeOffset.UtcNow;
+
         return request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
     }
 }

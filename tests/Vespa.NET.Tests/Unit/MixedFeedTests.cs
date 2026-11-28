@@ -55,7 +55,7 @@ public sealed partial class MixedFeedTests
     public async Task MixedFeed_SnapshotsUpdateFieldsAndBuilder()
     {
         using var harness = new Harness();
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(10) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(10) };
         var dictionaryOperation = FeedOperation.Update<Item>("first", fields);
         TypedFieldUpdateBuilder<Item>? captured = null;
         var builderOperation = FeedOperation.Update<Item>("second", builder =>
@@ -72,6 +72,7 @@ public sealed partial class MixedFeedTests
         var values = harness.Requests.Select(request =>
         {
             using var body = JsonDocument.Parse(request.Body!);
+
             return body.RootElement.GetProperty("fields").GetProperty("unit_price").GetProperty("assign").GetInt32();
         }).Order().ToArray();
         Assert.Equal([10, 20], values);
@@ -166,6 +167,7 @@ public sealed partial class MixedFeedTests
         IEnumerable<FeedOperation> Source()
         {
             enumerated = true;
+
             yield return Put("item");
         }
 
@@ -224,6 +226,7 @@ public sealed partial class MixedFeedTests
         var response = new HttpResponseMessage(status) { Content = new StringContent(JsonSerializer.Serialize(new { message })) };
         if (ignoredFields)
             response.Headers.Add("X-Vespa-Ignored-Fields", "true");
+
         return response;
     }
 
@@ -246,6 +249,7 @@ public sealed partial class MixedFeedTests
             _http = new(new CallbackHandler(async (request, token) =>
             {
                 Requests.Enqueue(request);
+
                 return respond is null ? Response() : await respond(request, token);
             }))
             { BaseAddress = new Uri("http://localhost:8080") };
@@ -261,6 +265,7 @@ public sealed partial class MixedFeedTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+
             return await respond(new(request.Method.Method, request.RequestUri!, body), cancellationToken);
         }
     }

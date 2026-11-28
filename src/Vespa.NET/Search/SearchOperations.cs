@@ -97,6 +97,7 @@ public sealed partial class SearchOperations(
         activity?.SetTag(VespaActivitySource.TagTopK, topK);
 
         var request = BuildNearestNeighborRequest(values, embeddingField, documentType, topK, filter, rankProfile);
+
         return await SearchAsync<T>(request, cancellationToken);
     }
 
@@ -144,6 +145,7 @@ public sealed partial class SearchOperations(
             {
                 using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
                 return GroupingResponseParser.Parse(doc.RootElement, model);
             },
             cancellationToken,
@@ -180,11 +182,13 @@ public sealed partial class SearchOperations(
             };
             using var response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             await EnsureSearchSuccessAsync(response, activity, cancellationToken);
+
             return await parseResponse(response);
         }
         catch (Exception ex) when (ex is not VespaException)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+
             throw;
         }
     }
@@ -200,6 +204,7 @@ public sealed partial class SearchOperations(
 
         // Resolve any runtime parameter types before the transport starts the request.
         var json = JsonSerializer.SerializeToUtf8Bytes(request, VespaProtocolJsonContext.Default.VespaSearchRequest);
+
         return new ByteArrayContent(json)
         {
             Headers = { ContentType = new MediaTypeHeaderValue("application/json", "utf-8") }
@@ -216,6 +221,7 @@ public sealed partial class SearchOperations(
 
         var exception = await VespaErrorResponse.CreateAsync(response, cancellationToken, context: "Search failed");
         activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+
         throw exception;
     }
 

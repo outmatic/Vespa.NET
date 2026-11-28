@@ -10,6 +10,7 @@ public static class SimpleQueryExtensions
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(recall);
+
         return request with { Recall = recall.BuildRecall() };
     }
 
@@ -18,6 +19,7 @@ public static class SimpleQueryExtensions
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(filter);
+
         return request with { ModelFilter = filter.Build() };
     }
 
@@ -26,6 +28,7 @@ public static class SimpleQueryExtensions
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(query);
+
         return request with { ModelQueryString = query.Build(), ModelType = "any" };
     }
 
@@ -34,6 +37,7 @@ public static class SimpleQueryExtensions
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
         return request with { ModelQueryString = text, ModelType = "tokenize" };
     }
 }

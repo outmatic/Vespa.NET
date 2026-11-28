@@ -33,6 +33,7 @@ internal sealed class DocumentJsonContent<T> : HttpContent where T : class
     protected override bool TryComputeLength(out long length)
     {
         length = 0;
+
         return false;
     }
 }

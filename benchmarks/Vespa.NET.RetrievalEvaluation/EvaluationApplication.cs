@@ -153,6 +153,7 @@ internal static class EvaluationApplication
             }
         }
         stream.Position = 0;
+
         return stream;
     }
 }

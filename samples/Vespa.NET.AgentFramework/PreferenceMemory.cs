@@ -58,6 +58,7 @@ public sealed class PreferenceMemory(
             return null;
         if (saved.UserId != _userId || saved.Topic != Topic)
             throw new InvalidOperationException("The saved preference does not match the requested user and topic.");
+
         return saved.Text;
     }
 }

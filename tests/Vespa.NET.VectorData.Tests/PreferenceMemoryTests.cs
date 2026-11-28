@@ -119,11 +119,13 @@ file sealed class MemoryBackend
         {
             if (!Records.TryGetValue(key, out var fields))
                 return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+
             return TestHarness.Json(JsonSerializer.Serialize(new { id = $"id:test:memory::{key}", fields }));
         }
         Assert.Equal(HttpMethod.Post, request.Method);
         using var json = JsonDocument.Parse(body!);
         Records[key] = json.RootElement.GetProperty("fields").Clone();
+
         return TestHarness.Json("{}");
     }
 }
@@ -147,6 +149,7 @@ internal sealed class MemoryToolCallingChatClient(string toolName, string? argum
                     ? new Dictionary<string, object?>()
                     : new Dictionary<string, object?> { [argumentName] = argumentValue })])
             : new ChatMessage(ChatRole.Assistant, result.Result?.ToString());
+
         return Task.FromResult(new ChatResponse(response));
     }
 

@@ -397,6 +397,7 @@ internal sealed class SnapshotBackend : HttpMessageHandler
                         ["matchfeatures"] = new Dictionary<string, double> { ["distance(field,embedding)"] = 0 }
                     }).ToDictionary(p => p.Key, p => p.Value)
             });
+
             return Json(new { root = new { children = rows } });
         }
         var exists = Documents.TryGetValue(key, out var fields);
@@ -405,6 +406,7 @@ internal sealed class SnapshotBackend : HttpMessageHandler
             GetCount++;
             if (BeforeGetAsync is { } beforeGet)
                 await beforeGet(cancellationToken);
+
             return exists ? Json(new { fields }) : new(HttpStatusCode.NotFound);
         }
         var query = uri.Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2))
@@ -421,6 +423,7 @@ internal sealed class SnapshotBackend : HttpMessageHandler
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             Documents[key] = body.RootElement.GetProperty("fields").Clone();
         }
+
         return Json(new { });
     }
     private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK)
@@ -440,6 +443,7 @@ internal sealed class PatternChatClient(string? toolName = null, Dictionary<stri
         if (toolName is not null && LastMessages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault() is not { } result)
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", toolName, arguments)])));
         var response = LastMessages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault()?.Result?.ToString() ?? "Acknowledged.";
+
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, response)));
     }
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,

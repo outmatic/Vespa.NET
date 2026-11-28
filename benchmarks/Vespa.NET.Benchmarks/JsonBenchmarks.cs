@@ -82,6 +82,7 @@ public class JsonBenchmarks
     public async Task<VespaSearchResponse<Product>?> Deserialize_SearchResponse()
     {
         using var content = new ByteArrayContent(_searchResponseBody);
+
         return await VespaIdInjector.DeserializeSearchAndInjectAsync<Product>(content, CancellationToken.None);
     }
 

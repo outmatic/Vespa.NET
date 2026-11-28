@@ -42,6 +42,7 @@ public sealed partial class DocumentOperations
             ? (HttpContent)JsonContent.Create(new { fields = document }, options: VespaJsonOptions.Default)
             : new DocumentJsonContent<T>(document, model!.TypeInfo);
         using var response = await _httpClient.PostAsync(url, content, cancellationToken);
+
         return await ParseResponseAsync(response, cancellationToken);
     }
 
@@ -49,6 +50,7 @@ public sealed partial class DocumentOperations
     {
         using var content = CreateUpdateContent(fieldOperations);
         using var response = await _httpClient.PutAsync(url, content, cancellationToken);
+
         return await ParseResponseAsync(response, cancellationToken);
     }
 
@@ -67,6 +69,7 @@ public sealed partial class DocumentOperations
     private async Task<VespaResponse> SendDeleteAsync(string url, CancellationToken cancellationToken)
     {
         using var response = await _httpClient.DeleteAsync(url, cancellationToken);
+
         return await ParseResponseAsync(response, cancellationToken);
     }
 
@@ -82,6 +85,7 @@ public sealed partial class DocumentOperations
         {
             if (documentId is not null && logger != null)
                 LogDocumentNotFound(logger, documentId);
+
             return null;
         }
 
@@ -92,6 +96,7 @@ public sealed partial class DocumentOperations
             return await VespaIdInjector.DeserializeAndInjectAsync<T>(response.Content, cancellationToken);
 
         var wire = await response.Content.ReadFromJsonAsync(VespaProtocolJsonContext.Default.DocumentWire, cancellationToken);
+
         return wire?.ToDocument(model!);
     }
 }

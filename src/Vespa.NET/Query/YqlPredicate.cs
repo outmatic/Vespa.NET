@@ -18,8 +18,10 @@ internal abstract class YqlPredicate
             if (annotations is not null && BuildTermAnnotations(annotations) is { Count: > 0 } termAnnotations)
             {
                 var prefix = $"{{{string.Join(", ", termAnnotations)}}}";
+
                 return $"{field} contains ({prefix}\"{QuotedQueryString.EscapeContent(value)}\")";
             }
+
             return $"""{field} contains "{QuotedQueryString.EscapeContent(value)}" """.TrimEnd();
         }
     }
@@ -42,6 +44,7 @@ internal abstract class YqlPredicate
             if (hitLimit.HasValue) annotations.Add($"hitLimit:{hitLimit.Value}");
             if (bounds is not null) annotations.Add($"bounds:\"{QuotedQueryString.EscapeContent(bounds)}\"");
             var prefix = annotations.Count > 0 ? $"{{{string.Join(", ", annotations)}}}" : "";
+
             return $"{prefix}range({field}, {FormatValue(from)}, {FormatValue(to)})";
         }
     }
@@ -65,6 +68,7 @@ internal abstract class YqlPredicate
             if (approximate.HasValue) annotations.Add($"approximate:{(approximate.Value ? "true" : "false")}");
             if (distanceThreshold.HasValue) annotations.Add($"distanceThreshold:{distanceThreshold.Value.ToString(CultureInfo.InvariantCulture)}");
             if (hnswExploreAdditionalHits.HasValue) annotations.Add($"hnsw.exploreAdditionalHits:{hnswExploreAdditionalHits.Value}");
+
             return $"({{{string.Join(", ", annotations)}}}nearestNeighbor({field}, {queryTensor}))";
         }
     }
@@ -77,6 +81,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var list = string.Join(", ", values.Select(FormatValue));
+
             return $"{field} in ({list})";
         }
     }
@@ -98,6 +103,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var quoted = string.Join(", ", terms.Select(t => $"\"{QuotedQueryString.EscapeContent(t)}\""));
+
             return $"""{field} contains phrase({quoted})""";
         }
     }
@@ -117,6 +123,7 @@ internal abstract class YqlPredicate
                 opts.Append(System.Globalization.CultureInfo.InvariantCulture, $"prefixLength:{prefixLength}");
             }
             var annotation = opts.Length > 0 ? $"({{{opts}}}fuzzy(\"{QuotedQueryString.EscapeContent(term)}\"))" : $"fuzzy(\"{QuotedQueryString.EscapeContent(term)}\")";
+
             return $"""{field} contains {annotation}""";
         }
     }
@@ -152,6 +159,7 @@ internal abstract class YqlPredicate
             if (language is not null) annotations.Add($"language: \"{QuotedQueryString.EscapeContent(language)}\"");
             if (allowEmpty.HasValue) annotations.Add($"allowEmpty: {(allowEmpty.Value ? "true" : "false")}");
             var prefix = annotations.Count > 0 ? $"{{{string.Join(", ", annotations)}}}" : "";
+
             return $"{prefix}userInput(@{paramName})";
         }
     }
@@ -200,6 +208,7 @@ internal abstract class YqlPredicate
             if (distance.HasValue) annotations.Add($"distance: {distance.Value}");
             if (exclusionDistance.HasValue) annotations.Add($"exclusionDistance: {exclusionDistance.Value}");
             var annotated = annotations.Count > 0 ? $"({{{string.Join(", ", annotations)}}}{call})" : call;
+
             return $"{field} contains {annotated}";
         }
     }
@@ -209,6 +218,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var quoted = string.Join(", ", terms.Select(t => $"\"{QuotedQueryString.EscapeContent(t)}\""));
+
             return $"{field} contains equiv({quoted})";
         }
     }
@@ -233,6 +243,7 @@ internal abstract class YqlPredicate
             var call = $"sameElement({parts})";
             if (elementFilter is { Count: > 0 })
                 return $"{field} contains ({{elementFilter:[{string.Join(", ", elementFilter)}]}}{call})";
+
             return $"{field} contains {call}";
         }
     }
@@ -242,6 +253,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var entries = string.Join(", ", tokens.Select(kv => $"\"{QuotedQueryString.EscapeContent(kv.Key)}\": {kv.Value}"));
+
             return $"weightedSet({field}, {{{entries}}})";
         }
     }
@@ -251,6 +263,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var parts = string.Join(", ", operands.Select(p => p.Build()));
+
             return $"rank({parts})";
         }
     }
@@ -290,6 +303,7 @@ internal abstract class YqlPredicate
             if (startAnchor.HasValue) annotations.Add($"startAnchor: {(startAnchor.Value ? "true" : "false")}");
             if (endAnchor.HasValue) annotations.Add($"endAnchor: {(endAnchor.Value ? "true" : "false")}");
             var prefix = annotations.Count > 0 ? $"({{{string.Join(", ", annotations)}}}" : "(";
+
             return $"{field} contains {prefix}uri(\"{QuotedQueryString.EscapeContent(value)}\"))";
         }
     }
@@ -305,6 +319,7 @@ internal abstract class YqlPredicate
             var rangeMap = rangeAttributes is { Count: > 0 }
                 ? $"{{{string.Join(", ", rangeAttributes.Select(kv => $"\"{QuotedQueryString.EscapeContent(kv.Key)}\": {kv.Value}L"))}}}"
                 : "0";
+
             return $"predicate({field}, {attrMap}, {rangeMap})";
         }
     }
@@ -323,6 +338,7 @@ internal abstract class YqlPredicate
             var annotations = new List<string>();
             if (totalTargetHits.HasValue) annotations.Add($"totalTargetHits:{totalTargetHits.Value}");
             else if (targetHits.HasValue) annotations.Add($"targetHits:{targetHits.Value}");
+
             return annotations.Count > 0
                 ? $"({{{string.Join(", ", annotations)}}}weakAnd({parts}))"
                 : $"weakAnd({parts})";
@@ -344,6 +360,7 @@ internal abstract class YqlPredicate
             };
             if (scoreThreshold.HasValue)
                 annotations.Add($"scoreThreshold:{scoreThreshold.Value.ToString(CultureInfo.InvariantCulture)}");
+
             return $"({{{string.Join(", ", annotations)}}}wand({field}, {{{entries}}}))";
         }
     }
@@ -357,6 +374,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var entries = string.Join(", ", terms.Select(kv => $"\"{QuotedQueryString.EscapeContent(kv.Key)}\": {kv.Value}"));
+
             return $"dotProduct({field}, {{{entries}}})";
         }
     }
@@ -368,6 +386,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var parts = operands.Select(p => Parenthesize(p)).ToList();
+
             return string.Join(" and ", parts);
         }
     }
@@ -377,6 +396,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var parts = operands.Select(p => Parenthesize(p)).ToList();
+
             return string.Join(" or ", parts);
         }
     }
@@ -391,6 +411,7 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var call = $"text(\"{QuotedQueryString.EscapeContent(value)}\")";
+
             return language is not null
                 ? $"{field} contains ({{language: \"{QuotedQueryString.EscapeContent(language)}\"}}{call})"
                 : $"{field} contains {call}";
@@ -443,6 +464,7 @@ internal abstract class YqlPredicate
         if (a.Language is not null) annotations.Add($"language: \"{QuotedQueryString.EscapeContent(a.Language)}\"");
         if (a.Nfkc.HasValue) annotations.Add($"nfkc: {Bool(a.Nfkc.Value)}");
         if (a.ImplicitTransforms.HasValue) annotations.Add($"implicitTransforms: {Bool(a.ImplicitTransforms.Value)}");
+
         return annotations;
 
         static string Bool(bool v) => v ? "true" : "false";

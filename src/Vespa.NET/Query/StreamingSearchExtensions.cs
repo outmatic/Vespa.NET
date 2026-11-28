@@ -19,6 +19,7 @@ public static class StreamingSearchExtensions
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(selection);
         ValidateStreamingLocation(request);
+
         return request with { StreamingSelection = DocumentSelection.For(selection) };
     }
 
@@ -35,7 +36,7 @@ public static class StreamingSearchExtensions
             throw new ArgumentException("Specify at least one streaming group.", nameof(groupNames));
         ValidateStreamingLocation(request);
         List<string> clauses = [];
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         string? terminalBackslashClause = null;
         for (var i = 0; i < groupNames.Length; i++)
         {
@@ -58,6 +59,7 @@ public static class StreamingSearchExtensions
         // terminal backslash. Keep that clause last without changing the group set.
         if (terminalBackslashClause is not null)
             clauses.Add(terminalBackslashClause);
+
         return request with { StreamingSelection = string.Join(" or ", clauses) };
     }
 
@@ -94,6 +96,7 @@ public static class StreamingSearchExtensions
                     break;
             }
         }
+
         return quoted.Append('"').ToString();
     }
 

@@ -59,6 +59,7 @@ public class VespaMetricsTests : IDisposable
         var dict = new Dictionary<string, object?>();
         foreach (var tag in tags)
             dict[tag.Key] = tag.Value;
+
         return dict;
     }
 
@@ -247,6 +248,7 @@ public class VespaMetricsTests : IDisposable
                 using var unrelatedResponse = await unrelatedClient.GetAsync("/search/", ct);
                 cts.Cancel();
                 await Task.Delay(Timeout.Infinite, ct);
+
                 return new HttpResponseMessage(HttpStatusCode.OK);
             });
 
@@ -273,6 +275,7 @@ public class VespaMetricsTests : IDisposable
             .Setup<Task<HttpResponseMessage>>("SendAsync",
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(new HttpResponseMessage(statusCode));
+
         return new VespaMetricsHandler { InnerHandler = inner.Object };
     }
 

@@ -35,6 +35,7 @@ public class SearchE2ETests(VespaFixture fixture)
             await fixture.Client.Documents.PutAsync(id, p);
         }
         await Task.Delay(2000);
+
         return ids;
     }
 
@@ -319,7 +320,7 @@ public class SearchE2ETests(VespaFixture fixture)
             var result = await fixture.Client.Search.QueryAsync<TestProduct>(yql, hits: Products.Length);
             var prices = result.Root.Children.Select(h => h.Fields?.Price ?? 0).ToList();
 
-            for (int i = 1; i < prices.Count; i++)
+            for (var i = 1; i < prices.Count; i++)
                 Assert.True(prices[i] >= prices[i - 1], $"Expected ascending order: {prices[i]} >= {prices[i - 1]}");
         }
         finally { await CleanupAsync(ids); }
@@ -343,7 +344,7 @@ public class SearchE2ETests(VespaFixture fixture)
             var result = await fixture.Client.Search.QueryAsync<TestProduct>(yql, hits: Products.Length);
             var prices = result.Root.Children.Select(h => h.Fields?.Price ?? 0).ToList();
 
-            for (int i = 1; i < prices.Count; i++)
+            for (var i = 1; i < prices.Count; i++)
                 Assert.True(prices[i] <= prices[i - 1], $"Expected descending order: {prices[i]} <= {prices[i - 1]}");
         }
         finally { await CleanupAsync(ids); }

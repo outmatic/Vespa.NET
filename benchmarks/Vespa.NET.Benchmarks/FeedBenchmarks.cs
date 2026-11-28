@@ -61,6 +61,7 @@ public class FeedBenchmarks
     public FeedOperation PutWithCapturedThreshold()
     {
         var minimum = NextMinimum();
+
         return FeedOperation.Put(_product.Id!, _product, condition: product => product.Price > minimum);
     }
 
@@ -92,6 +93,7 @@ public class FeedBenchmarks
     {
         var minimum = Minimums[_nextMinimum];
         _nextMinimum = (_nextMinimum + 1) % Minimums.Length;
+
         return minimum;
     }
 }

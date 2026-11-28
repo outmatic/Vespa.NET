@@ -30,6 +30,7 @@ public sealed record BulkFieldUpdate
         ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
         ArgumentNullException.ThrowIfNull(fieldOperations);
         var (type, selector) = FeedEntryCondition.Resolve(documentType, condition, rawCondition);
+
         return new()
         {
             Id = documentId,
@@ -52,6 +53,7 @@ public sealed record BulkFieldUpdate
         var (type, selector) = FeedEntryCondition.Resolve(documentType, condition, rawCondition);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return new()
         {
             Id = documentId,

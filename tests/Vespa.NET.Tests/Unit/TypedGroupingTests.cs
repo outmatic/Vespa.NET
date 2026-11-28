@@ -257,6 +257,7 @@ public sealed class TypedGroupingTests
     private static VespaGroup WithFields(string json)
     {
         using var document = JsonDocument.Parse(json);
+
         return new("bucket", new Dictionary<string, double>(), [])
         {
             RawAggregations = document.RootElement.EnumerateObject()

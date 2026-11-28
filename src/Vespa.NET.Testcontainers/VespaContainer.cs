@@ -153,6 +153,7 @@ public sealed class VespaContainer : IAsyncDisposable
     private ContainerEndpoints GetEndpoints()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return _endpoints ?? throw new InvalidOperationException("The container is not running. Call StartAsync() first.");
     }
 
@@ -193,6 +194,7 @@ public sealed class VespaContainer : IAsyncDisposable
         catch
         {
             http.Dispose();
+
             throw;
         }
     }
@@ -211,6 +213,7 @@ public sealed class VespaContainer : IAsyncDisposable
             var (client, http) = CreateClientWithHttp(defaultNamespace, logger);
             _ownedClients.Add(client);
             _ownedClients.Add(http);
+
             return client;
         }
     }
@@ -254,6 +257,7 @@ public sealed class VespaContainer : IAsyncDisposable
             if (!response.IsSuccessStatusCode)
             {
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
                 throw new InvalidOperationException(
                     $"Vespa application deployment failed ({response.StatusCode}): {body}");
             }
@@ -306,6 +310,7 @@ public sealed class VespaContainer : IAsyncDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
         throw new InvalidOperationException(
             $"Vespa application did not become ready on {endpoint} within {deadline:c} after deployment.");
     }

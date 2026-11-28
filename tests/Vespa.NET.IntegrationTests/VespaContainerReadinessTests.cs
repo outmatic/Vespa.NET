@@ -22,8 +22,10 @@ public sealed class VespaContainerReadinessTests
             catch (OperationCanceledException)
             {
                 canceled = true;
+
                 throw;
             }
+
             throw new InvalidOperationException("The probe should remain blocked until canceled.");
         }));
 
@@ -43,6 +45,7 @@ public sealed class VespaContainerReadinessTests
         {
             Assert.False(token.IsCancellationRequested);
             clock.Timestamp += TimeSpan.FromMinutes(2).Ticks;
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }));
 
@@ -58,6 +61,7 @@ public sealed class VespaContainerReadinessTests
         {
             caller.Cancel();
             token.ThrowIfCancellationRequested();
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }));
 
@@ -83,6 +87,7 @@ public sealed class VespaContainerReadinessTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal(Endpoint + "/state/v1/health", request.RequestUri?.AbsoluteUri);
+
             return respond(cancellationToken);
         }
     }

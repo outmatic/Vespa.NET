@@ -19,6 +19,7 @@ internal static class YqlIdentifier
             throw new ArgumentException(
                 $"'{name}' is not a valid YQL identifier. Expected [A-Za-z_][A-Za-z0-9_]* segments, optionally dot-separated, with an optional map-key suffix (e.g. \"price\", \"attributes.key\" or \"my_map{{\"key\"}}\").",
                 paramName);
+
         return name;
     }
 

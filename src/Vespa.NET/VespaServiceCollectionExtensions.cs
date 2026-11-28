@@ -45,6 +45,7 @@ public static partial class VespaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(options);
 
         options.Validate();
+
         return AddVespaClientCore(services, null, options, configureHttpClient, null);
     }
 
@@ -110,6 +111,7 @@ public static partial class VespaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configureResilience);
 
         options.Validate();
+
         return AddVespaClientCore(services, null, options, configureHttpClient, configureResilience);
     }
 
@@ -265,6 +267,7 @@ public static partial class VespaServiceCollectionExtensions
                     VespaClientMetrics.RetryAttempts.Add(1);
                     if (logger != null)
                         LogRetryAttempt(logger, args.AttemptNumber, args.RetryDelay.TotalMilliseconds);
+
                     return ValueTask.CompletedTask;
                 }
             });
@@ -281,11 +284,13 @@ public static partial class VespaServiceCollectionExtensions
                 OnOpened = args =>
                 {
                     if (logger != null) LogCircuitBreakerOpened(logger);
+
                     return ValueTask.CompletedTask;
                 },
                 OnClosed = args =>
                 {
                     if (logger != null) LogCircuitBreakerClosed(logger);
+
                     return ValueTask.CompletedTask;
                 }
             });
@@ -352,6 +357,7 @@ public static partial class VespaServiceCollectionExtensions
             handler.PooledConnectionLifetime = TimeSpan.Zero;
             handler.PooledConnectionIdleTimeout = TimeSpan.Zero;
             handler.EnableMultipleHttp2Connections = false;
+
             return;
         }
 

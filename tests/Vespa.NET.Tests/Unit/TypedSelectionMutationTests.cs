@@ -185,7 +185,7 @@ public sealed class TypedSelectionMutationTests : IDisposable
         CancellationToken cancellationToken = default)
     {
         IDocumentOperations documents = _concrete;
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(42) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(42) };
         configure ??= builder => builder.Field(p => p.Price, FieldOp.Assign(42));
         if (page)
         {
@@ -197,6 +197,7 @@ public sealed class TypedSelectionMutationTests : IDisposable
                 "copy" => documents.CopyBySelectionPageAsync<Inventory>(SourceCluster, DestinationCluster, selection, rawSelection, continuation, options, cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(operation))
             });
+
             return (result.DocumentCount, result.Continuation);
         }
 
@@ -208,6 +209,7 @@ public sealed class TypedSelectionMutationTests : IDisposable
             "copy" => documents.CopyBySelectionAsync<Inventory>(SourceCluster, DestinationCluster, selection, rawSelection, options, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         });
+
         return (complete.DocumentCount, null);
     }
 

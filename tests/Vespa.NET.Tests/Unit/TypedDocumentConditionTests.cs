@@ -33,7 +33,7 @@ public sealed class TypedDocumentConditionTests
 
         var options = new DocumentRequestOptions { Timeout = TimeSpan.FromSeconds(2), TraceLevel = 3, DryRun = true };
         var product = new Inventory { Price = 12 };
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(12) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(12) };
         Action<TypedFieldUpdateBuilder<Inventory>> configure = update => update.Field(p => p.Price, FieldOp.Assign(12));
         Expression<Func<Inventory, bool>> condition = p => p.Price > 0;
 
@@ -124,7 +124,7 @@ public sealed class TypedDocumentConditionTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
         IDocumentOperations documents = new DocumentOperations(http, new());
         Expression<Func<Inventory, bool>> condition = p => p.Price > 0;
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(1) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(1) };
         var callbackInvoked = false;
         Action<TypedFieldUpdateBuilder<Inventory>> configure = _ => callbackInvoked = true;
 
@@ -213,7 +213,7 @@ public sealed class TypedDocumentConditionTests
         for (var i = 0; i < 3; i++)
             handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
         var product = new Inventory();
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(1) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(1) };
         Action<TypedFieldUpdateBuilder<Inventory>> configure = update => update.Field(p => p.Price, FieldOp.Assign(1));
         const string selector = "inventory.unit_price > 0";
 

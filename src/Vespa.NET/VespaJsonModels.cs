@@ -55,6 +55,7 @@ public sealed class VespaJsonModels
             if (metadata.Type == typeof(VespaTensor))
             {
                 RequireConverter(metadata.Converter, path.Length == 0 ? metadata.Type.Name : path);
+
                 return;
             }
 
@@ -170,6 +171,7 @@ internal sealed record ModelJson<T>(JsonTypeInfo<T> TypeInfo, Func<T, string, T>
             return fields;
 
         var shortId = VespaDocumentId.GetUserSpecified(fullId);
+
         return shortId.Length == 0 ? fields : ApplyId(fields, shortId);
     }
 }

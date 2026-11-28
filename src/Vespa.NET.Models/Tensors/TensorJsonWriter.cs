@@ -12,6 +12,7 @@ internal static class TensorJsonWriter
         if (value == null)
         {
             writer.WriteNullValue();
+
             return;
         }
 

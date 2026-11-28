@@ -20,6 +20,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         var expression = selector.Body;
         while (expression is UnaryExpression { NodeType: ExpressionType.Convert, Method: null, Type: var type } convert && type == typeof(object))
             expression = convert.Operand;
+
         return TryPropertyName(Unwrap(expression, selector.Parameters[0]), selector.Parameters[0], out var name)
             ? mapper.Property(name) : throw new NotSupportedException("Select one mapped property directly.");
     }
@@ -63,6 +64,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
             throw new NotSupportedException("A comparison must use one mapped data property and one constant or captured value.");
 
         EnsureScalar(property);
+
         return Comparison(property, property.Type, Value(valueExpression), nodeType);
     }
 
@@ -82,6 +84,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
             if (nodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
                 throw new NotSupportedException("Only equality and inequality are supported for strings.");
             var term = $"{property.StorageName} contains ({{stem:false,normalizeCase:false,accentDrop:false}}{JsonSerializer.Serialize(text, VectorDataJsonContext.Default.String)})";
+
             return nodeType == ExpressionType.NotEqual ? $"!({term})" : term;
         }
         var literal = Literal(value);
@@ -96,6 +99,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
             _ => throw new NotSupportedException()
         };
         var comparisonTerm = $"{property.StorageName} {op} {literal}";
+
         return nodeType == ExpressionType.NotEqual ? $"!({comparisonTerm})" : comparisonTerm;
     }
 
@@ -108,11 +112,13 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
                 var elementType = VespaCollectionModel.CollectionElementType(collection.Type)
                     ?? throw new NotSupportedException("Contains on a record property requires a mapped array or list.");
                 ValidateMembershipType(elementType);
+
                 return Comparison(collection, elementType, Value(value), ExpressionType.Equal);
             }
             if (TryProperty(Unwrap(value, parameter), parameter, out var scalar))
             {
                 EnsureScalar(scalar);
+
                 return InSet(scalar, scalar.Type, source);
             }
         }
@@ -130,6 +136,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
                 Unwrap(element, predicate.Parameters[0]) == predicate.Parameters[0])
                 return InSet(array, elementType, set);
         }
+
         throw new NotSupportedException($"Unsupported membership expression '{call}' ({call.Method.DeclaringType}). Use a constant array/list Contains(mappedScalar), mappedArray.Contains(value), or mappedArray.Any(value => allowed.Contains(value)).");
     }
 
@@ -144,6 +151,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
             if (value is null)
                 throw new NotSupportedException("Membership sets cannot contain null values.");
             ValidateMembershipType(value.GetType());
+
             return Comparison(property, elementType, value, ExpressionType.Equal);
         }).Distinct(StringComparer.Ordinal).ToArray();
         if (terms.Length == 0)
@@ -152,6 +160,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
             return terms[0];
         if ((Nullable.GetUnderlyingType(elementType) ?? elementType) != typeof(string))
             return $"{property.StorageName} in ({string.Join(", ", values.Select(value => Literal(value!)).Distinct(StringComparer.Ordinal))})";
+
         // String IN performs linguistic case handling. Keep exact cased matching by
         // reusing the same annotated terms as string equality instead.
         return $"({string.Join(" or ", terms)})";
@@ -172,12 +181,14 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         {
             source = span.Arguments[0];
             value = call.Arguments[1];
+
             return true;
         }
         if (call.Method.DeclaringType == typeof(Enumerable) && call.Method.Name == nameof(Enumerable.Contains) && call.Arguments.Count == 2)
         {
             source = call.Arguments[0];
             value = call.Arguments[1];
+
             return true;
         }
         if (call.Method.Name == nameof(List<int>.Contains) && call.Method.DeclaringType is { IsGenericType: true } declaring &&
@@ -185,9 +196,11 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         {
             source = call.Object;
             value = call.Arguments[0];
+
             return true;
         }
         source = value = null!;
+
         return false;
     }
 
@@ -202,6 +215,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         if (!(type.IsArray && type.GetArrayRank() == 1) &&
             !(type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)))
             throw new NotSupportedException("Captured membership values must be a built-in array or List<T>; custom enumerables and comparers are unsupported.");
+
         return ((IEnumerable)value).Cast<object?>().ToArray();
     }
 
@@ -236,9 +250,11 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         if (TryPropertyName(expression, parameter, out var name))
         {
             property = mapper.DataProperty(name);
+
             return true;
         }
         property = null!;
+
         return false;
     }
 
@@ -247,9 +263,10 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         if (!mapper.IsDynamic && expression is MemberExpression member && member.Expression == parameter)
         {
             name = member.Member.Name;
+
             return true;
         }
-        Expression? key = expression switch
+        var key = expression switch
         {
             MethodCallExpression { Object: var target, Method.Name: "get_Item", Arguments.Count: 1 } call when mapper.IsDynamic && target == parameter => call.Arguments[0],
             IndexExpression { Object: var target, Arguments.Count: 1 } index when mapper.IsDynamic && target == parameter => index.Arguments[0],
@@ -258,9 +275,11 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
         if (key is not null && Value(key) is string propertyName)
         {
             name = propertyName;
+
             return true;
         }
         name = "";
+
         return false;
     }
 
@@ -278,6 +297,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
                 ValidateConversion(convert);
             expression = convert.Operand;
         }
+
         return expression;
     }
 
@@ -293,6 +313,7 @@ internal sealed class VespaVectorFilter<[DynamicallyAccessedMembers(VespaCollect
     {
         ValidateConversion(convert);
         var value = Value(convert.Operand);
+
         return value is null ? null : Convert.ChangeType(value,
             Nullable.GetUnderlyingType(convert.Type) ?? convert.Type, CultureInfo.InvariantCulture);
     }

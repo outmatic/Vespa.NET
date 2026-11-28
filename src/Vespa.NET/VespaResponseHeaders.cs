@@ -23,6 +23,7 @@ internal static class VespaResponseHeaders
         if (retryAfter.Date is { } date)
         {
             var delay = date - DateTimeOffset.UtcNow;
+
             return delay > TimeSpan.Zero ? delay : TimeSpan.Zero;
         }
 

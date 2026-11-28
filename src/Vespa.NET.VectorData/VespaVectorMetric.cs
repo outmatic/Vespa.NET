@@ -10,6 +10,7 @@ internal static class VespaVectorMetric
     {
         if (!double.IsFinite(distance))
             throw new ArgumentException("The returned vector distance must be finite.", nameof(distance));
+
         return (metric ?? DistanceFunction.CosineSimilarity) switch
         {
             DistanceFunction.CosineSimilarity when distance is >= 0 and <= Math.PI => Math.Cos(distance),
@@ -41,6 +42,7 @@ internal static class VespaVectorMetric
             _ => double.NaN
         };
         var bound = Math.BitIncrement(distance);
+
         return double.IsFinite(bound) ? bound : null;
     }
 }

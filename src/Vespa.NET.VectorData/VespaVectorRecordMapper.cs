@@ -32,6 +32,7 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
     internal string FieldSet(string schema, bool includeVectors)
     {
         var fields = ReadProperties(includeVectors).Select(p => p.StorageName).ToArray();
+
         return fields.Length == 0 ? "[id]" : $"{schema}:{string.Join(',', fields)}";
     }
 
@@ -51,6 +52,7 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
             if (key is int or long or ulong)
                 return ((IFormattable)key).ToString(null, CultureInfo.InvariantCulture);
         }
+
         throw new ArgumentException($"The key must be a nonempty value of type '{KeyType.Name}'.", parameterName);
     }
 
@@ -65,6 +67,7 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
             : null;
         if (parsed is null || FormatKey(parsed) != key)
             throw new VectorStoreException($"A {KeyType.Name} key requires its canonical invariant document ID representation.");
+
         return parsed;
     }
 
@@ -108,6 +111,7 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
                 value = VespaCollectionModel.ToStorageValue(property.Type, value);
             fields.Add(property.StorageName, value);
         }
+
         return fields;
     }
 
@@ -157,6 +161,7 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
             else if (fields.TryGetValue(property.StorageName, out var value))
                 SetValue(record, property, VespaCollectionModel.FromStorageValue(property.Type, value));
         }
+
         return record;
     }
 

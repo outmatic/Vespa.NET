@@ -13,6 +13,7 @@ using Vespa.VectorData.Benchmarks;
 if (args is ["--self-test"])
 {
     Metrics.SelfTest();
+
     return;
 }
 if (args.Length == 0 || args is ["--help"])
@@ -35,6 +36,7 @@ if (args.Length == 0 || args is ["--help"])
         --self-test                          Check metrics and deterministic corpus without I/O.
         See docs/vector-search-benchmarks.md. No production throughput or optimal-HNSW claims.
         """);
+
     return;
 }
 
@@ -116,6 +118,7 @@ await WaitUntilAsync(async () =>
     }.WithTimeout(TimeSpan.FromSeconds(60)), token);
     if (response.Root.Errors is { Count: > 0 } errors)
         throw new InvalidOperationException(string.Join("; ", errors.Select(e => e.Message)));
+
     return response.Root.Coverage is { Full: true } && response.Root.Fields?.TotalCount == corpus.Documents.Length;
 }, "complete corpus visibility (use --feed for a new dataset)", token);
 
@@ -233,6 +236,7 @@ VespaVectorStore CreateStore(bool approximate, int explore, string summary) => n
 VectorSearchOptions<BenchmarkRecord> Options(int selectivity)
 {
     Expression<Func<BenchmarkRecord, bool>> filter = record => record.RunId == runId && record.Bucket < selectivity;
+
     return new() { Filter = filter, IncludeVectors = false };
 }
 
@@ -241,6 +245,7 @@ async Task<string[]> SearchAsync(VectorStoreCollection<string, BenchmarkRecord> 
     List<string> result = [];
     await foreach (var hit in collection.SearchAsync(vector, settings.K, options, token))
         result.Add(hit.Record.Id);
+
     return result.ToArray();
 }
 

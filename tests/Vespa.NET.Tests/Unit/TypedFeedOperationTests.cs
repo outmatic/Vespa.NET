@@ -177,7 +177,7 @@ public sealed class TypedFeedOperationTests : IDisposable
     public async Task NativeExplicitFactoriesKeepTheirStringSlotAndUpdatesCopyTheInputDictionary()
     {
         const string raw = "id.user == 42";
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(17) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(17) };
         FeedOperation[] operations =
         [
             FeedOperation.Update<Inventory>("item", fields, documentType: "legacy", condition: p => p.Price > 5),
@@ -240,6 +240,7 @@ public sealed class TypedFeedOperationTests : IDisposable
             var response = await base.SendAsync(request, cancellationToken);
             if (Requests.Count == 1)
                 AfterFirstAttempt?.Invoke();
+
             return response;
         }
     }

@@ -32,6 +32,7 @@ public sealed class YqlWhereClause
         var sub = new YqlWhereClause();
         configure(sub);
         UserQueryText ??= sub.UserQueryText;
+
         return sub;
     }
 
@@ -49,9 +50,11 @@ public sealed class YqlWhereClause
         if (predicates.Length == 1)
         {
             predicates[0](this);
+
             return this;
         }
         var built = predicates.Select(configure => BuildSubClause(configure).BuildPredicate()).ToList();
+
         return AddPredicate(new YqlPredicate.Or(built));
     }
 
@@ -72,6 +75,7 @@ public sealed class YqlWhereClause
         else if (existing.Count > 1)
             allOperands.Add(new YqlPredicate.And(existing));
         allOperands.AddRange(subPredicates);
+
         return AddPredicate(allOperands.Count == 1 ? allOperands[0] : new YqlPredicate.Or(allOperands));
     }
 
@@ -95,6 +99,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause Raw(string yqlPredicate)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(yqlPredicate);
+
         return AddPredicate(new YqlPredicate.RawPredicate(yqlPredicate));
     }
 
@@ -116,6 +121,7 @@ public sealed class YqlWhereClause
     {
         YqlIdentifier.Validate(field, nameof(field));
         YqlIdentifier.Validate(queryTensor, nameof(queryTensor));
+
         return AddPredicate(new YqlPredicate.NearestNeighbor(field, queryTensor, targetHits, label, ToApproximateAnnotation(mode), distanceThreshold, hnswExploreAdditionalHits, totalTargetHits, minTargetHits));
     }
 
@@ -145,6 +151,7 @@ public sealed class YqlWhereClause
         var predicates = sub.GetPredicates();
         if (predicates.Count == 0)
             throw new ArgumentException("weakAnd requires at least one predicate.", nameof(configure));
+
         return AddPredicate(new YqlPredicate.WeakAnd(predicates, targetHits, totalTargetHits));
     }
 
@@ -157,6 +164,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause Wand(string field, IReadOnlyDictionary<string, int> terms, int targetHits = 100, double? scoreThreshold = null, int? totalTargetHits = null)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.Wand(field, terms, targetHits, scoreThreshold, totalTargetHits));
     }
 
@@ -167,6 +175,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause DotProduct(string field, IReadOnlyDictionary<string, int> terms)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.DotProduct(field, terms));
     }
 
@@ -178,6 +187,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause GeoLocation(string field, double latitude, double longitude, double radiusKm)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.GeoLocation(field, latitude, longitude, radiusKm));
     }
 
@@ -188,6 +198,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause UserQuery(string query)
     {
         UserQueryText = query;
+
         return UserQuery();
     }
 
@@ -204,6 +215,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause UserInput(string paramName, string? grammar = null, string? defaultIndex = null, string? language = null, bool? allowEmpty = null)
     {
         YqlIdentifier.Validate(paramName, nameof(paramName));
+
         return AddPredicate(new YqlPredicate.UserInput(paramName, grammar, defaultIndex, language, allowEmpty));
     }
 
@@ -233,6 +245,7 @@ public sealed class YqlWhereClause
         YqlIdentifier.Validate(userInputParam, nameof(userInputParam));
         var nn = new YqlPredicate.NearestNeighbor(vectorField, queryTensor, targetHits, label, ToApproximateAnnotation(mode), distanceThreshold, hnswExploreAdditionalHits, totalTargetHits);
         var ui = new YqlPredicate.UserInput(userInputParam);
+
         return AddPredicate(new YqlPredicate.HybridSearch(nn, ui));
     }
 
@@ -258,9 +271,11 @@ public sealed class YqlWhereClause
         if (clauses.Length == 1)
         {
             clauses[0](this);
+
             return this;
         }
         var predicates = clauses.Select(configure => BuildSubClause(configure).BuildPredicate()).ToList();
+
         return AddPredicate(new YqlPredicate.Rank(predicates));
     }
 
@@ -279,6 +294,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause GeoBoundingBox(string field, double south, double west, double north, double east)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.GeoBoundingBox(field, south, west, north, east));
     }
 
@@ -289,6 +305,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause WeightedSet(string field, IReadOnlyDictionary<string, int> tokens)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.WeightedSet(field, tokens));
     }
 
@@ -299,12 +316,14 @@ public sealed class YqlWhereClause
     public YqlWhereClause Predicate(string field, IReadOnlyDictionary<string, string> attributes, IReadOnlyDictionary<string, long>? rangeAttributes = null)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.Predicate(field, attributes, rangeAttributes));
     }
 
     internal YqlWhereClause AddPredicate(YqlPredicate predicate)
     {
         _andPredicates.Add(predicate);
+
         return this;
     }
 

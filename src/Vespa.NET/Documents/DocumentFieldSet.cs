@@ -15,6 +15,7 @@ public static class DocumentFieldSet
     {
         ValidateFields(fields);
         var (documentType, _) = VespaDocumentMeta.For<T>();
+
         return Render(documentType, fields);
     }
 
@@ -25,6 +26,7 @@ public static class DocumentFieldSet
     {
         ValidateFields(fields);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+
         return Render(documentType, fields);
     }
 
@@ -35,7 +37,7 @@ public static class DocumentFieldSet
             throw new ArgumentException($"'{documentType}' is not a valid document type name for a field set.", nameof(documentType));
 
         List<string> names = [];
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < fields.Length; index++)
         {
             var field = fields[index];
@@ -47,6 +49,7 @@ public static class DocumentFieldSet
             if (seen.Add(name))
                 names.Add(name);
         }
+
         return $"{documentType}:{string.Join(",", names)}";
     }
 

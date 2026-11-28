@@ -8,6 +8,7 @@ public sealed class YqlFieldClause(string fieldName, YqlWhereClause parent)
     public YqlWhereClause Contains(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
+
         return parent.AddPredicate(new YqlPredicate.Contains(fieldName, value));
     }
 
@@ -18,6 +19,7 @@ public sealed class YqlFieldClause(string fieldName, YqlWhereClause parent)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         ArgumentNullException.ThrowIfNull(annotations);
+
         return parent.AddPredicate(new YqlPredicate.Contains(fieldName, value, annotations));
     }
 
@@ -71,6 +73,7 @@ public sealed class YqlFieldClause(string fieldName, YqlWhereClause parent)
     {
         if (values.Length == 0)
             throw new ArgumentException("in requires at least one value — 'field in ()' is invalid YQL.", nameof(values));
+
         return parent.AddPredicate(new YqlPredicate.In(fieldName, values));
     }
 
@@ -83,6 +86,7 @@ public sealed class YqlFieldClause(string fieldName, YqlWhereClause parent)
     public YqlWhereClause InParameter(string paramName)
     {
         YqlIdentifier.Validate(paramName, nameof(paramName));
+
         return parent.AddPredicate(new YqlPredicate.InParameter(fieldName, paramName));
     }
 
@@ -136,6 +140,7 @@ public sealed class YqlFieldClause(string fieldName, YqlWhereClause parent)
     {
         var clause = new SameElementClause();
         configure(clause);
+
         return parent.AddPredicate(new YqlPredicate.SameElement(fieldName, clause.GetPredicates(), elementFilter));
     }
 

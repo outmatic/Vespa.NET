@@ -39,6 +39,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
     public override Task<bool> CollectionExistsAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return VespaCollectionProbe.ExistsAsync(Name, _options.CollectionCatalog, nameof(CollectionExistsAsync), cancellationToken);
     }
 
@@ -65,6 +66,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
     public Task ValidateSearchabilityAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return VespaCollectionProbe.ValidateSearchabilityAsync(_client, Name, _options.SearchTimeout,
             nameof(ValidateSearchabilityAsync), cancellationToken);
     }
@@ -73,6 +75,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
+
         throw VespaVectorValidation.SchemaLifecycle();
     }
 
@@ -191,6 +194,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
                     catch (Exception exception)
                     {
                         document.Outcome = document.Outcome with { Status = VespaVectorUpsertStatus.Unconfirmed, Error = exception };
+
                         return;
                     }
                 }
@@ -223,6 +227,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             _client.Documents.GetAsync<Dictionary<string, JsonElement>>(
                 FullId(id), Name, _options.Namespace, fieldSet: _mapper.FieldSet(Name, options?.IncludeVectors == true),
                 cancellationToken: cancellationToken), cancellationToken);
+
         return document is null ? null : MapFields(id, document.Fields ?? [], options?.IncludeVectors == true, nameof(GetAsync), "document field set");
     }
 
@@ -254,6 +259,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
                 var property = translator.ResolvePropertySelector(item.PropertySelector);
                 if (!property.IsFilterable || property.IsVector || VespaCollectionModel.IsCollectionType(property.Type))
                     throw new NotSupportedException("Ordering requires a scalar data property marked IsIndexed and backed by a Vespa attribute.");
+
                 return $"{property.StorageName} {(item.Ascending ? "asc" : "desc")}";
             }).ToArray();
             if (sort.Length > 0)
@@ -264,6 +270,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         foreach (var hit in await QueryAsync(request, nameof(GetAsync), cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             yield return MapHit(hit, options?.IncludeVectors == true, nameof(GetAsync));
         }
     }
@@ -324,6 +331,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             if ((hybridOptions?.ScoreThreshold ?? options?.ScoreThreshold) is { } threshold &&
                 (hybrid ? score < threshold : !VespaVectorMetric.PassesThreshold(property.DistanceFunction, score, threshold)))
                 continue;
+
             yield return new VectorSearchResult<TRecord>(
                 MapHit(hit, (hybridOptions?.IncludeVectors ?? options?.IncludeVectors) == true, operation), score);
         }
@@ -351,6 +359,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         // analysis is performed by the selected field, without accepting query syntax.
         var lexical = "({totalTargetHits:" + keywordTarget.ToString(CultureInfo.InvariantCulture) + "}weakAnd(" +
             string.Join(", ", terms.Select(term => $"{textProperty.StorageName} contains {JsonSerializer.Serialize(term, VectorDataJsonContext.Default.String)}")) + "))";
+
         return ApplyFilter(filterPredicate, $"({nearest} or {lexical})");
     }
 
@@ -375,6 +384,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         if (distance < previousDistance)
             throw Failure(nameof(SearchAsync), $"Rank profile '{rankProfile}' must order results by increasing distance for '{property.Name}', without unrelated reranking.");
         previousDistance = distance;
+
         return score;
     }
 
@@ -385,6 +395,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         var property = new VespaVectorFilter<TRecord>(_mapper).ResolvePropertySelector(selector);
         if (!property.IsVector)
             throw new NotSupportedException("Select a mapped vector property directly.");
+
         return property;
     }
 
@@ -403,6 +414,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             throw new NotSupportedException("Hybrid search requires an explicitly configured HybridRankProfile that combines lexical and vector relevance.");
         if (!hybrid && (_mapper.VectorProperties.Count > 1 ? configured?.RankProfile : binding.RankProfile) is null)
             throw new NotSupportedException($"Vector property '{property.Name}' requires an explicit rank profile for vector search.");
+
         return binding;
     }
 
@@ -427,6 +439,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             _ => throw new NotSupportedException("Queries must be float[], ReadOnlyMemory<float>, Embedding<float>, or text with an embedding generator.")
         };
         VespaVectorRecordMapper<TRecord>.ValidateVector(property, vector);
+
         return vector;
     }
 
@@ -437,6 +450,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             ? string.Create(CultureInfo.InvariantCulture, $",hnsw.exploreAdditionalHits:{additional}") : "";
         var threshold = distanceThreshold is { } maximum
             ? ",distanceThreshold:" + maximum.ToString("R", CultureInfo.InvariantCulture) : "";
+
         return string.Create(CultureInfo.InvariantCulture,
             $"({{totalTargetHits:{target},approximate:{(approximate ? "true" : "false")}{exploration}{threshold}}}nearestNeighbor({property.StorageName}, {queryTensor}))");
     }
@@ -454,6 +468,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             return null;
         if (serviceType == typeof(VectorStoreCollectionMetadata))
             return new VectorStoreCollectionMetadata { VectorStoreSystemName = "vespa", CollectionName = Name };
+
         return serviceType.IsInstanceOfType(this) ? this : serviceType == typeof(IVespaClient) ? _client : null;
     }
 
@@ -481,6 +496,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             throw Failure(operation, string.Join("; ", errors.Select(e => e.Message)));
         if (response.Root.Coverage is { Full: false })
             throw Failure(operation, "Vespa returned incomplete search coverage.");
+
         return response.Root.Children;
     }
 
@@ -492,6 +508,7 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         if (id is null || !VespaDocumentId.TryParse(id, out var parts) || parts.Namespace != _options.Namespace ||
             parts.DocumentType != Name || parts.Group is not null || parts.Number is not null)
             throw Failure(operation, "Search returned a document outside this collection's namespace/schema or with unsupported group/number addressing. Use a dedicated schema and namespace.");
+
         return MapFields(parts.UserSpecified, fields, includeVectors, operation,
             $"summary '{(includeVectors ? _options.VectorSummaryClass : _options.SummaryClass) ?? "(backend default)"}'");
     }

@@ -38,6 +38,7 @@ public static class SearchOperationsExtensions
             var pageRequest = tokens is null ? request : GroupingContinuations.ApplyToRequest(request, tokens);
 
             var page = await ops.GroupByAsync<T>(pageRequest, cancellationToken);
+
             yield return page;
 
             var next = page.ContinuationTokens;
@@ -75,6 +76,7 @@ public static class SearchOperationsExtensions
         {
             var pageRequest = request with { Hits = pageSize, Offset = offset };
             var page = await ops.SearchAsync<T>(pageRequest, cancellationToken);
+
             yield return page;
             returned = page.Root.Children.Count;
             offset += returned;
@@ -95,6 +97,7 @@ public static class SearchOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (docType, _) = VespaDocumentMeta.For<T>();
+
         return ops.NearestNeighborSearchAsync<T>(
             queryEmbedding, embeddingField, docType, topK, filter, rankProfile, cancellationToken);
     }
@@ -120,6 +123,7 @@ public static class SearchOperationsExtensions
     {
         var (docType, _) = VespaDocumentMeta.For<T>();
         var fieldName = VespaDocumentMeta.FieldName(embeddingFieldSelector);
+
         return ops.NearestNeighborSearchAsync<T>(
             queryEmbedding, fieldName, docType, topK, filter, rankProfile, cancellationToken);
     }

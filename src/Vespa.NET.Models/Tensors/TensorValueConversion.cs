@@ -52,6 +52,7 @@ internal static class TensorValueConversion
         var result = new Dictionary<string, TOut>(source.Count);
         foreach (var (key, value) in source)
             result[key] = TOut.CreateChecked(toDouble(value));
+
         return result;
     }
 
@@ -62,6 +63,7 @@ internal static class TensorValueConversion
         var result = new Dictionary<string, TOut[]>(source.Count);
         foreach (var (key, value) in source)
             result[key] = ToArray<TOut>(value)!;
+
         return result;
     }
 }

@@ -256,6 +256,7 @@ public sealed class MappingFeatureTests
         var written = harness.Handler.Requests.Select(request =>
         {
             using var body = JsonDocument.Parse(request.Body!);
+
             return (Tag: body.RootElement.GetProperty("fields").GetProperty("tags")[0].GetString(),
                 Count: body.RootElement.GetProperty("fields").GetProperty("count")[0].GetInt32());
         }).OrderBy(value => value.Count).ToArray();
@@ -267,6 +268,7 @@ public sealed class MappingFeatureTests
             record.Id = "second";
             record.Tags[0] = "second";
             record.Count[0] = 2;
+
             yield return record;
         }
     }

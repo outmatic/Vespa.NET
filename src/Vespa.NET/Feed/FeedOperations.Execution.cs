@@ -44,6 +44,7 @@ public sealed partial class FeedOperations
             if (response.HadIgnoredFields && accumulator.MarkIgnoredFields() && _logger is not null)
                 LogIgnoredFields(_logger, documentId);
             accumulator.IncrementSuccess();
+
             return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -75,6 +76,7 @@ public sealed partial class FeedOperations
             {
                 if (exception is OperationCanceledException)
                     throw;
+
                 throw new OperationCanceledException("The feed pipeline was canceled.", exception, cancellationToken);
             }
 
@@ -90,12 +92,14 @@ public sealed partial class FeedOperations
                 _ => new AggregateException(faults)
             };
             var partialResult = accumulator.ToResult(stopwatch.Elapsed);
+
             throw new VespaFeedException(
                 $"Feed pipeline faulted after {partialResult.SuccessCount} succeeded and " +
                 $"{partialResult.FailureCount} failed (see PartialResult): {cause.Message}", partialResult, cause);
         }
 
         stopwatch.Stop();
+
         return accumulator.ToResult(stopwatch.Elapsed);
     }
 
@@ -114,6 +118,7 @@ public sealed partial class FeedOperations
 
         var exponential = baseDelay * Math.Pow(2, Math.Min(attempt, 10));
         var capped = exponential > MaxRetryBackoff ? MaxRetryBackoff : exponential;
+
         return capped * (0.8 + Random.Shared.NextDouble() * 0.4);
     }
 }

@@ -169,8 +169,11 @@ public sealed class TypedFeedConditionE2ETests(VespaFixture fixture)
             IEnumerable<FeedOperation> DeferredOperations()
             {
                 expected = "Changed during enumeration";
+
                 yield return replace;
+
                 yield return updatePrice;
+
                 yield return deleteOther;
             }
         }

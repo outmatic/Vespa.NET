@@ -7,6 +7,7 @@ internal static class SchemaEmitter
     {
         var writer = new SchemaWriter();
         EmitSchema(writer, model);
+
         return writer.ToString();
     }
 
@@ -214,6 +215,7 @@ internal static class SchemaEmitter
         if (!expression.Contains('\n') && !expression.Contains('\r'))
         {
             w.Line($"expression: {expression}");
+
             return;
         }
 

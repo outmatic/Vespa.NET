@@ -20,6 +20,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.PutAsync(documentId, document, documentType, ns, ResolveCondition(condition, rawCondition), create, requestOptions, cancellationToken);
     }
 
@@ -33,6 +34,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.DeleteAsync(documentId, documentType, ns, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -48,6 +50,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.UpdateFieldsAsync(documentId, fieldOperations, documentType, ns, createIfMissing, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -66,6 +69,7 @@ public static partial class DocumentOperationsExtensions
         var selector = ResolveCondition(condition, rawCondition);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return ops.UpdateFieldsAsync<T>(documentId, builder.Build(), createIfMissing: createIfMissing, rawCondition: selector, requestOptions: requestOptions, cancellationToken: cancellationToken);
     }
 
@@ -82,6 +86,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.PutByGroupAsync(group, localId, document, documentType, ns, ResolveCondition(condition, rawCondition), create, requestOptions, cancellationToken);
     }
 
@@ -98,6 +103,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.PutByNumberAsync(number, localId, document, documentType, ns, ResolveCondition(condition, rawCondition), create, requestOptions, cancellationToken);
     }
 
@@ -112,6 +118,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.DeleteByGroupAsync(group, localId, documentType, ns, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -127,6 +134,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.DeleteByNumberAsync(number, localId, documentType, ns, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -144,6 +152,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.UpdateFieldsByGroupAsync(group, localId, fieldOperations, documentType, ns, createIfMissing, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -164,6 +173,7 @@ public static partial class DocumentOperationsExtensions
         var selector = ResolveCondition(condition, rawCondition);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return ops.UpdateFieldsByGroupAsync<T>(group, localId, builder.Build(), createIfMissing: createIfMissing, rawCondition: selector, requestOptions: requestOptions, cancellationToken: cancellationToken);
     }
 
@@ -181,6 +191,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.UpdateFieldsByNumberAsync(number, localId, fieldOperations, documentType, ns, createIfMissing, ResolveCondition(condition, rawCondition), requestOptions, cancellationToken);
     }
 
@@ -201,6 +212,7 @@ public static partial class DocumentOperationsExtensions
         var selector = ResolveCondition(condition, rawCondition);
         var builder = new TypedFieldUpdateBuilder<T>();
         configure(builder);
+
         return ops.UpdateFieldsByNumberAsync<T>(number, localId, builder.Build(), createIfMissing: createIfMissing, rawCondition: selector, requestOptions: requestOptions, cancellationToken: cancellationToken);
     }
 
@@ -209,6 +221,7 @@ public static partial class DocumentOperationsExtensions
     {
         if (condition is not null && rawCondition is not null)
             throw new ArgumentException("Specify either condition or rawCondition, not both.", nameof(rawCondition));
+
         return condition is null ? rawCondition : DocumentCondition.For(condition);
     }
 }

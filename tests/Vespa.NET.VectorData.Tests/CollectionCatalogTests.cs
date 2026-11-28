@@ -255,7 +255,7 @@ public sealed class CollectionCatalogTests
     public void MutableVectorBindings_AreSnapshottedAndValidated()
     {
         using var harness = new TestHarness();
-        Dictionary<string, VespaVectorFieldOptions> bindings = new()
+        var bindings = new Dictionary<string, VespaVectorFieldOptions>()
         {
             [nameof(Article.Embedding)] = new() { RankProfile = "vector_search", QueryTensorName = "query_embedding" }
         };
@@ -287,12 +287,14 @@ public sealed class CollectionCatalogTests
         public IAsyncEnumerable<string> ListCollectionNamesAsync(CancellationToken cancellationToken = default)
         {
             ListCalls++;
+
             return stage == CatalogStage.List ? throw cause : this;
         }
 
         public IAsyncEnumerator<string> GetAsyncEnumerator(CancellationToken cancellationToken = default)
         {
             EnumerationToken = cancellationToken;
+
             return stage == CatalogStage.GetEnumerator ? throw cause : this;
         }
 
@@ -305,12 +307,14 @@ public sealed class CollectionCatalogTests
             if (stage != CatalogStage.MoveNext)
                 return ValueTask.FromResult(false);
             OnMoveFailure?.Invoke();
+
             return ValueTask.FromException<bool>(cause);
         }
 
         public ValueTask DisposeAsync()
         {
             DisposeCalls++;
+
             return stage == CatalogStage.Dispose ? ValueTask.FromException(cause) : ValueTask.CompletedTask;
         }
     }
@@ -321,6 +325,7 @@ public sealed class CollectionCatalogTests
         public Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             return Task.FromResult(Present && name is "article" or "empty");
         }
         public async IAsyncEnumerable<string> ListCollectionNamesAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -329,6 +334,7 @@ public sealed class CollectionCatalogTests
             foreach (var name in new[] { "article", "empty", "article" })
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
                 yield return name;
             }
         }

@@ -28,6 +28,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
     {
         path = Normalize(path, false);
         ArgumentNullException.ThrowIfNull(content);
+
         return MutateAsync(tree =>
         {
             if (tree.Directories.Contains(path))
@@ -36,6 +37,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
                 return false;
             AddParents(tree, path);
             tree.Files[path] = content;
+
             return true;
         }, cancellationToken);
     }
@@ -43,12 +45,14 @@ public sealed class VespaAgentFileStore : AgentFileStore
     public override async Task<string?> ReadAsync(string path, CancellationToken cancellationToken = default)
     {
         path = Normalize(path, false);
+
         return (await ReadTreeAsync(cancellationToken)).Files.GetValueOrDefault(path);
     }
 
     public override async Task<bool> DeleteAsync(string path, CancellationToken cancellationToken = default)
     {
         path = Normalize(path, false);
+
         return await MutateAsync(tree => tree.Files.Remove(path), cancellationToken);
     }
 
@@ -68,7 +72,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
             timeout.Token.ThrowIfCancellationRequested();
             // All file contents already live in this snapshot. Avoid a full-tree GET per file/directory.
             var tree = await ReadTreeAsync(timeout.Token).WaitAsync(timeout.Token);
-            Matcher? matcher = globPattern is null ? null : new Matcher(StringComparison.OrdinalIgnoreCase).AddInclude(globPattern);
+            var matcher = globPattern is null ? null : new Matcher(StringComparison.OrdinalIgnoreCase).AddInclude(globPattern);
             List<FileSearchResult> results = [];
             foreach (var (path, content) in tree.Files)
             {
@@ -83,11 +87,13 @@ public sealed class VespaAgentFileStore : AgentFileStore
                     results.Add(result);
             }
             timeout.Token.ThrowIfCancellationRequested();
+
             return results;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             throw new RegexMatchTimeoutException(string.Empty, regexPattern, SearchTimeout);
         }
     }
@@ -97,6 +103,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
         directory = Normalize(directory, true);
         var prefix = directory.Length == 0 ? "" : directory + "/";
         var tree = await ReadTreeAsync(cancellationToken);
+
         return [.. tree.Directories.Where(d => DirectChild(d, prefix)).Order(StringComparer.Ordinal)
                 .Select(d => new FileStoreEntry(d[prefix.Length..], FileStoreEntry.Directory)),
             .. tree.Files.Keys.Where(f => DirectChild(f, prefix)).Order(StringComparer.Ordinal)
@@ -109,6 +116,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
         if (path.Length == 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             return;
         }
         await MutateAsync(tree =>
@@ -116,6 +124,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
             if (tree.Files.ContainsKey(path))
                 throw new IOException("A file already exists at this path.");
             AddParents(tree, path);
+
             return tree.Directories.Add(path);
         }, cancellationToken);
     }
@@ -135,6 +144,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
             {
                 var payload = JsonSerializer.SerializeToElement(tree, AgentStorageJsonContext.Default.FileTree);
                 await _store.WriteAsync(_key, payload, snapshot?.Revision, cancellationToken);
+
                 return true;
             }
             catch (VespaConditionNotMetException) when (attempt < 4)
@@ -170,6 +180,7 @@ public sealed class VespaAgentFileStore : AgentFileStore
         var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Any(p => p is "." or "..") || (!directory && (parts.Length == 0 || path.EndsWith('/') || path.EndsWith('\\'))))
             throw new ArgumentException("File-memory paths cannot traverse directories or name the root as a file.", nameof(path));
+
         return string.Join('/', parts).ToLowerInvariant();
     }
 

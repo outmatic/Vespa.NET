@@ -11,25 +11,25 @@ internal static class GroupingResponseParser
     {
         var metadata = VespaProtocolJsonContext.Default;
         var readHit = CreateHitReader(model);
-        TimingInfo? timing = rootEl.TryGetProperty("timing", out var timingEl)
+        var timing = rootEl.TryGetProperty("timing", out var timingEl)
             ? timingEl.Deserialize(metadata.TimingInfo)
             : null;
 
-        TraceInfo? trace = rootEl.TryGetProperty("trace", out var traceEl)
+        var trace = rootEl.TryGetProperty("trace", out var traceEl)
             ? traceEl.Deserialize(metadata.TraceInfo)
             : null;
 
         if (!rootEl.TryGetProperty("root", out var searchRoot))
             throw new VespaException("Search response does not contain a root object.");
 
-        Coverage? coverage = searchRoot.TryGetProperty("coverage", out var coverageEl)
+        var coverage = searchRoot.TryGetProperty("coverage", out var coverageEl)
             ? coverageEl.Deserialize(metadata.Coverage)
             : null;
-        List<VespaError>? errors = searchRoot.TryGetProperty("errors", out var errorsEl)
+        var errors = searchRoot.TryGetProperty("errors", out var errorsEl)
             ? errorsEl.Deserialize(metadata.ListVespaError)
             : null;
 
-        long totalCount = searchRoot.TryGetProperty("fields", out var fields) &&
+        var totalCount = searchRoot.TryGetProperty("fields", out var fields) &&
             fields.TryGetProperty("totalCount", out var tc)
                 ? tc.GetInt64()
                 : 0;
@@ -83,11 +83,13 @@ internal static class GroupingResponseParser
                 var hit = node.Deserialize<SearchHit<T>>(VespaJsonOptions.Default);
                 if (hit is not null)
                     VespaIdInjector.Inject(hit);
+
                 return hit;
             };
 
         var options = VespaProtocolJsonContext.Default.Options;
         Func<JsonElement, string, T?> readFields = model!.ReadFields;
+
         return node => node.ValueKind == JsonValueKind.Null ? null : SearchHitConverter<T>.Read(node, options, readFields);
     }
 
@@ -111,6 +113,7 @@ internal static class GroupingResponseParser
             thisEl.GetString() is { Length: > 0 } thisToken)
             tokens.Add(thisToken);
         tokens.AddRange(nextTokens);
+
         return tokens;
     }
 

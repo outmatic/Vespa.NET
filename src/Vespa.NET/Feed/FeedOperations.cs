@@ -90,6 +90,7 @@ public sealed partial class FeedOperations(
                 var response = await _documentOperations.DeleteAsync(
                     doc.Id, documentType, @namespace, cancellationToken: ct);
                 if (_logger != null) LogDocumentDeleted(_logger, doc.Id);
+
                 return response;
             },
             (docId, ex) => { if (_logger != null) LogDocumentDeleteFailed(_logger, docId, ex); },
@@ -133,6 +134,7 @@ public sealed partial class FeedOperations(
                     doc.Id, doc.Fields, documentType, @namespace,
                     condition: doc.Condition, cancellationToken: ct);
                 if (_logger != null) LogDocumentFed(_logger, doc.Id, documentType);
+
                 return response;
             },
             (docId, ex) => { if (_logger != null) LogDocumentFeedFailed(_logger, docId, ex); },
@@ -227,6 +229,7 @@ public sealed partial class FeedOperations(
             catch
             {
                 pipelineCts.Cancel();
+
                 throw;
             }
         }

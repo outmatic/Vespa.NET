@@ -34,6 +34,7 @@ public class VisitAdvancedE2ETests(VespaFixture fixture)
 
         await fixture.Client.Feed.BulkPutAsync(docs, "product", @namespace: "test");
         await Task.Delay(2000);
+
         return (docs.Select(d => d.Id).ToList(), category);
     }
 

@@ -26,6 +26,7 @@ public static class TestDataFactory
     public static VespaTensor CreateFloatTensor(int size, string? tensorType = null)
     {
         var values = Enumerable.Range(0, size).Select(i => (float)i).ToArray();
+
         return VespaTensor.FromDenseValues(values, tensorType);
     }
 
@@ -35,6 +36,7 @@ public static class TestDataFactory
     public static VespaTensor CreateDoubleTensor(int size, string? tensorType = null)
     {
         var values = Enumerable.Range(0, size).Select(i => (double)i).ToArray();
+
         return VespaTensor.FromDenseValues(values, tensorType);
     }
 
@@ -44,6 +46,7 @@ public static class TestDataFactory
     public static VespaTensor CreateInt8Tensor(int size, string? tensorType = null)
     {
         var values = Enumerable.Range(0, size).Select(i => (sbyte)(i % 128)).ToArray();
+
         return VespaTensor.FromDenseValues(values, tensorType);
     }
 
@@ -53,6 +56,7 @@ public static class TestDataFactory
     public static VespaTensor CreateHalfTensor(int size, string? tensorType = null)
     {
         var values = Enumerable.Range(0, size).Select(i => (Half)i).ToArray();
+
         return VespaTensor.FromDenseValues(values, tensorType);
     }
 
@@ -121,6 +125,7 @@ public static class TestDataFactory
     public static HttpResponseMessage CreateSuccessResponse<T>(T data)
     {
         var json = JsonSerializer.Serialize(data, JsonOptions);
+
         return CreateSuccessResponse(json);
     }
 

@@ -59,6 +59,7 @@ public sealed class RankingBuilder
     public RankingBuilder Profile(string profile)
     {
         _profile = profile;
+
         return this;
     }
 
@@ -70,6 +71,7 @@ public sealed class RankingBuilder
     public RankingBuilder Feature(string name, object value)
     {
         _features[name] = value;
+
         return this;
     }
 
@@ -80,6 +82,7 @@ public sealed class RankingBuilder
     public RankingBuilder RerankCount(int count)
     {
         _rerankCount = count;
+
         return this;
     }
 
@@ -90,6 +93,7 @@ public sealed class RankingBuilder
     public RankingBuilder TotalRerankCount(int count)
     {
         _totalRerankCount = count;
+
         return this;
     }
 
@@ -97,6 +101,7 @@ public sealed class RankingBuilder
     public RankingBuilder SecondPhaseRankScoreDropLimit(double limit)
     {
         _secondPhaseRankScoreDropLimit = limit;
+
         return this;
     }
 
@@ -107,6 +112,7 @@ public sealed class RankingBuilder
     public RankingBuilder ListAllFeatures(bool list = true)
     {
         _listFeatures = list;
+
         return this;
     }
 
@@ -114,6 +120,7 @@ public sealed class RankingBuilder
     public RankingBuilder Property(string key, object value)
     {
         _properties[key] = value;
+
         return this;
     }
 
@@ -121,36 +128,77 @@ public sealed class RankingBuilder
     /// Vespa sort specification, for example <c>+year -[relevance]</c>.
     /// Use <see cref="SortingBuilder"/> for attribute and relevance keys.
     /// </summary>
-    public RankingBuilder Sorting(string spec) { _sorting = spec; return this; }
+    public RankingBuilder Sorting(string spec)
+    {
+        _sorting = spec;
+
+        return this;
+    }
 
     /// <summary>Enable soft timeout with optional factor (0.0-1.0)</summary>
     public RankingBuilder SoftTimeout(bool enable = true, double? factor = null)
     {
         _softTimeoutEnable = enable;
         _softTimeoutFactor = factor;
+
         return this;
     }
 
     /// <summary>Time reference for freshness ranking (epoch seconds)</summary>
-    public RankingBuilder Freshness(string time) { _freshness = time; return this; }
+    public RankingBuilder Freshness(string time)
+    {
+        _freshness = time;
+
+        return this;
+    }
 
     /// <summary>Cache the query between ranking phases</summary>
-    public RankingBuilder QueryCache(bool enable = true) { _queryCache = enable; return this; }
+    public RankingBuilder QueryCache(bool enable = true)
+    {
+        _queryCache = enable;
+
+        return this;
+    }
 
     /// <summary>Hits keeping their rank score after first phase, per node. Prefer <see cref="TotalKeepRankCount"/>.</summary>
-    public RankingBuilder KeepRankCount(int count) { _keepRankCount = count; return this; }
+    public RankingBuilder KeepRankCount(int count)
+    {
+        _keepRankCount = count;
+
+        return this;
+    }
 
     /// <summary>Hits keeping their rank score after first phase, in total over the queried nodes</summary>
-    public RankingBuilder TotalKeepRankCount(int count) { _totalKeepRankCount = count; return this; }
+    public RankingBuilder TotalKeepRankCount(int count)
+    {
+        _totalKeepRankCount = count;
+
+        return this;
+    }
 
     /// <summary>Minimum first-phase score threshold</summary>
-    public RankingBuilder RankScoreDropLimit(double limit) { _rankScoreDropLimit = limit; return this; }
+    public RankingBuilder RankScoreDropLimit(double limit)
+    {
+        _rankScoreDropLimit = limit;
+
+        return this;
+    }
 
     /// <summary>Global phase rerank count</summary>
-    public RankingBuilder GlobalPhaseRerankCount(int count) { _globalPhaseRerankCount = count; return this; }
+    public RankingBuilder GlobalPhaseRerankCount(int count)
+    {
+        _globalPhaseRerankCount = count;
+
+        return this;
+    }
 
     /// <summary>Minimum rank score to remain a hit after global-phase reranking</summary>
-    public RankingBuilder GlobalPhaseRankScoreDropLimit(double limit) { _globalPhaseRankScoreDropLimit = limit; return this; }
+    public RankingBuilder GlobalPhaseRankScoreDropLimit(double limit)
+    {
+        _globalPhaseRankScoreDropLimit = limit;
+
+        return this;
+    }
 
     /// <summary>
     /// Configure match-phase early termination. Omit <paramref name="direction"/>
@@ -165,6 +213,7 @@ public sealed class RankingBuilder
         _matchPhaseMaxHits = maxHits;
         _matchPhaseAscending = ascending;
         _matchPhaseTotalMaxHits = totalMaxHits;
+
         return this;
     }
 
@@ -173,6 +222,7 @@ public sealed class RankingBuilder
     {
         _matchPhaseDiversityAttribute = attribute;
         _matchPhaseDiversityMinGroups = minGroups;
+
         return this;
     }
 
@@ -183,6 +233,7 @@ public sealed class RankingBuilder
         _matchingMinHitsPerThread = minHitsPerThread;
         _matchingTermwiseLimit = termwiseLimit;
         _matchingApproximateThreshold = approximateThreshold;
+
         return this;
     }
 
@@ -190,6 +241,7 @@ public sealed class RankingBuilder
     public RankingBuilder SignificanceUseModel(bool enable = true)
     {
         _significanceUseModel = enable;
+
         return this;
     }
 

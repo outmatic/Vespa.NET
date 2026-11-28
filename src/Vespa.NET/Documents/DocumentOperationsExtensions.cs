@@ -18,6 +18,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (docType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.GetAsync<T>(documentId, docType, ns, fieldSet, requestOptions, cancellationToken);
     }
 
@@ -33,6 +34,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (docType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.GetByGroupAsync<T>(group, localId, docType, ns, fieldSet, requestOptions, cancellationToken);
     }
 
@@ -48,6 +50,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (docType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.GetByNumberAsync<T>(number, localId, docType, ns, fieldSet, requestOptions, cancellationToken);
     }
 
@@ -85,6 +88,7 @@ public static partial class DocumentOperationsExtensions
         });
 
         var results = await Task.WhenAll(tasks);
+
         return results.Where(r => r is not null).ToList()!;
     }
 
@@ -100,6 +104,7 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where T : class
     {
         var (docType, ns) = VespaDocumentMeta.For<T>();
+
         return ops.GetManyAsync<T>(documentIds, docType, ns, maxConcurrency, fieldSet, requestOptions, cancellationToken);
     }
 }

@@ -14,6 +14,7 @@ public sealed class RankExpression
     public static RankExpression Raw(string expression)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+
         return new RankExpression(expression, isRaw: true);
     }
 
@@ -50,6 +51,7 @@ public sealed class RankExpression
     {
         if (!double.IsFinite(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "A ranking literal must be finite.");
+
         return new RankExpression(value.ToString("R", CultureInfo.InvariantCulture));
     }
 
@@ -72,6 +74,7 @@ public sealed class RankExpression
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
+
         return new RankExpression($"({left.AsOperand()} {op} {right.AsOperand()})");
     }
 
@@ -81,6 +84,7 @@ public sealed class RankExpression
     {
         if (!IdentifierSyntax.IsSimple(name))
             throw new ArgumentException($"'{name}' is not a valid ranking identifier.", paramName);
+
         return name;
     }
 
@@ -88,6 +92,7 @@ public sealed class RankExpression
     {
         if (name is null || !name.Split('.').All(segment => IdentifierSyntax.IsSimple(segment)))
             throw new ArgumentException($"'{name}' is not a valid ranking field or input name.", paramName);
+
         return name;
     }
 }

@@ -44,6 +44,7 @@ internal static class VespaCollectionProbe
         catch (Exception exception) when (VespaVectorErrors.IsOperational(exception, cancellationToken))
         {
             var message = exception is VespaException { Error: { } error } ? Describe(error) : exception.Message;
+
             throw VespaVectorErrors.Create(name, operation, message, exception);
         }
     }

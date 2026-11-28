@@ -158,6 +158,7 @@ internal static class ApplicationPackageWriter
             if (matches.Any(target => target!.Selection is not null))
                 throw new ArgumentException($"Document type '{documentType}' already declares an attribute selection; remove it before configuring a runtime selection.", nameof(opts));
         }
+
         return types;
     }
 

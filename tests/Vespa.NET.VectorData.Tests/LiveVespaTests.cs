@@ -224,6 +224,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         var tool = AIFunctionFactory.Create(async (string query, CancellationToken token) =>
         {
             var results = await articles.SearchAsync(query, 1, cancellationToken: token).Collect();
+
             return string.Join("\n", results.Select(h => $"[{h.Record.Id}] {h.Record.Title}"));
         }, "search_vespa", "Search documentation.");
         using var model = new ToolCallingChatClient();
@@ -352,6 +353,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
             output.WriteLine(console);
             output.WriteLine(errors);
             Assert.True(process.ExitCode == 0, $"dotnet {arguments[0]} failed with exit code {process.ExitCode}.");
+
             return console;
         }
         finally

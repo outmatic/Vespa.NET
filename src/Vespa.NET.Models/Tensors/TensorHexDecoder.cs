@@ -23,6 +23,7 @@ internal static class TensorHexDecoder
             var values = new sbyte[HexCellCount(hex, 2)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = unchecked((sbyte)ParseHexCell(hex, i, 2));
+
             return values;
         }
 
@@ -33,6 +34,7 @@ internal static class TensorHexDecoder
             var values = new float[HexCellCount(hex, 4)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = BitConverter.UInt32BitsToSingle((uint)ParseHexCell(hex, i, 4) << 16);
+
             return values;
         }
 
@@ -41,12 +43,14 @@ internal static class TensorHexDecoder
             var values = new float[HexCellCount(hex, 8)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = BitConverter.UInt32BitsToSingle((uint)ParseHexCell(hex, i, 8));
+
             return values;
         }
 
         var doubles = new double[HexCellCount(hex, 16)];
         for (var i = 0; i < doubles.Length; i++)
             doubles[i] = BitConverter.UInt64BitsToDouble(ParseHexCell(hex, i, 16));
+
         return doubles;
     }
 

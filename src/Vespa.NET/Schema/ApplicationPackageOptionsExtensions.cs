@@ -32,6 +32,7 @@ public static class ApplicationPackageOptionsExtensions
             ? new Dictionary<Type, IReadOnlyList<RankProfileDefinition>>()
             : new Dictionary<Type, IReadOnlyList<RankProfileDefinition>>(options.RankProfiles);
         profiles[type] = [.. existing, builder.Build(name)];
+
         return options with { RankProfiles = profiles.ToFrozenDictionary() };
     }
 
@@ -59,6 +60,7 @@ public static class ApplicationPackageOptionsExtensions
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : new Dictionary<string, string>(options.DocumentSelections, StringComparer.Ordinal);
         selections.Add(documentType, rendered);
+
         return options with { DocumentSelections = selections };
     }
 }

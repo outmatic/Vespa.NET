@@ -76,6 +76,7 @@ public sealed class ReviewRegressionTests
         {
             var response = TestHarness.Json("{}");
             response.Headers.Add("X-Vespa-Ignored-Fields", "true");
+
             return response;
         });
         var error = await Assert.ThrowsAsync<VespaVectorUpsertException>(() => harness.Collection.UpsertAsync(

@@ -23,6 +23,7 @@ internal sealed class DocumentationSearch(IVespaClient client,
         if (response.Root.Children.Any(hit => hit.Fields is null ||
             string.IsNullOrWhiteSpace(hit.Fields.Title) && string.IsNullOrWhiteSpace(hit.Fields.Body)))
             throw new InvalidOperationException("The article summary is missing its supporting text.");
+
         return response.Root.Children;
     }
 }

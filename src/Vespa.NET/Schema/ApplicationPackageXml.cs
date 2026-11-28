@@ -83,6 +83,7 @@ internal static class ApplicationPackageXml
 
         sb.Append("  </content>\n");
         sb.Append("</services>\n");
+
         return sb.ToString();
     }
 
@@ -106,6 +107,7 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("</hosts>\n");
+
         return sb.ToString();
     }
 }

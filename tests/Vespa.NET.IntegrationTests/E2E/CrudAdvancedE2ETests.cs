@@ -58,7 +58,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
         var category = $"dbs-{Guid.NewGuid():N}";
         var ids = new List<string>();
 
-        for (int i = 0; i < 5; i++)
+        for (var i = 0; i < 5; i++)
         {
             var id = NewId();
             ids.Add(id);
@@ -97,7 +97,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
         var category = $"ubs-{Guid.NewGuid():N}";
         var ids = new List<string>();
 
-        for (int i = 0; i < 3; i++)
+        for (var i = 0; i < 3; i++)
         {
             var id = NewId();
             ids.Add(id);
@@ -144,7 +144,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
         var category = $"jsonl-{Guid.NewGuid():N}";
         var ids = new List<string>();
 
-        for (int i = 0; i < 4; i++)
+        for (var i = 0; i < 4; i++)
         {
             var id = NewId();
             ids.Add(id);
@@ -181,7 +181,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
 
         var category = $"count-upd-{Guid.NewGuid():N}";
         var ids = new List<string>();
-        for (int i = 0; i < 4; i++)
+        for (var i = 0; i < 4; i++)
         {
             var id = NewId();
             ids.Add(id);
@@ -221,7 +221,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
         if (!Enabled) return;
 
         var category = $"del-page-{Guid.NewGuid():N}";
-        for (int i = 0; i < 3; i++)
+        for (var i = 0; i < 3; i++)
         {
             await fixture.Client.Documents.PutAsync(NewId(), new TestProduct
             {
@@ -248,7 +248,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
 
         var category = $"upd-page-{Guid.NewGuid():N}";
         var ids = new List<string>();
-        for (int i = 0; i < 3; i++)
+        for (var i = 0; i < 3; i++)
         {
             var id = NewId();
             ids.Add(id);
@@ -263,9 +263,9 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
 
         // Drive the manual loop. Vespa may or may not return a continuation for a 3-doc set,
         // but the loop is the same in either case.
-        long total = 0;
+        var total = 0L;
         string? continuation = null;
-        int iterations = 0;
+        var iterations = 0;
         do
         {
             var page = await fixture.Client.Documents.UpdateBySelectionPageAsync(

@@ -20,6 +20,7 @@ internal static class VespaTypeMapper
         if (type.IsArray && type.GetArrayRank() == 1)
         {
             elementType = type.GetElementType()!;
+
             return true;
         }
 
@@ -31,11 +32,13 @@ internal static class VespaTypeMapper
                 || gtd == typeof(HashSet<>) || gtd == typeof(ISet<>) || gtd == typeof(IReadOnlySet<>))
             {
                 elementType = type.GetGenericArguments()[0];
+
                 return true;
             }
         }
 
         elementType = null!;
+
         return false;
     }
 
@@ -50,12 +53,14 @@ internal static class VespaTypeMapper
                 var args = type.GetGenericArguments();
                 keyType = args[0];
                 valueType = args[1];
+
                 return true;
             }
         }
 
         keyType = null!;
         valueType = null!;
+
         return false;
     }
 

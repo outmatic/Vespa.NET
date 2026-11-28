@@ -344,7 +344,22 @@ public sealed class DocumentConditionTests
     private sealed class SideEffects
     {
         public int Calls { get; private set; }
-        public string Value { get { Calls++; return "value"; } }
-        public string GetValue() { Calls++; return "value"; }
+
+        public string Value
+        {
+            get
+            {
+                Calls++;
+
+                return "value";
+            }
+        }
+
+        public string GetValue()
+        {
+            Calls++;
+
+            return "value";
+        }
     }
 }

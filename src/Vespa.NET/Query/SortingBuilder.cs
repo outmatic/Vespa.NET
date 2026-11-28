@@ -47,6 +47,7 @@ public sealed class SortingBuilder
     private SortingBuilder Append(string key, SortDirection direction)
     {
         _keys.Add((direction.IsAscending() ? "+" : "-") + key);
+
         return this;
     }
 }

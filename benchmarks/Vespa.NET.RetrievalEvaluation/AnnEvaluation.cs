@@ -122,6 +122,7 @@ internal static class AnnEvaluation
             }
             if (hits.Count > k || hits.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() != hits.Count)
                 throw new InvalidOperationException("Duplicate or excess ANN result IDs.");
+
             return (hits, Stopwatch.GetElapsedTime(start).TotalMilliseconds, response.Trace);
         }
     }

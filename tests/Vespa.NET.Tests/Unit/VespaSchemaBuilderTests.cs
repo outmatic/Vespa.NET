@@ -1284,6 +1284,7 @@ public class VespaSchemaBuilderTests
     {
         using var ms = new MemoryStream();
         VespaSchemaBuilder.GenerateApplicationPackage<T>(ms, options);
+
         return ms.ToArray();
     }
 
@@ -1293,6 +1294,7 @@ public class VespaSchemaBuilderTests
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
         using var stream = zip.GetEntry("services.xml")!.Open();
         using var reader = new StreamReader(stream);
+
         return reader.ReadToEnd();
     }
 }

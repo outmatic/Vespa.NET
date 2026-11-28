@@ -150,6 +150,7 @@ public class FeedE2ETests(VespaFixture fixture)
         foreach (var id in ids)
         {
             if (ct.IsCancellationRequested) yield break;
+
             yield return new FeedDocument<TestProduct>
             {
                 Id = id,

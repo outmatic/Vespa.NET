@@ -40,6 +40,7 @@ public sealed class VespaAgentStateStore
         var revision = fields["revision"].GetString()!;
         ValidateRevision(revision);
         using var payload = JsonDocument.Parse(fields["payload"].GetString()!);
+
         return new(payload.RootElement.Clone(), revision);
     }
 
@@ -55,7 +56,7 @@ public sealed class VespaAgentStateStore
         if (Encoding.UTF8.GetByteCount(json) > _options.MaxPayloadBytes)
             throw new ArgumentException($"The snapshot exceeds {_options.MaxPayloadBytes} UTF-8 bytes. Archive or reduce stored data before writing.", nameof(payload));
         var revision = Guid.NewGuid().ToString("D");
-        Dictionary<string, object> fields = new()
+        var fields = new Dictionary<string, object>()
         {
             ["format_version"] = 1,
             ["scope"] = _options.Scope,
@@ -76,6 +77,7 @@ public sealed class VespaAgentStateStore
             if ((await ReadAsync(key, cancellationToken))?.Revision != revision)
                 throw;
         }
+
         return new(payload.Clone(), revision);
     }
 
@@ -92,6 +94,7 @@ public sealed class VespaAgentStateStore
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var identity = JsonSerializer.SerializeToUtf8Bytes(
             new[] { _options.Scope, key }, AgentStorageJsonContext.Default.StringArray);
+
         return Convert.ToHexString(SHA256.HashData(identity)).ToLowerInvariant();
     }
 

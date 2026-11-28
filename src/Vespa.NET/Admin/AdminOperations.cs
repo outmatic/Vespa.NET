@@ -109,6 +109,7 @@ public sealed partial class AdminOperations(
         {
             if (logger is not null)
                 LogStatusFailed(logger, ex);
+
             return null;
         }
     }

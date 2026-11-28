@@ -37,6 +37,7 @@ public static class FeedDocument
         ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
         ArgumentNullException.ThrowIfNull(fields);
         var (type, selector) = FeedEntryCondition.Resolve(documentType, condition, rawCondition);
+
         return new()
         {
             Id = documentId,

@@ -181,6 +181,7 @@ public class VespaExtraFieldsTests
         var count = 0;
         foreach (var _ in obj.EnumerateObject())
             count++;
+
         return count;
     }
 }

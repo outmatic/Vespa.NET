@@ -70,7 +70,9 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
         {
             Assert.False(enumerated, "Document types must be enumerated only once.");
             enumerated = true;
+
             yield return first;
+
             yield return later;
         }
 
@@ -114,6 +116,7 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
     {
         var path = Path.Combine(_directory.FullName, name);
         File.WriteAllBytes(path, bytes);
+
         return path;
     }
 
@@ -122,6 +125,7 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
         using var entry = Assert.Single(zip.Entries, item => item.FullName == path).Open();
         using var buffer = new MemoryStream();
         entry.CopyTo(buffer);
+
         return buffer.ToArray();
     }
 
@@ -137,12 +141,14 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
             [true, DocumentMode.StoreOnly, "id.user > 0"]));
         foreach (var source in sources)
             type.SetCustomAttribute(source);
+
         return type.CreateType()!;
     }
 
     private static CustomAttributeBuilder Onnx(string destination, string source)
     {
         var attr = typeof(VespaOnnxModelAttribute);
+
         return new(attr.GetConstructor([typeof(string), typeof(string)])!, ["score", destination],
             [attr.GetProperty(nameof(VespaOnnxModelAttribute.SourcePath))!], [source]);
     }
@@ -150,6 +156,7 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
     private static CustomAttributeBuilder Constant(string destination, string source)
     {
         var attr = typeof(VespaConstantAttribute);
+
         return new(attr.GetConstructor([typeof(string), typeof(string), typeof(string)])!, ["weights", destination, "tensor<float>(x[1])"],
             [attr.GetProperty(nameof(VespaConstantAttribute.SourcePath))!], [source]);
     }

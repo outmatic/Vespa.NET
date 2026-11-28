@@ -77,6 +77,7 @@ public sealed class HttpRequestConfigurationTests
             http.DefaultRequestVersion = HttpVersion.Version30;
             http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         }).ConfigurePrimaryHttpMessageHandler(() => handler);
+
         return services.BuildServiceProvider();
     }
 
@@ -95,6 +96,7 @@ public sealed class HttpRequestConfigurationTests
             SentContent = request.Content;
             if (request.Content is { } content)
                 Assert.NotEmpty(await content.ReadAsStringAsync(cancellationToken));
+
             return _responses.Dequeue();
         }
     }

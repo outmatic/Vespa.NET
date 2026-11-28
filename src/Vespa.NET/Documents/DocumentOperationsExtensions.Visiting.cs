@@ -20,6 +20,7 @@ public static partial class DocumentOperationsExtensions
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = ResolveSelection(documentType, selection, rawSelection);
+
         return ops.VisitAsync<T>(documentType, selector, cluster, ns, options, cancellationToken);
     }
 
@@ -37,6 +38,7 @@ public static partial class DocumentOperationsExtensions
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = ResolveSelection(documentType, selection, rawSelection);
+
         return ops.VisitPageAsync<T>(documentType, selector, cluster, ns, continuation, options, cancellationToken);
     }
 
@@ -53,6 +55,7 @@ public static partial class DocumentOperationsExtensions
     {
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = ResolveSelection(documentType, selection, rawSelection);
+
         return ops.VisitJsonlAsync<T>(documentType, selector, cluster, ns, options, cancellationToken);
     }
 
@@ -84,6 +87,7 @@ public static partial class DocumentOperationsExtensions
     {
         if (selection is not null && rawSelection is not null)
             throw new ArgumentException("Specify either selection or rawSelection, not both.", nameof(rawSelection));
+
         return selection is null ? rawSelection : DocumentSelection.For(documentType, selection);
     }
 }

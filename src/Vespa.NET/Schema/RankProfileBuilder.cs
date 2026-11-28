@@ -21,6 +21,7 @@ public sealed class RankProfileBuilder<T> where T : class
     public RankProfileBuilder<T> Inherits(string profile)
     {
         _inherits = ValidateProfileName(profile, nameof(profile));
+
         return this;
     }
 
@@ -29,6 +30,7 @@ public sealed class RankProfileBuilder<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(expression);
         _firstPhase = expression.ToString();
+
         return this;
     }
 
@@ -41,6 +43,7 @@ public sealed class RankProfileBuilder<T> where T : class
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rerankCount ?? 1, nameof(rerankCount));
         _secondPhase = expression.ToString();
         _secondPhaseRerankCount = rerankCount.GetValueOrDefault();
+
         return this;
     }
 
@@ -53,6 +56,7 @@ public sealed class RankProfileBuilder<T> where T : class
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rerankCount ?? 1, nameof(rerankCount));
         _globalPhase = expression.ToString();
         _globalPhaseRerankCount = rerankCount.GetValueOrDefault();
+
         return this;
     }
 
@@ -64,6 +68,7 @@ public sealed class RankProfileBuilder<T> where T : class
             throw new ArgumentOutOfRangeException(nameof(defaultValue), defaultValue, "Query input defaults must be finite.");
         if (!_queryInputs.TryAdd(name, defaultValue))
             throw new ArgumentException($"Query input '{name}' is already defined.", nameof(name));
+
         return this;
     }
 
@@ -81,6 +86,7 @@ public sealed class RankProfileBuilder<T> where T : class
         var function = new RankFunctionModel($"{name}({string.Join(", ", parameters)})", expression.ToString());
         if (!_functions.TryAdd(name, function))
             throw new ArgumentException($"Ranking function '{name}' is already defined.", nameof(name));
+
         return this;
     }
 
@@ -105,6 +111,7 @@ public sealed class RankProfileBuilder<T> where T : class
         if (string.IsNullOrEmpty(name) || (!char.IsAsciiLetter(name[0]) && name[0] != '_') ||
             !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
             throw new ArgumentException($"'{name}' is not a valid rank profile name.", paramName);
+
         return name;
     }
 }

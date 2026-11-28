@@ -73,6 +73,7 @@ internal static class BenchmarkApplication
             }
         }
         stream.Position = 0;
+
         return stream;
     }
 }

@@ -164,6 +164,7 @@ public class SearchPagedAsyncTests : IDisposable
         var list = new List<T>();
         await foreach (var item in source)
             list.Add(item);
+
         return list;
     }
 

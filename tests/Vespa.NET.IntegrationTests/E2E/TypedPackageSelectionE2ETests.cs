@@ -41,6 +41,7 @@ public sealed class TypedPackageSelectionE2ETests
         {
             if (!await client.IsReadyAsync(token)) return false;
             await ReadItem("ready");
+
             return true;
         }, "initial document storage", token);
 
@@ -78,6 +79,7 @@ public sealed class TypedPackageSelectionE2ETests
         {
             var id = $"route-probe-{Guid.NewGuid():N}";
             Assert.True((await documents.PutAsync(id, past, cancellationToken: token)).IsSuccess);
+
             return await ReadExpiry(id) is null;
         }, "default route to use the new selection", token);
         Assert.Equal(below, await ReadItem("old-below"));
@@ -160,6 +162,7 @@ public sealed class TypedPackageSelectionE2ETests
             await Task.Delay(TimeSpan.FromSeconds(1), token);
         }
         token.ThrowIfCancellationRequested();
+
         throw new TimeoutException($"Timed out waiting for {operation}.", lastTransientFailure);
     }
 

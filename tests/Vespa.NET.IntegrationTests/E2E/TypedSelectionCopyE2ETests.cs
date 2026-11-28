@@ -84,7 +84,7 @@ public sealed class TypedSelectionCopyE2ETests
         var frozen = DocumentSelection.For<CopyItem>(p => p.Batch == batch);
         var page = await documents.CopyBySelectionPageAsync<CopyItem>(cluster: Source, destinationCluster: Destination,
             selection: p => p.Batch == batch, requestOptions: new() { TimeChunk = TimeSpan.FromMilliseconds(1) }, cancellationToken: token);
-        long total = page.DocumentCount;
+        var total = page.DocumentCount;
         batch = "leave";
         while (!page.IsComplete)
         {
@@ -109,6 +109,7 @@ public sealed class TypedSelectionCopyE2ETests
                     foreach (var cluster in new[] { Source, Destination })
                         await client.Documents.GetAsync<CopyItem>("readiness",
                             requestOptions: new() { Cluster = cluster }, cancellationToken: cancellationToken);
+
                     return;
                 }
                 catch (VespaException ex) when (ex.StatusCode is 429 or 503 or 504)

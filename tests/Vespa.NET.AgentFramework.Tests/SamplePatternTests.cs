@@ -78,6 +78,7 @@ internal sealed class SampleEmbeddings : IEmbeddingGenerator<string, Embedding<f
             vector[0] = 1;
             results.Add(new(vector));
         }
+
         return Task.FromResult(results);
     }
     public object? GetService(Type serviceType, object? serviceKey = null) => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
