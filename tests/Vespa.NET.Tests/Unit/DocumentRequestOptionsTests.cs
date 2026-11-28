@@ -350,6 +350,31 @@ public class DocumentRequestOptionsTests
     }
 
     [Fact]
+    public async Task VisitJsonlAsync_IntermediateMarkerDoesNotCompleteATruncatedStream()
+    {
+        var handler = new Vespa.Tests.Helpers.MockHttpMessageHandler();
+        handler.QueueResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"continuation":{"token":"intermediate","percentFinished":40.0}}
+                {"put":"id:test:music::1","fields":{"title":"Song A"}}
+                """)
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        var ops = new DocumentOperations(http, _options);
+        var ids = new List<string>();
+
+        var error = await Assert.ThrowsAsync<VespaException>(async () =>
+        {
+            await foreach (var doc in ops.VisitJsonlAsync<Dictionary<string, object>>("music"))
+                ids.Add(doc.Id);
+        });
+        Assert.Equal("1", Assert.Single(ids));
+        Assert.Contains("without a final continuation marker", error.Message);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task VisitJsonlAsync_MessageLine_ThrowsVespaException()
     {
         var jsonl = """

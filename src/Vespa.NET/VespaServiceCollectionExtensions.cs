@@ -146,26 +146,7 @@ public static partial class VespaServiceCollectionExtensions
 
         var builder = services.AddHttpClient(name ?? DefaultHttpClientName);
         if (previous is null)
-        {
-            // Register the HTTP actions and pipeline once. Resolve an immutable registration
-            // from DI so replacement does not stack handlers or mutate existing providers.
-            builder.ConfigureHttpClient((sp, httpClient) =>
-                {
-                    var registration = sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
-                    ConfigureHttpClient(httpClient, registration.Options, registration.ConfigureHttpClient);
-                })
-                .ConfigurePrimaryHttpMessageHandler(sp =>
-                    BuildSocketsHttpHandler(sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey).Options))
-                .AddHttpMessageHandler(() => new VespaMetricsHandler())
-                .AddResilienceHandler("vespa-resilience", (pipeline, context) =>
-                {
-                    var registration = context.ServiceProvider.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
-                    if (registration.ConfigureResilience is { } configure)
-                        configure(pipeline, context);
-                    else
-                        ConfigureDefaultResilience(pipeline, context, registration.Options);
-                });
-        }
+            ConfigureHttpPipeline(builder, registrationKey);
 
         if (name is null)
         {
@@ -181,6 +162,28 @@ public static partial class VespaServiceCollectionExtensions
         }
 
         return builder;
+    }
+
+    private static void ConfigureHttpPipeline(IHttpClientBuilder builder, object registrationKey)
+    {
+        // Resolve the current registration from each provider so replacements reuse the same
+        // pipeline configuration and existing providers retain their original options.
+        builder.ConfigureHttpClient((sp, httpClient) =>
+            {
+                var registration = sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
+                ConfigureHttpClient(httpClient, registration.Options, registration.ConfigureHttpClient);
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+                BuildSocketsHttpHandler(sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey).Options))
+            .AddHttpMessageHandler(() => new VespaMetricsHandler())
+            .AddResilienceHandler("vespa-resilience", (pipeline, context) =>
+            {
+                var registration = context.ServiceProvider.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
+                if (registration.ConfigureResilience is { } configure)
+                    configure(pipeline, context);
+                else
+                    ConfigureDefaultResilience(pipeline, context, registration.Options);
+            });
     }
 
     private sealed record VespaClientRegistration(

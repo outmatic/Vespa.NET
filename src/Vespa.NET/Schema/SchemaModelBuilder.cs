@@ -433,40 +433,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             ResolveFunctionTarget(fn, profiles, type).Functions.Add(new RankFunctionModel(fn.Signature, fn.Expression));
 
         if (runtimeProfiles is not null)
-        {
-            foreach (var definition in runtimeProfiles)
-            {
-                var existing = profiles.FindIndex(profile => profile.Name == definition.Name);
-                if (existing >= 0 && (profiles[existing] != generatedDefault || profiles[existing].Functions.Count > 0))
-                    throw new InvalidOperationException(
-                        $"Rank profile '{definition.Name}' already has an attribute declaration on type '{type.Name}'.");
-
-                foreach (var (name, _) in definition.QueryInputs)
-                {
-                    var queryName = $"query({name})";
-                    if (tensorInputs.Exists(input => input.QueryName == queryName))
-                        throw new InvalidOperationException(
-                            $"Scalar input '{name}' in rank profile '{definition.Name}' conflicts with a generated tensor input.");
-                }
-
-                var profile = new RankProfileModel
-                {
-                    Name = definition.Name,
-                    Inherits = definition.Inherits,
-                    FirstPhase = definition.FirstPhase,
-                    SecondPhase = definition.SecondPhase,
-                    SecondPhaseRerankCount = definition.SecondPhaseRerankCount,
-                    GlobalPhase = definition.GlobalPhase,
-                    GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
-                    QueryInputs = definition.QueryInputs
-                };
-                profile.Functions.AddRange(definition.Functions);
-                if (existing >= 0)
-                    profiles[existing] = profile;
-                else
-                    profiles.Add(profile);
-            }
-        }
+            MergeRuntimeRankProfiles(type, tensorInputs, runtimeProfiles, profiles, generatedDefault);
 
         // Emit the tensor inputs into every profile that does not (transitively)
         // inherit them from another generated profile — a profile inheriting only
@@ -477,6 +444,47 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 && (profile.Inherits is null || !names.Contains(profile.Inherits));
 
         return profiles;
+    }
+
+    private static void MergeRuntimeRankProfiles(
+        Type type,
+        List<(string QueryName, string TensorType)> tensorInputs,
+        IReadOnlyList<RankProfileDefinition> runtimeProfiles,
+        List<RankProfileModel> profiles,
+        RankProfileModel? generatedDefault)
+    {
+        foreach (var definition in runtimeProfiles)
+        {
+            var existing = profiles.FindIndex(profile => profile.Name == definition.Name);
+            if (existing >= 0 && (profiles[existing] != generatedDefault || profiles[existing].Functions.Count > 0))
+                throw new InvalidOperationException(
+                    $"Rank profile '{definition.Name}' already has an attribute declaration on type '{type.Name}'.");
+
+            foreach (var (name, _) in definition.QueryInputs)
+            {
+                var queryName = $"query({name})";
+                if (tensorInputs.Exists(input => input.QueryName == queryName))
+                    throw new InvalidOperationException(
+                        $"Scalar input '{name}' in rank profile '{definition.Name}' conflicts with a generated tensor input.");
+            }
+
+            var profile = new RankProfileModel
+            {
+                Name = definition.Name,
+                Inherits = definition.Inherits,
+                FirstPhase = definition.FirstPhase,
+                SecondPhase = definition.SecondPhase,
+                SecondPhaseRerankCount = definition.SecondPhaseRerankCount,
+                GlobalPhase = definition.GlobalPhase,
+                GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
+                QueryInputs = definition.QueryInputs
+            };
+            profile.Functions.AddRange(definition.Functions);
+            if (existing >= 0)
+                profiles[existing] = profile;
+            else
+                profiles.Add(profile);
+        }
     }
 
     private static RankProfileModel ResolveFunctionTarget(

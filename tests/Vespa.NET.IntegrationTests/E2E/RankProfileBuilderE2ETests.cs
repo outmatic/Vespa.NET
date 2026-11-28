@@ -81,9 +81,10 @@ public sealed class RankProfileBuilderE2ETests
 
         async Task<SearchHit<Article>> SearchForHitAsync(VespaSearchRequest request)
         {
+            var timedRequest = request.WithTimeout(TimeSpan.FromSeconds(10));
             while (true)
             {
-                var result = await client.Search.SearchAsync<Article>(request, cancellationToken: token);
+                var result = await client.Search.SearchAsync<Article>(timedRequest, cancellationToken: token);
                 Assert.Empty(result.Root.Errors ?? []);
                 if (result.Root.Children.Count > 0)
                 {

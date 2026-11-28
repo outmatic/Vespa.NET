@@ -100,22 +100,8 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             using var input = records.GetEnumerator();
             while (true)
             {
-                chunk.Clear();
-                while (chunk.Count < _options.UpsertBatchSize)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!input.MoveNext())
-                    {
-                        inputFullyEnumerated = true;
-                        break;
-                    }
-                    var document = new PendingDocument(completed.Count + (long)chunk.Count);
-                    chunk.Add(document);
-                    var record = input.Current;
-                    ArgumentNullException.ThrowIfNull(record);
-                    document.Key = _mapper.GetKey(record);
-                    document.Fields = _mapper.ToFields(record);
-                }
+                inputFullyEnumerated = ReadUpsertChunk(input, chunk, completed.Count, cancellationToken);
+
                 if (chunk.Count == 0)
                     return;
                 await GenerateEmbeddingsAsync(chunk, cancellationToken);
@@ -140,6 +126,26 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         {
             throw new VespaVectorUpsertException(Name, [.. completed, .. chunk.Select(d => d.Outcome)], inputFullyEnumerated, exception);
         }
+    }
+
+    private bool ReadUpsertChunk(IEnumerator<TRecord> input,
+        List<PendingDocument> chunk, int firstIndex, CancellationToken cancellationToken)
+    {
+        while (chunk.Count < _options.UpsertBatchSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!input.MoveNext())
+                return true;
+
+            var document = new PendingDocument(firstIndex + (long)chunk.Count);
+            chunk.Add(document);
+            var record = input.Current;
+            ArgumentNullException.ThrowIfNull(record);
+            document.Key = _mapper.GetKey(record);
+            document.Fields = _mapper.ToFields(record);
+        }
+
+        return false;
     }
 
     private async Task GenerateEmbeddingsAsync(List<PendingDocument> chunk, CancellationToken cancellationToken)
@@ -297,8 +303,13 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         var hybridOptions = hybridSearch?.Options;
         if (hybrid)
             ArgumentNullException.ThrowIfNull(keywords);
-        ValidateWindow(top, hybridOptions?.Skip ?? options?.Skip ?? 0);
-        ValidateThreshold(hybridOptions?.ScoreThreshold ?? options?.ScoreThreshold);
+
+        var skip = hybridOptions?.Skip ?? options?.Skip ?? 0;
+        var scoreThreshold = hybridOptions?.ScoreThreshold ?? options?.ScoreThreshold;
+        var includeVectors = (hybridOptions?.IncludeVectors ?? options?.IncludeVectors) == true;
+        ValidateWindow(top, skip);
+        ValidateThreshold(scoreThreshold);
+        var window = top + skip;
         var property = SelectVector(hybridOptions?.VectorProperty ?? options?.VectorProperty);
         var binding = Binding(property, hybrid);
         var rankProfile = hybrid ? binding.HybridRankProfile : binding.RankProfile;
@@ -306,13 +317,12 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
 
         var filterPredicate = options?.Filter is { } filter
             ? new VespaVectorFilter<TRecord>(_mapper).Translate(filter) : null;
-        var hybridPredicate = keywords is not null ? HybridPredicate(keywords, top, hybridOptions, property, binding) : null;
+        var hybridPredicate = keywords is not null ? HybridPredicate(keywords, window, hybridOptions, property, binding) : null;
         var vector = await QueryVectorAsync(searchValue, property, cancellationToken);
-        var skip = hybridOptions?.Skip ?? options?.Skip ?? 0;
         var predicate = hybridPredicate ?? ApplyFilter(filterPredicate,
-            Nearest(property, binding.QueryTensorName!, top + skip,
-                VespaVectorMetric.DistanceThreshold(property.DistanceFunction, options?.ScoreThreshold)));
-        var request = Request(predicate, top, skip, (hybridOptions?.IncludeVectors ?? options?.IncludeVectors) == true) with
+            Nearest(property, binding.QueryTensorName!, window,
+                VespaVectorMetric.DistanceThreshold(property.DistanceFunction, scoreThreshold)));
+        var request = Request(predicate, top, skip, includeVectors) with
         {
             Ranking = new RankingConfig { Profile = rankProfile },
             Input = new Dictionary<string, object?>
@@ -328,16 +338,15 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             if (hybrid && !double.IsFinite(hit.Relevance))
                 throw Failure(operation, "The hybrid ranking profile must return a finite combined relevance score.");
             var score = hybrid ? hit.Relevance : VectorScore(hit, property, rankProfile, ref previousDistance);
-            if ((hybridOptions?.ScoreThreshold ?? options?.ScoreThreshold) is { } threshold &&
+            if (scoreThreshold is { } threshold &&
                 (hybrid ? score < threshold : !VespaVectorMetric.PassesThreshold(property.DistanceFunction, score, threshold)))
                 continue;
 
-            yield return new VectorSearchResult<TRecord>(
-                MapHit(hit, (hybridOptions?.IncludeVectors ?? options?.IncludeVectors) == true, operation), score);
+            yield return new VectorSearchResult<TRecord>(MapHit(hit, includeVectors, operation), score);
         }
     }
 
-    private string HybridPredicate(ICollection<string> keywords, int top, HybridSearchOptions<TRecord>? options,
+    private string HybridPredicate(ICollection<string> keywords, int window, HybridSearchOptions<TRecord>? options,
         VespaCollectionModel.MappedProperty property, VespaVectorFieldOptions binding)
     {
         var translator = new VespaVectorFilter<TRecord>(_mapper);
@@ -351,7 +360,6 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         if (terms.Length == 0 || terms.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("Hybrid search requires at least one nonempty keyword.", nameof(keywords));
         var filterPredicate = options?.Filter is { } filter ? translator.Translate(filter) : null;
-        var window = top + (options?.Skip ?? 0);
         var vectorTarget = Math.Max(window, _options.HybridVectorTargetHits ?? window);
         var keywordTarget = Math.Max(window, _options.HybridKeywordTargetHits ?? window);
         var nearest = Nearest(property, binding.QueryTensorName!, vectorTarget);

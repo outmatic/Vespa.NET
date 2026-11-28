@@ -168,7 +168,6 @@ public sealed partial class DocumentOperations
                     $"JSONL visit expected an '{JsonlMediaType}' response but got '{mediaType ?? "(none)"}'. " +
                     "Streamed visits require Vespa 8.593 or newer — use VisitAsync against older versions.");
 
-            continuation = null;
             var endedWithContinuation = false;
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -179,47 +178,51 @@ public sealed partial class DocumentOperations
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
-                JsonDocument json;
-                try
-                {
-                    json = JsonDocument.Parse(line);
-                }
-                catch (JsonException ex)
-                {
-                    throw new VespaException("Invalid JSONL visit response; the stream may be incomplete.", ex);
-                }
+                var (document, isContinuation, nextToken) = ParseJsonlLine(line, model);
+                endedWithContinuation = isContinuation;
+                continuation = nextToken;
 
-                using (json)
-                {
-                    var root = json.RootElement;
-                    if (root.ValueKind != JsonValueKind.Object)
-                        throw new VespaException("Invalid JSONL visit response: each line must be a JSON object.");
-
-                    endedWithContinuation = false;
-
-                    if (root.TryGetProperty("message", out var message))
-                    {
-                        HandleVisitMessage(message);
-                        continue;
-                    }
-
-                    if (root.TryGetProperty(QueryParamContinuation, out var marker))
-                    {
-                        continuation = ReadVisitContinuation(marker);
-                        endedWithContinuation = true;
-                        continue;
-                    }
-
-                    var doc = ParseJsonlDocument(root, model);
-                    if (doc is not null)
-                        yield return doc;
-                }
+                if (document is not null)
+                    yield return document;
             }
 
             if (!endedWithContinuation)
                 throw new VespaException("JSONL visit ended without a final continuation marker; the stream may be incomplete.");
         }
         while (continuation is not null);
+    }
+
+    private (VespaDocument<T>? Document, bool IsContinuation, string? NextToken) ParseJsonlLine<T>(
+        string line, ModelJson<T>? model) where T : class
+    {
+        JsonDocument json;
+        try
+        {
+            json = JsonDocument.Parse(line);
+        }
+        catch (JsonException ex)
+        {
+            throw new VespaException("Invalid JSONL visit response; the stream may be incomplete.", ex);
+        }
+
+        using (json)
+        {
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new VespaException("Invalid JSONL visit response: each line must be a JSON object.");
+
+            if (root.TryGetProperty("message", out var message))
+            {
+                HandleVisitMessage(message);
+
+                return default;
+            }
+
+            if (root.TryGetProperty(QueryParamContinuation, out var marker))
+                return (null, true, ReadVisitContinuation(marker));
+
+            return (ParseJsonlDocument(root, model), false, null);
+        }
     }
 
     private static string? ReadVisitContinuation(JsonElement marker)

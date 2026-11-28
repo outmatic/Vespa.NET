@@ -83,6 +83,22 @@ public sealed class ConnectorTests
     }
 
     [Fact]
+    public async Task Search_UsesTheSameOptionsForTheRequestAndItsResults()
+    {
+        var options = new VectorSearchOptions<Article> { ScoreThreshold = 0.25, IncludeVectors = true };
+        using var harness = new TestHarness((_, _) =>
+        {
+            options.ScoreThreshold = 0.75;
+            options.IncludeVectors = false;
+
+            return TestHarness.Json(TestHarness.Hit(distance: Math.PI / 3));
+        });
+
+        var results = await harness.Collection.SearchAsync(new float[] { 1, 0, 0 }, 1, options).Collect();
+        Assert.Equal(new[] { 1f, 0f, 0f }, Assert.Single(results).Record.Embedding.ToArray());
+    }
+
+    [Fact]
     public async Task Filter_UsesStorageNamesCapturedValuesAndEscapesStrings()
     {
         using var harness = new TestHarness((_, _) => TestHarness.Json("{\"root\":{\"children\":[]}}"));
