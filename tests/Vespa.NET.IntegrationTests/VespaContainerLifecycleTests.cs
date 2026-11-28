@@ -7,6 +7,10 @@ using Xunit;
 
 namespace Vespa.IntegrationTests;
 
+[CollectionDefinition("Container lifecycle", DisableParallelization = true)]
+public sealed class ContainerLifecycleCollection { }
+
+[Collection("Container lifecycle")]
 public sealed class VespaContainerLifecycleTests
 {
     [Fact]
@@ -55,11 +59,13 @@ public sealed class VespaContainerLifecycleTests
         Assert.Throws<InvalidOperationException>(() => vespa.ConfigEndpoint);
         await vespa.StopAsync(token);
 
-        await vespa.StartAsync(token);
+        using var restartTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var restartToken = restartTimeout.Token;
+        await vespa.StartAsync(restartToken);
         using var health = new HttpClient();
-        await VespaContainer.WaitForApplicationReadyAsync(health, vespa.Endpoint, TimeSpan.FromMinutes(2), token);
+        await VespaContainer.WaitForApplicationReadyAsync(health, vespa.Endpoint, TimeSpan.FromMinutes(2), restartToken);
         var restarted = vespa.CreateClient();
-        Assert.Equal("still present", (await restarted.Documents.GetAsync<LifecycleItem>("retained", cancellationToken: token))?.Fields?.Title);
+        Assert.Equal("still present", (await restarted.Documents.GetAsync<LifecycleItem>("retained", cancellationToken: restartToken))?.Fields?.Title);
     }
 
     [VespaDocument("lifecycle_item", Mode = DocumentMode.StoreOnly)]

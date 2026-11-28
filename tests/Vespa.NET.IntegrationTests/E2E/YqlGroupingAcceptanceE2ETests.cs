@@ -541,7 +541,7 @@ public class YqlGroupingAcceptanceE2ETests(VespaFixture fixture)
                 description.ContainsAnnotated(term, new() { TermId = 1, Connectivity = new(2, 0.8) });
                 description.ContainsAnnotated("wireless", new() { TermId = 2, Connectivity = new(3, 0.6) });
                 description.ContainsAnnotated("headphones", new() { TermId = 3 });
-            }).ToSearchRequest();
+            }).ToSearchRequest().WithTimeout(TimeSpan.FromSeconds(10));
 
             while (true)
             {
