@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using Vespa.NET.AgentFramework;

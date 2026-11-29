@@ -190,7 +190,7 @@ public static class DocumentCondition
             if (context == RenderContext.Package && literal == "0x8000000000000000")
                 throw Unsupported(expression, "Vespa rewrites the minimum signed 64-bit literal into a form its GC parser rejects. Use DocumentSelections for native expressions.");
             var integer = context == RenderContext.Package && value is not null &&
-                (IsIntegral(expression.Type) || value is decimal && !literal.Contains('.'));
+                (IsIntegralType(expression.Type) || value is decimal && !literal.Contains('.'));
 
             return new(literal, expression.Type, value is null, false, false, integer,
                 integer && Convert.ToDecimal(value, CultureInfo.InvariantCulture) is > -9007199254740992m and < 9007199254740992m);
@@ -205,7 +205,7 @@ public static class DocumentCondition
                     fieldType is VespaFieldType.Byte or VespaFieldType.Int);
             var type = Underlying(property.PropertyType);
 
-            return (IsIntegral(type), type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort) || type == typeof(int));
+            return (IsIntegralType(type), type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort) || type == typeof(int));
         }
 
         private string Field(Expression expression)
@@ -272,7 +272,7 @@ public static class DocumentCondition
         type == typeof(short) || type == typeof(ushort) || type == typeof(int) || type == typeof(uint) ||
         type == typeof(long) || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
 
-    private static bool IsIntegral(Type type)
+    private static bool IsIntegralType(Type type)
     {
         type = Underlying(type);
         if (type.IsEnum)

@@ -19,23 +19,23 @@ if (args is ["--self-test"])
 if (args.Length == 0 || args is ["--help"])
 {
     Console.WriteLine("""
-        ANN benchmark against an explicitly selected, dedicated Vespa application.
-        --endpoint URL                      Required query/document endpoint.
-        --deploy --config-endpoint URL      Replace the WHOLE application with the benchmark schema.
-        --feed                              Write the corpus (otherwise reuse the identical corpus).
-        --dataset FILE                      JSON {documents:[{id,vector,bucket,text}],queries:[[...]]}.
-        --documents 10000 --dimensions 128 --queries 100 --seed 1729
-                                            Synthetic clustered vectors if --dataset is absent.
-        --k 10 --repeats 3 --warmup 5        Samples = queries * repeats per configuration.
-        --explore 0,32,64,128                 HNSW additional hits; exact baseline always included.
-        --selectivity 100,10,1               Filters bucket < value; actual counts are reported.
-        --summaries vector_data,default      Compare data-only versus default backend summaries.
-        --feed-concurrency 16                Corpus preparation only, not a feed benchmark.
-        --server-label TEXT                  Record actual image digest/version and hardware context.
-        --out DIRECTORY                      Default: ignored artifacts/vector-search-benchmarks/...
-        --self-test                          Check metrics and deterministic corpus without I/O.
-        See docs/vector-search-benchmarks.md. No production throughput or optimal-HNSW claims.
-        """);
+                      ANN benchmark against an explicitly selected, dedicated Vespa application.
+                      --endpoint URL                      Required query/document endpoint.
+                      --deploy --config-endpoint URL      Replace the WHOLE application with the benchmark schema.
+                      --feed                              Write the corpus (otherwise reuse the identical corpus).
+                      --dataset FILE                      JSON {documents:[{id,vector,bucket,text}],queries:[[...]]}.
+                      --documents 10000 --dimensions 128 --queries 100 --seed 1729
+                                                          Synthetic clustered vectors if --dataset is absent.
+                      --k 10 --repeats 3 --warmup 5        Samples = queries * repeats per configuration.
+                      --explore 0,32,64,128                 HNSW additional hits; exact baseline always included.
+                      --selectivity 100,10,1               Filters bucket < value; actual counts are reported.
+                      --summaries vector_data,default      Compare data-only versus default backend summaries.
+                      --feed-concurrency 16                Corpus preparation only, not a feed benchmark.
+                      --server-label TEXT                  Record actual image digest/version and hardware context.
+                      --out DIRECTORY                      Default: ignored artifacts/vector-search-benchmarks/...
+                      --self-test                          Check metrics and deterministic corpus without I/O.
+                      See docs/vector-search-benchmarks.md. No production throughput or optimal-HNSW claims.
+                      """);
 
     return;
 }
@@ -43,7 +43,7 @@ if (args.Length == 0 || args is ["--help"])
 var settings = Settings.Parse(args);
 var corpus = settings.Dataset is { } path
     ? JsonSerializer.Deserialize<Corpus>(await File.ReadAllTextAsync(path), Corpus.Json)
-        ?? throw new ArgumentException("Dataset JSON is null.")
+      ?? throw new ArgumentException("Dataset JSON is null.")
     : Corpus.Synthetic(settings.Documents, settings.Dimensions, settings.Queries, settings.Seed);
 corpus.Validate();
 var runId = corpus.Fingerprint;
@@ -104,7 +104,7 @@ if (settings.Feed)
     }), schema, documentNamespace, settings.FeedConcurrency, token);
     if (!result.IsSuccess || result.HadIgnoredFields)
         throw new InvalidOperationException($"Corpus feed failed: {result.FailureCount} errors; ignored fields={result.HadIgnoredFields}. " +
-            string.Join("; ", result.Errors.Take(3).Select(e => e.Message)));
+                                            string.Join("; ", result.Errors.Take(3).Select(e => e.Message)));
     Console.WriteLine($"Corpus preparation: {result.SuccessCount} writes in {result.Duration.TotalSeconds:F2}s (not a feed benchmark).");
 }
 

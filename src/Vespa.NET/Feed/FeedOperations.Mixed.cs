@@ -51,7 +51,7 @@ public sealed partial class FeedOperations
         var accumulator = new FeedResultAccumulator(_options.FeedMaxRetainedErrors);
         var processedCount = 0;
         var stopwatch = Stopwatch.StartNew();
-        Func<FeedOperation, CancellationToken, Task<VespaResponse>> executeOperation = ExecuteMixedOperationAsync;
+        var executeOperation = ExecuteMixedOperationAsync;
 
         // Only one ready/active worker owns a document queue. Slots count pending
         // operations globally, including those queued behind an active document.

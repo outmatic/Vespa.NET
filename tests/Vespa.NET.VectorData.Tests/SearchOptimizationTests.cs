@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Vespa.VectorData;
 using Xunit;

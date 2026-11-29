@@ -88,7 +88,7 @@ internal static class GroupingResponseParser
             };
 
         var options = VespaProtocolJsonContext.Default.Options;
-        Func<JsonElement, string, T?> readFields = model!.ReadFields;
+        var readFields = model!.ReadFields;
 
         return node => node.ValueKind == JsonValueKind.Null ? null : SearchHitConverter<T>.Read(node, options, readFields);
     }
@@ -190,9 +190,7 @@ internal static class GroupingResponseParser
             var id = idEl.GetString() ?? "";
 
             if (id.StartsWith("grouplist:", StringComparison.Ordinal))
-            {
                 subGroups.Add(ParseSingleGroupList(child, id["grouplist:".Length..], readHit));
-            }
             else if (id.StartsWith("hitlist:", StringComparison.Ordinal) && child.TryGetProperty("children", out var hitChildren))
             {
                 foreach (var hitNode in hitChildren.EnumerateArray())

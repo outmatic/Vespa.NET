@@ -325,7 +325,7 @@ public sealed partial class VespaClient : IVespaClient
         if (_logger != null)
             LogMetricsFailed(_logger, response.StatusCode);
 
-        return default;
+        return null;
     }
 
     public void Dispose()

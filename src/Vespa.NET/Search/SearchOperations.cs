@@ -143,7 +143,7 @@ public sealed partial class SearchOperations(
             activity,
             async response =>
             {
-                using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
                 return GroupingResponseParser.Parse(doc.RootElement, model);

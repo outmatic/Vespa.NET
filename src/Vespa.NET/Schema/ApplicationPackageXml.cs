@@ -8,7 +8,7 @@ namespace Vespa.Schema;
 /// <summary>Renders services.xml and hosts.xml for generated application packages.</summary>
 internal static class ApplicationPackageXml
 {
-    private static string XmlEscape(string value) => SecurityElement.Escape(value)!;
+    private static string XmlEscape(string value) => SecurityElement.Escape(value);
 
     internal static string GenerateServicesXml(
         IReadOnlyList<(string DocType, bool Global, DocumentMode Mode, string? Selection)> docInfos,
