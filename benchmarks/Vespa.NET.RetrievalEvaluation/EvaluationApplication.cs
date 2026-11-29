@@ -1,45 +1,10 @@
+using System.Globalization;
 using System.IO.Compression;
 
 namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class EvaluationApplication
 {
-    internal static string NativeProfiles => """
-        fieldset default { fields: title, body }
-        rank-profile lexical {
-            inputs { query(title_weight) double: 1 }
-            function lexical_score() { expression: query(title_weight) * bm25(title) + bm25(body) }
-            first-phase { expression: lexical_score }
-            match-features: lexical_score
-        }
-        rank-profile vector_search {
-            inputs { query(query_embedding) tensor<float>(x[DIMENSIONS]) }
-            first-phase { expression: closeness(field, embedding) }
-            match-features: distance(field, embedding)
-        }
-        rank-profile hybrid_normalized inherits vector_search {
-            inputs {
-                query(vector_weight) double: 0.5
-                query(title_weight) double: 1
-            }
-            function lexical_score() { expression: query(title_weight) * bm25(title) + bm25(body) }
-            function semantic_score() { expression: cos(distance(field, embedding)) }
-            first-phase { expression: log(1 + lexical_score) + closeness(field, embedding) }
-            global-phase {
-                expression: (1-query(vector_weight)) * normalize_linear(lexical_score) + query(vector_weight) * normalize_linear(semantic_score)
-                rerank-count: 200
-            }
-            match-features: lexical_score semantic_score
-        }
-        """ + "\n" + string.Join("\n", new[] { 10, 30, 60, 100 }.Select(k => $$"""
-        rank-profile hybrid_rrf_{{k}} inherits hybrid_normalized {
-            global-phase {
-                expression: (1-query(vector_weight)) * reciprocal_rank(lexical_score, {{k}}) + query(vector_weight) * reciprocal_rank(semantic_score, {{k}})
-                rerank-count: 200
-            }
-        }
-        """));
-
     internal static string NativeSchema(int dimensions) => $$"""
         schema retrieval_evaluation {
             document retrieval_evaluation {
@@ -74,9 +39,32 @@ internal static class EvaluationApplication
                         neighbors-to-explore-at-insert: 200 } }
                 }
             }
-            {{NativeProfiles.Replace("DIMENSIONS", dimensions.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)}}
+            fieldset default { fields: title, body }
+            {{ReadVectorProfile(dimensions)}}
+            {{ReadNativeProfile("lexical")}}
+            {{ReadNativeProfile("hybrid_normalized")}}
+            {{ReadNativeProfile("hybrid_rrf")}}
         }
         """;
+
+    private static string ReadVectorProfile(int dimensions)
+    {
+        const string sampleTensorType = "tensor<float>(x[768])";
+        var profile = ReadNativeProfile("vector_search");
+        if (!profile.Contains(sampleTensorType, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected {sampleTensorType} in the sample vector profile.");
+
+        return profile.Replace(sampleTensorType, string.Create(CultureInfo.InvariantCulture, $"tensor<float>(x[{dimensions}])"), StringComparison.Ordinal);
+    }
+
+    private static string ReadNativeProfile(string name)
+    {
+        using var stream = typeof(EvaluationApplication).Assembly.GetManifestResourceStream($"RetrievalRankProfiles.{name}.profile")
+            ?? throw new InvalidOperationException($"Missing sample rank profile '{name}'.");
+        using var reader = new StreamReader(stream);
+
+        return reader.ReadToEnd().TrimEnd();
+    }
 
     internal static string Schema(int dimensions, int rerankCount) => $$"""
         schema retrieval_evaluation {
@@ -118,8 +106,12 @@ internal static class EvaluationApplication
                 }
             }
             rank-profile hybrid_rrf inherits hybrid_normalized {
+                inputs { query(rrf_k) double: 60 }
                 global-phase {
-                    expression: reciprocal_rank_fusion(bm25(text), closeness(field, embedding))
+                    expression {
+                        (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(bm25(text), 60)) - 60))) +
+                        (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(closeness(field, embedding), 60)) - 60)))
+                    }
                     rerank-count: {{rerankCount}}
                 }
             }

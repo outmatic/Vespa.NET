@@ -36,7 +36,7 @@ public class RankProfileBuilderTests
         Assert.Contains("expression: (attribute(popularity_score) * factor)", schema);
         Assert.Contains("expression {\n                if(query(weight) > 0,", schema);
         Assert.Contains("rerank-count: 10", schema);
-        Assert.Single(schema.Split("query(query_vector_embedding)", StringSplitOptions.None).Skip(1));
+        Assert.Single(schema.Split("query(query_vector_embedding)").Skip(1));
         Assert.DoesNotContain("hybrid-score", VespaSchemaBuilder.GenerateSchema<RankedArticle>(original));
 
         using var output = new MemoryStream();
@@ -59,7 +59,7 @@ public class RankProfileBuilderTests
         var attributed = VespaSchemaBuilder.GenerateSchema<OtherArticle>(options);
         Assert.Contains("function original_score()", attributed.Split("rank-profile runtime")[0]);
         var runtime = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
-        Assert.Single(runtime.Split("rank-profile default {", StringSplitOptions.None).Skip(1));
+        Assert.Single(runtime.Split("rank-profile default {").Skip(1));
         Assert.Contains("query(query_vector_embedding) tensor<float>(x[2])", runtime);
         Assert.Contains("expression: closeness(field, vector_embedding)", runtime);
     }
@@ -95,7 +95,7 @@ public class RankProfileBuilderTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
             var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
-            var weighted = schema.Split("rank-profile weighted inherits default", StringSplitOptions.None)[1];
+            var weighted = schema.Split("rank-profile weighted inherits default")[1];
             Assert.Contains("query(weight) double: 0.25", weighted);
             Assert.DoesNotContain("query(query_vector_embedding)", weighted);
             Assert.DoesNotContain("added_later", schema);
@@ -131,6 +131,13 @@ public class RankProfileBuilderTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
             var score = (RankExpression.Raw("x + y") - 0.5) / (RankExpression.Query("scale") * 2);
             Assert.Equal("(((x + y) - 0.5) / (query(scale) * 2))", score.ToString());
+            var lexical = RankExpression.Bm25("article_title");
+            var distance = RankExpression.Distance("vector_embedding");
+            Assert.Equal("normalize_linear(bm25(article_title))", RankExpression.NormalizeLinear(lexical).ToString());
+            Assert.Equal("reciprocal_rank(bm25(article_title))", RankExpression.ReciprocalRank(lexical).ToString());
+            Assert.Equal("reciprocal_rank(bm25(article_title), 10.5)", RankExpression.ReciprocalRank(lexical, 10.5).ToString());
+            Assert.Equal("reciprocal_rank_fusion(bm25(article_title), distance(field, vector_embedding))",
+                RankExpression.ReciprocalRankFusion(lexical, distance).ToString());
         }
         finally
         {
@@ -143,9 +150,78 @@ public class RankProfileBuilderTests
     {
         Assert.Throws<ArgumentException>("name", () => RankExpression.Call("max)", 1, 2));
         Assert.Throws<ArgumentException>("field", () => RankExpression.Attribute("foo..bar"));
+        Assert.Throws<ArgumentException>("field", () => RankExpression.Distance("foo..bar"));
         Assert.Throws<ArgumentOutOfRangeException>("value", () => RankExpression.Call("max", double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("k", () => RankExpression.ReciprocalRank(RankExpression.Reference("score"), double.NaN));
+        Assert.Throws<ArgumentException>("features", () => RankExpression.ReciprocalRankFusion(RankExpression.Reference("score")));
         Assert.Throws<ArgumentException>("parameters", () => new ApplicationPackageOptions()
             .WithRankProfile<RankedArticle>("runtime", p => p.Function("score", 1, "x", "x")));
+    }
+
+    [Fact]
+    public void FeatureConsumers_RejectLiteralsAndComputedExpressions()
+    {
+        var feature = RankExpression.Bm25("article_title");
+        var score = feature + 1;
+
+        Assert.Throws<ArgumentException>("feature", () => RankExpression.NormalizeLinear(score));
+        Assert.Throws<ArgumentException>("feature", () => RankExpression.ReciprocalRank(1));
+        Assert.Throws<ArgumentException>("features", () => RankExpression.ReciprocalRankFusion(feature, score));
+        Assert.Throws<ArgumentException>("features", () => new ApplicationPackageOptions()
+            .WithRankProfile<RankedArticle>("weighted", profile => profile.MatchFeatures(score)));
+        Assert.Throws<ArgumentException>("features", () => new ApplicationPackageOptions()
+            .WithRankProfile<RankedArticle>("weighted", profile => profile.SummaryFeatures(1)));
+    }
+
+    [Fact]
+    public void ExportedFeatures_UseBlocksForMultilineReferences()
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("features", profile => profile
+            .MatchFeatures(RankExpression.Raw("distance(field,\n vector_embedding)"))
+            .SummaryFeatures(RankExpression.Raw("bm25(\r\n article_title)")));
+
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+
+        Assert.Contains("match-features {\n", schema);
+        Assert.Contains("summary-features {\n", schema);
+        Assert.DoesNotContain('\r', schema);
+    }
+
+    [Fact]
+    public void SameNameInheritedProfile_DeclaresTheChildTensorInput()
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<ChildArticle>("hybrid", profile => profile
+            .Inherits("hybrid").FirstPhase(profile.Closeness(article => article.Embedding)));
+        var schema = VespaSchemaBuilder.GenerateSchema<ChildArticle>(options);
+
+        Assert.Contains("query(query_embedding) tensor<float>(x[2])", schema.Split("rank-profile hybrid inherits hybrid")[1]);
+    }
+
+    [Fact]
+    public void ExportedFeatures_AreFrozenAndCanClearInheritedLists()
+    {
+        RankProfileBuilder<RankedArticle> builder = null!;
+        var features = new[] { RankExpression.Reference("firstPhase") };
+        var options = new ApplicationPackageOptions()
+            .WithRankProfile<RankedArticle>("with-features", profile =>
+            {
+                builder = profile;
+                profile.FirstPhase(1)
+                    .MatchFeatures(profile.Distance(article => article.Embedding), profile.Bm25(article => article.Headline))
+                    .SummaryFeatures(features);
+            })
+            .WithRankProfile<RankedArticle>("without-features", profile => profile
+                .Inherits("with-features").MatchFeatures().SummaryFeatures());
+        features[0] = RankExpression.Reference("changed_later");
+        builder.MatchFeatures().SummaryFeatures();
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+
+        Assert.Contains("match-features: distance(field, vector_embedding) bm25(article_title)", schema);
+        Assert.Contains("summary-features: firstPhase", schema);
+        Assert.DoesNotContain("changed_later", schema);
+        var child = schema.Split("rank-profile without-features inherits with-features")[1];
+        Assert.Contains("match-features {}", child);
+        Assert.Contains("summary-features {}", child);
     }
 
     [Fact]
@@ -173,6 +249,13 @@ public class RankProfileBuilderTests
     [VespaRankProfile("original", FirstPhase = "original_score")]
     [VespaRankFunction("original_score", "1")]
     private sealed record OtherArticle;
+
+    [VespaDocument("child_article", Inherits = "parent_article")]
+    private sealed record ChildArticle
+    {
+        [VespaTensor("tensor<float>(x[2])")]
+        public float[]? Embedding { get; init; }
+    }
 
     [VespaDocument("invalid_bm25_article")]
     private sealed record InvalidBm25Article

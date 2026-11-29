@@ -174,12 +174,11 @@ public sealed partial class SearchOperations(
             // ResponseHeadersRead lets large result sets stream into the JSON parser
             // instead of buffering the whole body first. The error path is safe: it
             // reads the (unbuffered) body to a string exactly once.
-            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, VespaPaths.Search)
-            {
-                Version = _httpClient.DefaultRequestVersion,
-                VersionPolicy = _httpClient.DefaultVersionPolicy,
-                Content = CreateSearchContent(request, useGeneratedMetadata)
-            };
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, VespaPaths.Search);
+            httpRequest.Version = _httpClient.DefaultRequestVersion;
+            httpRequest.VersionPolicy = _httpClient.DefaultVersionPolicy;
+            httpRequest.Content = CreateSearchContent(request, useGeneratedMetadata);
+
             using var response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             await EnsureSearchSuccessAsync(response, activity, cancellationToken);
 

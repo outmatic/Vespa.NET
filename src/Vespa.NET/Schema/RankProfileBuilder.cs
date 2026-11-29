@@ -13,6 +13,8 @@ public sealed class RankProfileBuilder<T> where T : class
     private int _secondPhaseRerankCount;
     private string? _globalPhase;
     private int _globalPhaseRerankCount;
+    private string? _matchFeatures;
+    private string? _summaryFeatures;
     private readonly Dictionary<string, RankFunctionModel> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> _queryInputs = new(StringComparer.Ordinal);
 
@@ -61,6 +63,24 @@ public sealed class RankProfileBuilder<T> where T : class
         return this;
     }
 
+    /// <summary>Sets the features computed during matching. An empty list clears inherited features.</summary>
+    /// <param name="features">Rank features or named functions. Define a function for a compound expression.</param>
+    public RankProfileBuilder<T> MatchFeatures(params RankExpression[] features)
+    {
+        _matchFeatures = FormatFeatures(features);
+
+        return this;
+    }
+
+    /// <summary>Sets the features computed during summary fill. An empty list clears inherited features.</summary>
+    /// <param name="features">Rank features or named functions. Define a function for a compound expression.</param>
+    public RankProfileBuilder<T> SummaryFeatures(params RankExpression[] features)
+    {
+        _summaryFeatures = FormatFeatures(features);
+
+        return this;
+    }
+
     /// <summary>Declares a scalar query input with a default that a search request can override.</summary>
     public RankProfileBuilder<T> QueryInput(string name, double defaultValue)
     {
@@ -103,9 +123,24 @@ public sealed class RankProfileBuilder<T> where T : class
     public RankExpression Closeness(Expression<Func<T, object?>> selector) =>
         RankExpression.Closeness(VespaDocumentMeta.FieldName(selector));
 
+    /// <summary>Returns the nearest-neighbor distance on the vector field selected by its model property.</summary>
+    public RankExpression Distance(Expression<Func<T, object?>> selector) =>
+        RankExpression.Distance(VespaDocumentMeta.FieldName(selector));
+
     internal RankProfileDefinition Build(string name) =>
         new(name, _inherits, _firstPhase, _secondPhase, _secondPhaseRerankCount,
-            _globalPhase, _globalPhaseRerankCount, _functions.Values.ToArray(), _queryInputs.ToArray());
+            _globalPhase, _globalPhaseRerankCount, _functions.Values.ToArray(), _queryInputs.ToArray())
+        {
+            MatchFeatures = _matchFeatures,
+            SummaryFeatures = _summaryFeatures
+        };
+
+    private static string FormatFeatures(RankExpression[] features)
+    {
+        RankExpression.RequireFeatures(features);
+
+        return string.Join(" ", features.Select(feature => feature.ToString()));
+    }
 
     internal static string ValidateProfileName(string name, string paramName)
     {

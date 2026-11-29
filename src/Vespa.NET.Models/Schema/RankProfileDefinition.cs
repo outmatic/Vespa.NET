@@ -11,4 +11,8 @@ internal sealed record RankProfileDefinition(
     string? GlobalPhase,
     int GlobalPhaseRerankCount,
     IReadOnlyList<RankFunctionModel> Functions,
-    IReadOnlyList<KeyValuePair<string, double>> QueryInputs);
+    IReadOnlyList<KeyValuePair<string, double>> QueryInputs)
+{
+    public string? MatchFeatures { get; init; }
+    public string? SummaryFeatures { get; init; }
+}

@@ -1,0 +1,6 @@
+rank-profile reference_rrf_$RRF_K$ inherits hybrid_normalized {
+    global-phase {
+        expression: $EXPRESSION$
+        rerank-count: 200
+    }
+}

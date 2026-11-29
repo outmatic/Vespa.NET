@@ -116,15 +116,15 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 $"PredicateArity is set on non-predicate field '{name}' ({context}); " +
                 "it only applies to FieldType = VespaFieldType.Predicate.");
 
-        var (rank, rankTypeName) = fieldAttr.RankType switch
+        (string? Rank, string? RankTypeName) ranking = fieldAttr.RankType switch
         {
-            RankType.Filter => ("filter", (string?)null),
-            RankType.Default => ("normal", (string?)null),
-            RankType.Identity => ((string?)null, "identity"),
-            RankType.About => ((string?)null, "about"),
-            RankType.Tags => ((string?)null, "tags"),
-            RankType.Empty => ((string?)null, "empty"),
-            _ => ((string?)null, (string?)null)
+            RankType.Filter => ("filter", null),
+            RankType.Default => ("normal", null),
+            RankType.Identity => (null, "identity"),
+            RankType.About => (null, "about"),
+            RankType.Tags => (null, "tags"),
+            RankType.Empty => (null, "empty"),
+            _ => (null, null)
         };
 
         return new SchemaFieldModel
@@ -138,8 +138,8 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             FastSearch = fieldAttr.FastSearch,
             EnableBm25 = fieldAttr.EnableBm25,
             Normalizing = fieldAttr.Normalizing,
-            Rank = rank,
-            RankTypeName = rankTypeName,
+            Rank = ranking.Rank,
+            RankTypeName = ranking.RankTypeName,
             StructFields = indexing.StructFields ?? [],
             PredicateArity = indexing.PredicateArity,
             PredicateLowerBound = indexing.PredicateLowerBound,
@@ -440,10 +440,11 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         // Emit the tensor inputs into every profile that does not (transitively)
         // inherit them from another generated profile — a profile inheriting only
         // built-in/external profiles would otherwise get untyped query tensors.
+        // A same-name parent is resolved in an inherited schema, outside this list.
         var names = profiles.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var profile in profiles)
             profile.EmitInputs = tensorInputs.Count > 0
-                && (profile.Inherits is null || !names.Contains(profile.Inherits));
+                && (profile.Inherits is null || profile.Inherits == profile.Name || !names.Contains(profile.Inherits));
 
         return profiles;
     }
@@ -479,6 +480,8 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 SecondPhaseRerankCount = definition.SecondPhaseRerankCount,
                 GlobalPhase = definition.GlobalPhase,
                 GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
+                MatchFeatures = definition.MatchFeatures,
+                SummaryFeatures = definition.SummaryFeatures,
                 QueryInputs = definition.QueryInputs
             };
             profile.Functions.AddRange(definition.Functions);

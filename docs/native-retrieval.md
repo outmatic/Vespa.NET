@@ -69,7 +69,9 @@ Use a corpus and embedding model appropriate to the query language; setting `it`
 
 The sample uses `tokenize` grammar for natural-language and model-generated queries. Vespa performs weakAnd retrieval, treating quotes and operators as ordinary input punctuation so a quoted paragraph can match individual terms. Use `--retrieval-grammar weakAnd` when you want Vespa's simple query syntax, including quoted phrases and field-qualified terms. `all`, `any`, `phrase` and `raw` are also available. `raw` matches a single native value and is useful with the sample's cased `identifier` attribute for exact codes; it is not a free-text tokenizer.
 
-`resultFields` controls the YQL projection and `summaryClass` selects a deployed document summary. Return `title`, `body` or both for the sample's context formatter; at least one must contain supporting text. A custom `rankProfileOverride` selects an application-owned profile. The example still supplies its existing query inputs; adapt the request directly for profiles with different tensor names or input contracts. Weights, budgets, RRF constants, approximation and exploration are configurable in JSON. Fieldsets, summaries and profiles must exist in the deployed application.
+`resultFields` controls the YQL projection and `summaryClass` selects a deployed document summary. Return `title`, `body` or both for the sample's context formatter; at least one must contain supporting text. A custom `rankProfileOverride` selects an application-owned profile. Adapt the request directly for profiles with different tensor names or input contracts. Weights, budgets, approximation and exploration are configurable in JSON. Fieldsets, summaries and profiles must exist in the deployed application.
+
+The sample and the native benchmark use one `hybrid_rrf` rank profile. Set `rrfK` to a positive integer in JSON to pass it as `query(rrf_k)`. The default is 60. A custom profile used in RRF mode must consume this input for the setting to affect ranking. Redeploy the application package when upgrading from an earlier version that used a separate profile for each value.
 
 `globalPhaseRerankCount` independently limits global reranking. The sample's built-in hybrid and RRF modes set it to 100. When loading a JSON configuration that omits it, the budget is the sum of the candidate targets. It must be at least the requested result count. Reducing it changes both the shortlist and the population used by cross-hit normalization, so check quality as well as latency.
 
@@ -81,12 +83,14 @@ For `weakAnd` or `tokenize` grammar, optional `weakAndStopwordLimit` and `weakAn
 
 The evaluation benchmark links the internal sample helper [`NativeRetrieval.cs`](../samples/Vespa.NET.AgentFramework/NativeRetrieval.cs). [`DocumentationSearch.cs`](../samples/Vespa.NET.AgentFramework/DocumentationSearch.cs) adds Nomic's query prefix only when generating a vector and returns the native hits to Microsoft's provider or a normal function tool.
 
+The native benchmark uses the sample's [rank profiles](../samples/Vespa.NET.AgentFramework/app/schemas/article/). It includes them in its generated `schema.sd` and sets the vector query input dimension to match the dataset. The recorded schema hash includes the resulting rank expressions.
+
 | Method | Candidate retrieval | Native ranking |
 |---|---|---|
 | Lexical | `userInput(@lexical_query)` with weakAnd over the title/body fieldset | Weighted BM25 of title and body |
 | Semantic | `nearestNeighbor(embedding, query_embedding)` | Vector closeness |
 | Hybrid | Union of the lexical and vector candidates | Global-phase normalization with a configurable vector weight |
-| RRF | The same union | Weighted native reciprocal ranks, with deployed k=10/30/60/100 profiles |
+| RRF | The same union | Weighted native reciprocal ranks with `k` set per query |
 
 Raw query text is passed as a bound parameter. Vespa parses and analyzes it; the client does not split it into words. The selected `userInput` grammar controls whether field and phrase syntax is interpreted. Application filters are outside the entire candidate union. In the sample they enforce `published` and the documentation category. For another application, resolve authorized scope from trusted request identity and build its filter there.
 

@@ -53,8 +53,7 @@ internal sealed record RetrievalSettings
     {
         "lexical" => "lexical",
         "semantic" => "vector_search",
-        "hybrid_normalized" => "hybrid_normalized",
-        "hybrid_rrf" => "hybrid_rrf_" + RrfK.ToString(CultureInfo.InvariantCulture),
+        "hybrid_normalized" or "hybrid_rrf" => Mode,
         _ => throw new ArgumentException("Choose lexical, semantic, hybrid_normalized or hybrid_rrf.")
     });
 
@@ -86,8 +85,7 @@ internal sealed record RetrievalSettings
             throw new ArgumentException("Require 1 <= hits <= 100 and hits <= each candidate target <= 1000.");
         if (!double.IsFinite(VectorWeight) || VectorWeight is < 0 or > 1 || !double.IsFinite(TitleWeight) || TitleWeight is <= 0 or > 10)
             throw new ArgumentException("VectorWeight must be in [0,1] and TitleWeight in (0,10].");
-        if (RrfK is not (10 or 30 or 60 or 100))
-            throw new ArgumentException("The example deploys RRF profiles for k=10,30,60,100.");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(RrfK);
     }
 
     internal static bool IsIdentifier(string? value) => !string.IsNullOrEmpty(value) && value.Split('.').All(part =>
@@ -132,6 +130,10 @@ internal static class NativeRetrieval
         };
         if (settings.Mode != "lexical")
             input["query(query_embedding)"] = VespaTensor.FromDenseValues(vector!);
+        var rankProfile = settings.RankProfile;
+        if (settings.Mode == "hybrid_rrf")
+            input["query(rrf_k)"] = settings.RrfK;
+
         var request = new VespaSearchRequest
         {
             Yql = $"select {string.Join(", ", new[] { "documentid" }.Concat(settings.ResultFields).Distinct(StringComparer.Ordinal))} from sources {schema} where ({filter}) and ({retrieval})",
@@ -140,7 +142,7 @@ internal static class NativeRetrieval
             PresentationSummary = settings.SummaryClass,
             Ranking = new()
             {
-                Profile = settings.RankProfile,
+                Profile = rankProfile,
                 GlobalPhaseRerankCount = settings.Mode.StartsWith("hybrid_", StringComparison.Ordinal)
                     ? settings.GlobalPhaseRerankCount ?? settings.VectorCandidates + settings.KeywordCandidates : null
             },

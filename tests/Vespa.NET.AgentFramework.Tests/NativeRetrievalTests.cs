@@ -3,12 +3,22 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Vespa.NET.RetrievalEvaluation;
 using Xunit;
 
 namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class NativeRetrievalTests
 {
+    [Fact]
+    public void NativeBenchmarkSchema_UsesTheDatasetDimensionInTheSharedVectorProfile()
+    {
+        var schema = EvaluationApplication.NativeSchema(384);
+
+        Assert.Contains("query(query_embedding) tensor<float>(x[384])", schema, StringComparison.Ordinal);
+        Assert.DoesNotContain("x[768]", schema, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("lexical")]
     [InlineData("semantic")]
@@ -26,6 +36,12 @@ public sealed class NativeRetrievalTests
         if (mode != "semantic")
             Assert.Equal(query, request.CustomParameters!["lexical_query"]);
         Assert.Equal(mode != "lexical", request.Input!.ContainsKey("query(query_embedding)"));
+        Assert.Equal(mode == "hybrid_rrf", request.Input.TryGetValue("query(rrf_k)", out var rrfK));
+        if (mode == "hybrid_rrf")
+        {
+            Assert.Equal("hybrid_rrf", request.Ranking!.Profile);
+            Assert.Equal(30, Assert.IsType<int>(rrfK));
+        }
         if (mode.StartsWith("hybrid_", StringComparison.Ordinal))
         {
             Assert.Contains(" or ", request.Yql, StringComparison.Ordinal);
@@ -42,6 +58,20 @@ public sealed class NativeRetrievalTests
     public void InvalidTuningParameters_AreRejected(double weight, double titleWeight) =>
         Assert.Throws<ArgumentException>(() => NativeRetrieval.CreateRequest("query", [1, 0], "article", "true",
             new() { Mode = "hybrid_normalized", VectorWeight = weight, TitleWeight = titleWeight }));
+
+    [Fact]
+    public void RankProfileOverride_PreservesTheRrfInput()
+    {
+        var request = NativeRetrieval.CreateRequest("query", [1, 0], "article", "true", new()
+        {
+            Mode = "hybrid_rrf",
+            RankProfileOverride = "tenant_rrf",
+            RrfK = 17
+        });
+
+        Assert.Equal("tenant_rrf", request.Ranking!.Profile);
+        Assert.Equal(17, request.Input!["query(rrf_k)"]);
+    }
 
     [Fact]
     public void NativeOptions_ReachTheRequestWithoutClientSideTextProcessing()

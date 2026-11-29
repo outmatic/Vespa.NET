@@ -128,11 +128,20 @@ jobs:
           --filter 'FullyQualifiedName~LiveVespaTests|FullyQualifiedName~LiveFeatureTests'
 
   test-agent-framework-live:
+    name: Agent Framework integration (Vespa ${{ matrix.version }})
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '8.640.27'
+            image: vespaengine/vespa@sha256:19879b526b937451ea697cdbeee594db052e4c5f83846a9f2afe4e4fedca3f7f
+          - version: '8.788.13'
+            image: vespaengine/vespa@sha256:c9b0872b7576fec34ec7c006138eb0c67b409def3a1bcb70e79869f9bca88933
     steps:
       - uses: actions/checkout@v5
 
@@ -143,6 +152,7 @@ jobs:
       - name: Test native retrieval and MAF against real Vespa
         env:
           VESPA_AGENT_FRAMEWORK_INTEGRATION_TESTS: '1'
+          VESPA_VECTOR_DATA_IMAGE: ${{ matrix.image }}
         run: >-
           dotnet test tests/Vespa.NET.AgentFramework.Tests -c Release --verbosity normal
           --filter 'FullyQualifiedName~LiveVespaTests'

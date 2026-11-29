@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vespa.Schema;
 
 /// <summary>Renders the intermediate schema model as a Vespa schema.</summary>
@@ -151,10 +153,8 @@ internal static class SchemaEmitter
         EmitRankPhase(w, "second-phase", profile.SecondPhase, profile.SecondPhaseRerankCount);
         EmitRankPhase(w, "global-phase", profile.GlobalPhase, profile.GlobalPhaseRerankCount);
 
-        if (profile.MatchFeatures is not null)
-            w.Line($"match-features: {profile.MatchFeatures}");
-        if (profile.SummaryFeatures is not null)
-            w.Line($"summary-features: {profile.SummaryFeatures}");
+        EmitRankFeatures(w, "match-features", profile.MatchFeatures);
+        EmitRankFeatures(w, "summary-features", profile.SummaryFeatures);
 
         if (profile.DiversityAttribute is not null)
         {
@@ -173,7 +173,7 @@ internal static class SchemaEmitter
                 ? function.Signature
                 : $"{function.Signature}()";
             w.Open($"function {signature}");
-            EmitRankExpression(w, function.Expression);
+            EmitRankValue(w, "expression", function.Expression);
             w.Close();
         }
 
@@ -189,7 +189,7 @@ internal static class SchemaEmitter
                 foreach (var (queryName, tensorType) in tensorInputs)
                     w.Line($"{queryName} {tensorType}");
             foreach (var (name, defaultValue) in profile.QueryInputs)
-                w.Line(FormattableString.Invariant($"query({name}) double: {defaultValue:R}"));
+                w.Line(string.Create(CultureInfo.InvariantCulture, $"query({name}) double: {defaultValue:R}"));
             w.Close();
         }
     }
@@ -200,23 +200,33 @@ internal static class SchemaEmitter
             return;
 
         w.Open(phase);
-        EmitRankExpression(w, expression);
+        EmitRankValue(w, "expression", expression);
         if (rerankCount > 0)
             w.Line($"rerank-count: {rerankCount}");
         w.Close();
     }
 
-    private static void EmitRankExpression(SchemaWriter w, string expression)
+    private static void EmitRankFeatures(SchemaWriter w, string name, string? features)
     {
-        if (!expression.Contains('\n') && !expression.Contains('\r'))
+        if (features is null)
+            return;
+        if (features.Length == 0)
+            w.Line($"{name} {{}}");
+        else
+            EmitRankValue(w, name, features);
+    }
+
+    private static void EmitRankValue(SchemaWriter w, string name, string value)
+    {
+        if (!value.Contains('\n') && !value.Contains('\r'))
         {
-            w.Line($"expression: {expression}");
+            w.Line($"{name}: {value}");
 
             return;
         }
 
-        w.Open("expression");
-        foreach (var line in expression.ReplaceLineEndings("\n").Split('\n'))
+        w.Open(name);
+        foreach (var line in value.ReplaceLineEndings("\n").Split('\n'))
             w.Line(line);
         w.Close();
     }

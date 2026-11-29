@@ -1,10 +1,12 @@
 #pragma warning disable MAAI001
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Vespa.AgentFramework;
 using Vespa.Models;
+using Vespa.NET.RetrievalEvaluation;
 using Vespa.Testcontainers;
 using Xunit;
 
@@ -12,6 +14,11 @@ namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class LiveVespaTests
 {
+    private const string BenchmarkSchema = "retrieval_evaluation";
+    private const string ConnectorBenchmarkSchema = "retrieval_connector";
+    private const int EmbeddingDimensions = GeneratedArticleRanking.EmbeddingDimensions;
+    private static readonly int[] _rrfConstants = [10, 17, 30, 60, 100];
+
     [AgentPersistenceFact]
     public async Task OrderedHistorySessionsFileMemoryAndConditionalWrites_WorkAgainstRealVespa()
     {
@@ -22,16 +29,37 @@ public sealed class LiveVespaTests
         using var client = container.CreateClient("knowledge");
         using var package = new MemoryStream();
         using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "app"), "*", SearchOption.AllDirectories))
             {
-                var entry = archive.CreateEntry(Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "app"), path).Replace('\\', '/'));
-                await using var target = entry.Open();
+                var entry = Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "app"), path).Replace('\\', '/');
                 var text = await File.ReadAllTextAsync(path, ct);
-                if (path.EndsWith("services.xml", StringComparison.Ordinal))
+                if (entry == "services.xml")
+                {
+                    text = text.Replace("</documents>", $"""
+                        <document type="{BenchmarkSchema}" mode="index" />
+                        <document type="{ConnectorBenchmarkSchema}" mode="index" />
+                        <document type="{GeneratedArticleRanking.SchemaName}" mode="index" />
+                        </documents>
+                        """, StringComparison.Ordinal);
                     text = text.Replace("</content>", "<tuning><resource-limits><disk>0.95</disk></resource-limits></tuning></content>", StringComparison.Ordinal);
-                await using var writer = new StreamWriter(target);
-                await writer.WriteAsync(text.AsMemory(), ct);
+                }
+                await WriteEntryAsync(archive, entry, text, ct);
             }
+            await WriteEntryAsync(archive, $"schemas/{BenchmarkSchema}.sd",
+                EvaluationApplication.NativeSchema(EmbeddingDimensions), ct);
+            await WriteEntryAsync(archive, $"schemas/{ConnectorBenchmarkSchema}.sd",
+                EvaluationApplication.Schema(EmbeddingDimensions, 200).Replace(BenchmarkSchema, ConnectorBenchmarkSchema, StringComparison.Ordinal), ct);
+            await WriteEntryAsync(archive, $"schemas/{GeneratedArticleRanking.SchemaName}.sd", GeneratedArticleRanking.GenerateSchema(), ct);
+
+            await WriteReferenceRrfProfilesAsync(archive, "article", NativeRrf, ct);
+            await WriteReferenceRrfProfilesAsync(archive, BenchmarkSchema, NativeRrf, ct);
+            await WriteReferenceRrfProfilesAsync(archive, ConnectorBenchmarkSchema, k =>
+                $"reciprocal_rank(bm25(text), {k}) + reciprocal_rank(closeness(field, embedding), {k})", ct);
+
+            static string NativeRrf(string k) =>
+                $"(1-query(vector_weight)) * reciprocal_rank(lexical_score, {k}) + query(vector_weight) * has_semantic_score * reciprocal_rank(rrf_semantic_score, {k})";
+        }
         package.Position = 0;
         await client.Admin.DeployAsync(package, cancellationToken: ct);
         while (!await client.IsReadyAsync(ct))
@@ -79,66 +107,219 @@ public sealed class LiveVespaTests
         Assert.Equal(2, Assert.Single(Assert.Single(matches).MatchingLines).LineNumber);
         Assert.True(await nextFiles.DeleteAsync("preferences.md", ct));
         Assert.Null(await new VespaAgentStateStore(newClient, new() { Namespace = "knowledge", Scope = "bob" }).ReadAsync("concurrency", ct));
+        await VerifyHybridWithoutEmbeddingAsync(newClient, ct);
+        await VerifyBenchmarkRrfAsync(newClient, ct);
         await VerifyNativeRetrievalAsync(newClient, ct);
         await VerifyLexicalMatchingAsync(newClient, ct);
-        await VerifyHybridWithoutEmbeddingAsync(newClient, ct);
+    }
+
+    private static async Task WriteEntryAsync(ZipArchive archive, string entry, string text, CancellationToken ct)
+    {
+        await using var writer = new StreamWriter(await archive.CreateEntry(entry).OpenAsync(ct));
+        await writer.WriteAsync(text.AsMemory(), ct);
+    }
+
+    private static async Task WriteReferenceRrfProfilesAsync(
+        ZipArchive archive, string schema, Func<string, string> expression, CancellationToken ct)
+    {
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "RankProfiles");
+        var tenantProfile = await File.ReadAllTextAsync(Path.Combine(fixtures, "tenant_rrf.profile"), ct);
+        var referenceTemplate = await File.ReadAllTextAsync(Path.Combine(fixtures, "reference_rrf.profile.template"), ct);
+        await WriteEntryAsync(archive, $"schemas/{schema}/tenant_rrf.profile", tenantProfile, ct);
+        foreach (var constant in _rrfConstants)
+        {
+            var k = constant.ToString(CultureInfo.InvariantCulture);
+            var reference = referenceTemplate.Replace("$RRF_K$", k, StringComparison.Ordinal)
+                .Replace("$EXPRESSION$", expression(k), StringComparison.Ordinal);
+            await WriteEntryAsync(archive, $"schemas/{schema}/reference_rrf_{k}.profile", reference, ct);
+        }
+    }
+
+    private static async Task VerifyBenchmarkRrfAsync(IVespaClient client, CancellationToken ct)
+    {
+        const string query = "quasar";
+        const string filter = "run_id contains \"rrf-reference\"";
+        var vector = new float[EmbeddingDimensions];
+        vector[0] = 1;
+        foreach (var schema in new[] { BenchmarkSchema, ConnectorBenchmarkSchema })
+        {
+            var native = schema == BenchmarkSchema;
+            foreach (var (id, title, body, x, y) in new[]
+            {
+                ("rrf-keyword", "Quasar quasar", "Quasar guide", 0f, 1f),
+                ("rrf-vector", "Configuration", "Troubleshooting", 1f, 0f),
+                ("rrf-mixed", "Quasar", "Application setup", .6f, .8f)
+            })
+            {
+                var embedding = new float[EmbeddingDimensions];
+                embedding[0] = x;
+                embedding[1] = y;
+                var fields = new Dictionary<string, object>
+                {
+                    ["run_id"] = "rrf-reference",
+                    ["text"] = $"{title} {body}",
+                    ["embedding"] = new Dictionary<string, object> { ["values"] = embedding }
+                };
+                if (native)
+                {
+                    fields["title"] = title;
+                    fields["body"] = body;
+                }
+
+                var response = await client.Documents.PutAsync(id, fields, schema, "knowledge", cancellationToken: ct);
+                Assert.False(response.HadIgnoredFields);
+            }
+
+            var visibility = new VespaSearchRequest { Yql = $"select documentid from {schema} where {filter}", Hits = 0 };
+            while ((await client.Search.SearchAsync<Dictionary<string, JsonElement>>(visibility, ct)).Root.Fields?.TotalCount != 3)
+                await Task.Delay(250, ct);
+
+            foreach (var k in _rrfConstants)
+            {
+                var request = NativeRetrieval.CreateRequest(query, vector, schema, filter, new()
+                {
+                    Mode = "hybrid_rrf",
+                    RrfK = k,
+                    RankProfileOverride = k == 17 ? "tenant_rrf" : null,
+                    VectorWeight = .35,
+                    VectorCandidates = 3,
+                    KeywordCandidates = 3,
+                    Grammar = "tokenize",
+                    Approximate = false,
+                    TextFieldSet = native ? "default" : "text",
+                    ResultFields = native ? ["title", "body"] : ["text"]
+                });
+                if (!native)
+                    request = request with
+                    {
+                        Input = request.Input!.Where(input => input.Key is "query(query_embedding)" or "query(rrf_k)").ToDictionary()
+                    };
+                await VerifyRrfMatchesReferenceAsync(client, request, k, ct);
+                if (k == 60)
+                    await VerifyRrfMatchesReferenceAsync(client, request with
+                    {
+                        Input = request.Input!.Where(input => input.Key != "query(rrf_k)").ToDictionary()
+                    }, k, ct);
+            }
+        }
+    }
+
+    private static async Task VerifyRrfMatchesReferenceAsync(IVespaClient client, VespaSearchRequest request, int k, CancellationToken ct)
+    {
+        var reference = request with
+        {
+            Ranking = request.Ranking! with { Profile = $"reference_rrf_{k.ToString(CultureInfo.InvariantCulture)}" },
+            Input = request.Input!.Where(input => input.Key != "query(rrf_k)").ToDictionary()
+        };
+        var expected = await client.Search.SearchAsync<Dictionary<string, JsonElement>>(reference, ct);
+        var actual = await client.Search.SearchAsync<Dictionary<string, JsonElement>>(request, ct);
+        Assert.True(expected.Root.Coverage is { Full: true });
+        Assert.True(actual.Root.Coverage is { Full: true });
+        Assert.Equal(request.Hits, expected.Root.Children.Count);
+        Assert.All(expected.Root.Children, hit => Assert.True(double.IsFinite(hit.Relevance)));
+        Assert.Equal(expected.Root.Children.Select(hit => (hit.Id, hit.Relevance)),
+            actual.Root.Children.Select(hit => (hit.Id, hit.Relevance)));
     }
 
     private static async Task VerifyHybridWithoutEmbeddingAsync(IVespaClient client, CancellationToken ct)
     {
-        const string filter = "category contains \"hybrid-availability\"";
         const string query = "quasar";
-        var vector = new float[768];
+        var vector = new float[EmbeddingDimensions];
         vector[0] = 1;
-        foreach (var (id, title, embedding) in new[]
+        var negative = new float[EmbeddingDimensions];
+        negative[0] = -1;
+        foreach (var schema in new[] { "article", BenchmarkSchema, GeneratedArticleRanking.SchemaName })
         {
-            ("hybrid-dense", "Configuration guide", vector),
-            ("hybrid-opposite", "Quasar archive", vector.Select(value => -value).ToArray()),
-            ("hybrid-missing", "Quasar", null)
-        })
-        {
-            var fields = new Dictionary<string, object>
+            foreach (var (id, title, embedding) in new[]
             {
-                ["title"] = title,
-                ["body"] = title,
-                ["category"] = "hybrid-availability",
-                ["published"] = true
-            };
-            if (embedding is not null)
-                fields["embedding"] = new Dictionary<string, object> { ["values"] = embedding };
-            var response = await client.Documents.PutAsync(id, fields, "article", "knowledge", cancellationToken: ct);
-            Assert.False(response.HadIgnoredFields);
+                ("hybrid-dense", "Configuration guide", vector),
+                ("hybrid-negative", "Archive record", negative),
+                ("hybrid-missing", "Quasar", null)
+            })
+            {
+                var fields = new Dictionary<string, object> { ["title"] = title, ["body"] = title };
+                if (schema == "article")
+                    fields["language"] = "en";
+                if (embedding is not null)
+                    fields["embedding"] = new Dictionary<string, object> { ["values"] = embedding };
+                var response = await client.Documents.PutAsync(id, fields, schema, "knowledge", cancellationToken: ct);
+                Assert.False(response.HadIgnoredFields);
+            }
+
+            var visibility = new VespaSearchRequest { Yql = $"select documentid from {schema} where true", Hits = 0 };
+            while ((await client.Search.SearchAsync<Article>(visibility, ct)).Root.Fields?.TotalCount != 3)
+                await Task.Delay(250, ct);
         }
 
-        var visibility = new VespaSearchRequest { Yql = $"select documentid from article where {filter}", Hits = 0 };
-        while ((await client.Search.SearchAsync<Article>(visibility, ct)).Root.Fields?.TotalCount != 3)
-            await Task.Delay(250, ct);
-
-        foreach (var (mode, rrfK) in new[]
-        {
-            ("hybrid_normalized", 60), ("hybrid_rrf", 10), ("hybrid_rrf", 30), ("hybrid_rrf", 60), ("hybrid_rrf", 100)
-        })
-        {
-            var request = NativeRetrieval.CreateRequest(query, vector, "article", filter, new()
+        var cases = new[] { ("hybrid_normalized", 60) }.Concat(_rrfConstants.Select(k => ("hybrid_rrf", k)));
+        foreach (var (mode, rrfK) in cases)
+            foreach (var (weight, expectZeroForMissing) in new[] { (1d, true), (.35, false) })
             {
-                Mode = mode,
-                RrfK = rrfK,
-                VectorWeight = 1,
-                VectorCandidates = 3,
-                KeywordCandidates = 3,
-                Approximate = false
-            });
-            var response = await client.Search.SearchAsync<Article>(request, ct);
-            Assert.True(response.Root.Coverage is { Full: true });
-            Assert.Equal(3, response.Root.Children.Count);
-            var missing = Assert.Single(response.Root.Children, hit => hit.Id == "hybrid-missing");
-            var opposite = Assert.Single(response.Root.Children, hit => hit.Id == "hybrid-opposite");
-            Assert.True(missing.GetMatchFeature("lexical_score") > 0);
-            Assert.Equal(-1d, missing.GetMatchFeature("semantic_score"));
-            Assert.Equal(0d, missing.Relevance);
-            if (mode == "hybrid_rrf")
-                Assert.True(opposite.Relevance > 0);
-        }
+                var settings = new RetrievalSettings
+                {
+                    Mode = mode,
+                    RrfK = rrfK,
+                    VectorWeight = weight,
+                    VectorCandidates = 3,
+                    KeywordCandidates = 3,
+                    Approximate = false
+                };
+                var request = NativeRetrieval.CreateRequest(query, vector, "article", "true", settings);
+                var sample = await client.Search.SearchAsync<Article>(request, ct);
+                var benchmark = await client.Search.SearchAsync<Article>(
+                    NativeRetrieval.CreateRequest(query, vector, BenchmarkSchema, "true", settings), ct);
+                var generated = await client.Search.SearchAsync<Article>(
+                    NativeRetrieval.CreateRequest(query, vector, GeneratedArticleRanking.SchemaName, "true",
+                        settings with { ResultFields = ["title", "body", "summaryfeatures"] }), ct);
+
+                Assert.True(sample.Root.Coverage is { Full: true });
+                Assert.Equal(3, sample.Root.Children.Count);
+                foreach (var response in new[] { benchmark, generated })
+                {
+                    Assert.True(response.Root.Coverage is { Full: true });
+                    Assert.Equal(sample.Root.Children.Select(hit => (hit.Id, hit.Relevance)),
+                        response.Root.Children.Select(hit => (hit.Id, hit.Relevance)));
+                }
+                foreach (var response in new[] { sample, benchmark, generated })
+                {
+                    var missing = Assert.Single(response.Root.Children, hit => hit.Id == "hybrid-missing");
+                    Assert.True(missing.GetMatchFeature("lexical_score") > 0);
+                    Assert.Equal(-1d, missing.GetMatchFeature("semantic_score"));
+                    Assert.Equal(0d, missing.GetMatchFeature("has_semantic_score"));
+                    if (expectZeroForMissing)
+                        Assert.Equal(0d, missing.Relevance);
+
+                    var antipodal = Assert.Single(response.Root.Children, hit => hit.Id == "hybrid-negative");
+                    Assert.Equal(-1d, antipodal.GetMatchFeature("semantic_score"));
+                    Assert.Equal(1d, antipodal.GetMatchFeature("has_semantic_score"));
+                    if (expectZeroForMissing && mode == "hybrid_rrf")
+                        Assert.Equal(1d / (rrfK + 2), antipodal.Relevance);
+                }
+
+                var generatedMissing = Assert.Single(generated.Root.Children, hit => hit.Id == "hybrid-missing");
+                Assert.Equal(generatedMissing.GetMatchFeature("lexical_score"), generatedMissing.GetSummaryFeature("lexical_score"));
+                if (mode == "hybrid_rrf")
+                    await VerifyRrfMatchesReferenceAsync(client, request, rrfK, ct);
+            }
+
+        var fusion = NativeRetrieval.CreateRequest(query, vector, GeneratedArticleRanking.SchemaName, "true", new()
+        {
+            Mode = "hybrid_rrf",
+            RankProfileOverride = GeneratedArticleRanking.FusionProfile,
+            VectorCandidates = 3,
+            KeywordCandidates = 3,
+            Approximate = false
+        });
+        var fused = await client.Search.SearchAsync<Article>(fusion, ct);
+        var summed = await client.Search.SearchAsync<Article>(fusion with
+        {
+            Ranking = fusion.Ranking! with { Profile = GeneratedArticleRanking.FusionReferenceProfile }
+        }, ct);
+        Assert.True(fused.Root.Coverage is { Full: true });
+        Assert.True(summed.Root.Coverage is { Full: true });
+        Assert.Equal(3, summed.Root.Children.Count);
+        Assert.Equal(summed.Root.Children.Select(hit => (hit.Id, hit.Relevance)),
+            fused.Root.Children.Select(hit => (hit.Id, hit.Relevance)));
     }
 
     private static async Task VerifyLexicalMatchingAsync(IVespaClient client, CancellationToken ct)
