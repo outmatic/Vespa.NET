@@ -125,49 +125,19 @@ public sealed partial class VespaClient : IVespaClient
         _ownsHttpClient = ownsHttpClient;
         _ownedCertificate = ownedCertificate;
 
-        // Apply common defaults for the caller-supplied-HttpClient path only. The DI
-        // path already ran ConfigureHttpClientDefaults plus the user's
-        // configureHttpClient callback, and the owned path configured the client it
-        // built — re-applying defaults would clobber customizations (Timeout,
-        // headers, …) and duplicate options.DefaultRequestHeaders.
+        // The DI and owned-client paths already applied the HTTP defaults. Reapplying
+        // them would overwrite factory customizations and duplicate default headers.
         if (!httpClientPreconfigured)
-        {
-            // mTLS lives on the HTTP handler; it cannot be attached to a caller-built client.
-            if (options.CertificatePath is not null || options.ClientCertificate is not null)
-                throw new InvalidOperationException(
-                    "A client certificate is configured (CertificatePath/ClientCertificate), but it cannot " +
-                    "be attached to a caller-supplied HttpClient. Build the handler via " +
-                    "VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options), use the " +
-                    "VespaClient(VespaClientOptions) constructor, or register the client with AddVespaClient.");
-
-            // A pre-set Authorization header would silently win over options.ApiKey.
-            if (!string.IsNullOrEmpty(options.ApiKey) && _httpClient.DefaultRequestHeaders.Authorization is not null)
-                throw new InvalidOperationException(
-                    "Options.ApiKey is set, but the supplied HttpClient already has an Authorization default " +
-                    "header. Remove one of the two — the client cannot decide which credential should win.");
-
-            VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(_httpClient, options.Endpoint, options);
-        }
+            ConfigureSuppliedHttpClient(options);
 
         // Directly constructed clients have no Polly resilience handler.
-        if (!httpClientPreconfigured || ownsHttpClient)
-            if (_logger != null && (options.EnableRetry || options.EnableCircuitBreaker))
-                LogResilienceNotEnforced(_logger);
+        if ((!httpClientPreconfigured || ownsHttpClient) && _logger is not null &&
+            (options.EnableRetry || options.EnableCircuitBreaker))
+            LogResilienceNotEnforced(_logger);
 
-        // The config-server client (port 19071) gets its own SocketsHttpHandler and
-        // an mTLS certificate loaded from disk — created lazily on first Admin access:
-        // most instances (the DI typed client is transient; health checks construct
-        // one per probe) never deploy schemas, and building a handler + reloading the
-        // certificate per instance would churn connection pools for nothing.
-        _admin = new Lazy<AdminOperations>(() =>
-        {
-            var configEndpoint = options.ConfigServerEndpoint ?? DeriveConfigEndpoint(options.Endpoint);
-            var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options, out _adminOwnedCertificate);
-            var adminHttpClient = new HttpClient(handler, disposeHandler: true);
-            VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(adminHttpClient, configEndpoint, options);
-
-            return new AdminOperations(adminHttpClient, options, logger, ownsHttpClient: true);
-        }, LazyThreadSafetyMode.ExecutionAndPublication);
+        // Create the separate config-server transport and its certificate on first Admin access.
+        _admin = new Lazy<AdminOperations>(
+            () => CreateAdminOperations(options, logger), LazyThreadSafetyMode.ExecutionAndPublication);
 
         // Initialize operation handlers
         Documents = new DocumentOperations(_httpClient, options, logger);
@@ -176,6 +146,35 @@ public sealed partial class VespaClient : IVespaClient
 
         if (_logger != null)
             LogInitialized(_logger, options.Endpoint);
+    }
+
+    private void ConfigureSuppliedHttpClient(VespaClientOptions options)
+    {
+        // mTLS is configured on the handler supplied by the caller.
+        if (options.CertificatePath is not null || options.ClientCertificate is not null)
+            throw new InvalidOperationException(
+                "A client certificate is configured (CertificatePath/ClientCertificate), but it cannot " +
+                "be attached to a caller-supplied HttpClient. Build the handler via " +
+                "VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options), use the " +
+                "VespaClient(VespaClientOptions) constructor, or register the client with AddVespaClient.");
+
+        // A pre-set Authorization header would silently win over options.ApiKey.
+        if (!string.IsNullOrEmpty(options.ApiKey) && _httpClient.DefaultRequestHeaders.Authorization is not null)
+            throw new InvalidOperationException(
+                "Options.ApiKey is set, but the supplied HttpClient already has an Authorization default " +
+                "header. Remove one of the two — the client cannot decide which credential should win.");
+
+        VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(_httpClient, options.Endpoint, options);
+    }
+
+    private AdminOperations CreateAdminOperations(VespaClientOptions options, ILogger<VespaClient>? logger)
+    {
+        var configEndpoint = options.ConfigServerEndpoint ?? DeriveConfigEndpoint(options.Endpoint);
+        var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options, out _adminOwnedCertificate);
+        var adminHttpClient = new HttpClient(handler, disposeHandler: true);
+        VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(adminHttpClient, configEndpoint, options);
+
+        return new AdminOperations(adminHttpClient, options, logger, ownsHttpClient: true);
     }
 
     private static HttpClient CreateOwnedHttpClient(

@@ -34,24 +34,39 @@ internal static class GroupingResponseParser
                 ? tc.GetInt64()
                 : 0;
 
+        var (hits, groupingResults, groupingRoots, continuationTokens) = ParseChildren(searchRoot, readHit);
+
+        return new GroupingSearchResponse<T>(hits, groupingResults, totalCount, timing, continuationTokens)
+        {
+            GroupingRoots = groupingRoots,
+            Coverage = coverage,
+            Errors = errors,
+            Trace = trace
+        };
+    }
+
+    private static (List<SearchHit<T>> Hits, List<VespaGroupList> Groups, List<VespaGroup> Roots, IReadOnlyList<string>? Tokens)
+        ParseChildren<T>(JsonElement searchRoot, Func<JsonElement, SearchHit<T>?> readHit) where T : class
+    {
         var hits = new List<SearchHit<T>>();
-        var groupingResults = new List<VespaGroupList>();
-        var groupingRoots = new List<VespaGroup>();
-        IReadOnlyList<string>? continuationTokens = null;
+        var groups = new List<VespaGroupList>();
+        var roots = new List<VespaGroup>();
+        IReadOnlyList<string>? tokens = null;
 
         if (searchRoot.TryGetProperty("children", out var children))
         {
             foreach (var child in children.EnumerateArray())
             {
-                if (!child.TryGetProperty("id", out var idEl)) continue;
+                if (!child.TryGetProperty("id", out var idEl))
+                    continue;
                 var id = idEl.GetString() ?? "";
 
                 if (id.StartsWith("group:root:", StringComparison.Ordinal))
                 {
                     var groupRoot = ParseGroup(child, readHit);
-                    groupingRoots.Add(groupRoot);
-                    groupingResults.AddRange(groupRoot.SubGroups);
-                    continuationTokens ??= ExtractContinuationTokens(child);
+                    roots.Add(groupRoot);
+                    groups.AddRange(groupRoot.SubGroups);
+                    tokens ??= ExtractContinuationTokens(child);
                 }
                 else
                 {
@@ -62,13 +77,7 @@ internal static class GroupingResponseParser
             }
         }
 
-        return new GroupingSearchResponse<T>(hits, groupingResults, totalCount, timing, continuationTokens)
-        {
-            GroupingRoots = groupingRoots,
-            Coverage = coverage,
-            Errors = errors,
-            Trace = trace
-        };
+        return (hits, groups, roots, tokens);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026",

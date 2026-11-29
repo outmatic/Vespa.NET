@@ -35,7 +35,6 @@ internal static class ApplicationPackageWriter
 
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
 
-        var docInfos = new List<(string DocType, bool Global, DocumentMode Mode, string? Selection)>();
         var multiNode = opts.NodeCount > 1;
 
         // Paths of generated entries — AdditionalFiles must not clobber them.
@@ -44,6 +43,20 @@ internal static class ApplicationPackageWriter
             generatedPaths.Add("hosts.xml");
 
         var includedPaths = new HashSet<string>(StringComparer.Ordinal);
+        var docInfos = WriteSchemasAndAssets(zip, documentTypes, opts, getProperties, generatedPaths, includedPaths);
+        WriteAdditionalFiles(zip, opts, generatedPaths, includedPaths);
+        WriteConfiguration(zip, opts, docInfos, multiNode);
+    }
+
+    private static List<(string DocType, bool Global, DocumentMode Mode, string? Selection)> WriteSchemasAndAssets(
+        ZipArchive zip,
+        IEnumerable<Type> documentTypes,
+        ApplicationPackageOptions opts,
+        Func<Type, PropertyInfo[]> getProperties,
+        HashSet<string> generatedPaths,
+        HashSet<string> includedPaths)
+    {
+        var docInfos = new List<(string DocType, bool Global, DocumentMode Mode, string? Selection)>();
         var seenDocTypes = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var type in documentTypes)
@@ -82,21 +95,34 @@ internal static class ApplicationPackageWriter
             }
         }
 
-        // Additional files do not replace automatically included assets.
-        if (opts.AdditionalFiles is not null)
-        {
-            foreach (var (zipPath, sourcePath) in opts.AdditionalFiles)
-            {
-                if (generatedPaths.Contains(zipPath))
-                    throw new InvalidOperationException(
-                        $"AdditionalFiles entry '{zipPath}' collides with a generated package file. " +
-                        "Use ApplicationPackageOptions.CustomServicesXml to override services.xml, " +
-                        "or pick a different entry path.");
-                if (includedPaths.Add(zipPath))
-                    CopyFileToZip(zip, zipPath, sourcePath);
-            }
-        }
+        return docInfos;
+    }
 
+    private static void WriteAdditionalFiles(
+        ZipArchive zip, ApplicationPackageOptions opts, HashSet<string> generatedPaths, HashSet<string> includedPaths)
+    {
+        if (opts.AdditionalFiles is not { } additionalFiles)
+            return;
+
+        // Additional files do not replace automatically included assets.
+        foreach (var (zipPath, sourcePath) in additionalFiles)
+        {
+            if (generatedPaths.Contains(zipPath))
+                throw new InvalidOperationException(
+                    $"AdditionalFiles entry '{zipPath}' collides with a generated package file. " +
+                    "Use ApplicationPackageOptions.CustomServicesXml to override services.xml, " +
+                    "or pick a different entry path.");
+            if (includedPaths.Add(zipPath))
+                CopyFileToZip(zip, zipPath, sourcePath);
+        }
+    }
+
+    private static void WriteConfiguration(
+        ZipArchive zip,
+        ApplicationPackageOptions opts,
+        IReadOnlyList<(string DocType, bool Global, DocumentMode Mode, string? Selection)> docInfos,
+        bool multiNode)
+    {
         if (multiNode)
         {
             var hostsEntry = zip.CreateEntry("hosts.xml");

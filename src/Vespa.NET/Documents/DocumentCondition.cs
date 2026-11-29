@@ -118,34 +118,31 @@ public static class DocumentCondition
 
             var left = Operand(binary.Left);
             var right = Operand(binary.Right);
-            if ((left.IsNull || right.IsNull) && binary.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
+            var hasNullOperand = left.IsNull || right.IsNull;
+            var isEquality = binary.NodeType is ExpressionType.Equal or ExpressionType.NotEqual;
+            if (hasNullOperand && !isEquality)
                 return binary.IsLifted && !binary.IsLiftedToNull ? "false" : throw Unsupported(binary);
-            if (!(left.IsNull || right.IsNull) && (!IsScalar(left.Type) || !IsScalar(right.Type)))
+            if (!hasNullOperand && (!IsScalar(left.Type) || !IsScalar(right.Type)))
                 throw Unsupported(binary);
-            if (!(left.IsNull || right.IsNull) && binary.Method is null && left.Type == typeof(string) && right.Type == typeof(string))
+            if (!hasNullOperand && binary.Method is null && left.Type == typeof(string) && right.Type == typeof(string))
                 throw Unsupported(binary); // Reference equality cannot be expressed by a selector.
             if (!left.IsField && !right.IsField &&
                 (Underlying(left.Type) == typeof(decimal) || Underlying(right.Type) == typeof(decimal)))
                 throw Unsupported(binary); // Evaluate constant decimal predicates in C# before capturing the resulting bool.
 
-            if (context == RenderContext.Package && !(left.IsNull || right.IsNull))
+            if (context == RenderContext.Package)
             {
-                if (left.IsField && right.IsField && binary.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
-                    throw Unsupported(binary, "Package routing does not support ordering two fields. Compare a field with a literal or a captured value.");
-                // Java routing compares numbers as doubles; C++ GC keeps integral precision.
-                // A bounded operand prevents rounding from changing an integral comparison.
-                if (left.IsIntegral && right.IsIntegral && !left.HasExactIntegerRange && !right.HasExactIntegerRange)
-                    throw Unsupported(binary, "Package integer comparisons need a byte/int field or a value strictly between -2^53 and 2^53. Use DocumentSelections for native expressions.");
-            }
+                if (hasNullOperand)
+                    return NullComparison(left.IsNull ? right : left, binary.NodeType == ExpressionType.Equal);
 
-            if (context == RenderContext.Package && (left.IsNull || right.IsNull))
-                return NullComparison(left.IsNull ? right : left, binary.NodeType == ExpressionType.Equal);
+                ValidatePackageComparison(binary, left, right);
+            }
 
             var comparison = $"({left.Text} {token} {right.Text})";
 
             // Lifted C# ordering comparisons return false for nullable operands that
             // are absent. Guard them so a surrounding NOT preserves that behavior.
-            if (binary.IsLifted && binary.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
+            if (binary.IsLifted && !isEquality)
             {
                 if (left.IsNullableField)
                     comparison = context == RenderContext.Package
@@ -158,6 +155,17 @@ public static class DocumentCondition
             }
 
             return comparison;
+        }
+
+        private static void ValidatePackageComparison(BinaryExpression binary, RenderedOperand left, RenderedOperand right)
+        {
+            if (left.IsField && right.IsField && binary.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
+                throw Unsupported(binary, "Package routing does not support ordering two fields. Compare a field with a literal or a captured value.");
+
+            // Java routing compares numbers as doubles; C++ GC keeps integral precision.
+            // A bounded operand prevents rounding from changing an integral comparison.
+            if (left.IsIntegral && right.IsIntegral && !left.HasExactIntegerRange && !right.HasExactIntegerRange)
+                throw Unsupported(binary, "Package integer comparisons need a byte/int field or a value strictly between -2^53 and 2^53. Use DocumentSelections for native expressions.");
         }
 
         private string NullComparison(RenderedOperand operand, bool equalsNull)

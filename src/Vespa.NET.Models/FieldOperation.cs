@@ -163,82 +163,83 @@ internal sealed class FieldOperationConverter : JsonConverter<FieldOperation>
 
     private static void WriteOperation(Utf8JsonWriter writer, FieldOperation value, JsonSerializerOptions options)
     {
-        if (value.Value is MatchPayload match)
+        writer.WritePropertyName(value.Type);
+        switch (value.Value)
         {
-            // Vespa format: {"match":{"element":<key>,"<innerOp>":<value>}}
-            writer.WritePropertyName(value.Type);
-            writer.WriteStartObject();
-            writer.WritePropertyName("element");
-            JsonSerializer.Serialize(writer, match.Key, options.GetTypeInfo(typeof(object)));
-            WriteOperation(writer, match.InnerOp, options);
-            writer.WriteEndObject();
-        }
-        else if (value.Value is ClearFieldSentinel)
-        {
-            writer.WritePropertyName(value.Type);
-            writer.WriteNullValue();
-        }
-        else if (value.Value is ModifyPayload modify)
-        {
-            writer.WritePropertyName(value.Type);
-            writer.WriteStartObject();
-            writer.WriteString("operation", modify.Operation);
-            if (modify.Create)
-                writer.WriteBoolean("create", true);
-            if (modify.Cells is not null)
-            {
-                // Vespa's tensor modify system test uses a cells array; the JSON reference shows addresses.
-                writer.WritePropertyName("cells");
-                WriteCellArray(writer, modify.Cells);
-            }
-            else if (modify.CellsShortForm is not null)
-            {
-                writer.WritePropertyName("cells");
+            case MatchPayload match:
                 writer.WriteStartObject();
-                foreach (var (label, cellValue) in modify.CellsShortForm)
-                    writer.WriteNumber(label, cellValue);
+                writer.WritePropertyName("element");
+                JsonSerializer.Serialize(writer, match.Key, options.GetTypeInfo(typeof(object)));
+                WriteOperation(writer, match.InnerOp, options);
                 writer.WriteEndObject();
-            }
-            else if (modify.Blocks is not null)
-            {
-                writer.WritePropertyName("blocks");
+                break;
+
+            case ClearFieldSentinel:
+                writer.WriteNullValue();
+                break;
+
+            case ModifyPayload modify:
+                WriteModifyPayload(writer, modify);
+                break;
+
+            case TensorAddPayload tensorAdd:
                 writer.WriteStartObject();
-                foreach (var (label, blockValues) in modify.Blocks)
-                {
-                    writer.WritePropertyName(label);
-                    writer.WriteStartArray();
-                    foreach (var blockValue in blockValues)
-                        writer.WriteNumberValue(blockValue);
-                    writer.WriteEndArray();
-                }
+                writer.WritePropertyName("cells");
+                WriteCellArray(writer, tensorAdd.Cells);
                 writer.WriteEndObject();
-            }
-            writer.WriteEndObject();
+                break;
+
+            case TensorRemovePayload tensorRemove:
+                writer.WriteStartObject();
+                writer.WritePropertyName("addresses");
+                writer.WriteStartArray();
+                foreach (var address in tensorRemove.Addresses)
+                    WriteAddress(writer, address);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+                break;
+
+            default:
+                JsonSerializer.Serialize(writer, value.Value, options.GetTypeInfo(typeof(object)));
+                break;
         }
-        else if (value.Value is TensorAddPayload tensorAdd)
+    }
+
+    private static void WriteModifyPayload(Utf8JsonWriter writer, ModifyPayload modify)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("operation", modify.Operation);
+        if (modify.Create)
+            writer.WriteBoolean("create", true);
+        if (modify.Cells is not null)
         {
-            writer.WritePropertyName(value.Type);
-            writer.WriteStartObject();
+            // Vespa's tensor modify system test uses a cells array; the JSON reference shows addresses.
             writer.WritePropertyName("cells");
-            WriteCellArray(writer, tensorAdd.Cells);
-            writer.WriteEndObject();
+            WriteCellArray(writer, modify.Cells);
         }
-        else if (value.Value is TensorRemovePayload tensorRemove)
+        else if (modify.CellsShortForm is not null)
         {
-            writer.WritePropertyName(value.Type);
+            writer.WritePropertyName("cells");
             writer.WriteStartObject();
-            writer.WritePropertyName("addresses");
-            writer.WriteStartArray();
-            foreach (var address in tensorRemove.Addresses)
-                WriteAddress(writer, address);
-            writer.WriteEndArray();
+            foreach (var (label, cellValue) in modify.CellsShortForm)
+                writer.WriteNumber(label, cellValue);
             writer.WriteEndObject();
         }
-        else
+        else if (modify.Blocks is not null)
         {
-            writer.WritePropertyName(value.Type);
-            JsonSerializer.Serialize(writer, value.Value, options.GetTypeInfo(typeof(object)));
+            writer.WritePropertyName("blocks");
+            writer.WriteStartObject();
+            foreach (var (label, blockValues) in modify.Blocks)
+            {
+                writer.WritePropertyName(label);
+                writer.WriteStartArray();
+                foreach (var blockValue in blockValues)
+                    writer.WriteNumberValue(blockValue);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndObject();
         }
+        writer.WriteEndObject();
     }
 
     private static void WriteCellArray(Utf8JsonWriter writer, IReadOnlyList<TensorCellUpdate> cells)

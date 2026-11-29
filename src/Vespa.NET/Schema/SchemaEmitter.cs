@@ -145,41 +145,11 @@ internal static class SchemaEmitter
         var inherits = profile.Inherits is not null ? $" inherits {profile.Inherits}" : "";
         w.Open($"rank-profile {profile.Name}{inherits}");
 
-        if (profile.EmitInputs || profile.QueryInputs.Count > 0)
-        {
-            w.Open("inputs");
-            if (profile.EmitInputs)
-                foreach (var (queryName, tensorType) in tensorInputs)
-                    w.Line($"{queryName} {tensorType}");
-            foreach (var (name, defaultValue) in profile.QueryInputs)
-                w.Line(FormattableString.Invariant($"query({name}) double: {defaultValue:R}"));
-            w.Close();
-        }
+        EmitRankInputs(w, profile, tensorInputs);
 
-        if (profile.FirstPhase is not null)
-        {
-            w.Open("first-phase");
-            EmitRankExpression(w, profile.FirstPhase);
-            w.Close();
-        }
-
-        if (profile.SecondPhase is not null)
-        {
-            w.Open("second-phase");
-            EmitRankExpression(w, profile.SecondPhase);
-            if (profile.SecondPhaseRerankCount > 0)
-                w.Line($"rerank-count: {profile.SecondPhaseRerankCount}");
-            w.Close();
-        }
-
-        if (profile.GlobalPhase is not null)
-        {
-            w.Open("global-phase");
-            EmitRankExpression(w, profile.GlobalPhase);
-            if (profile.GlobalPhaseRerankCount > 0)
-                w.Line($"rerank-count: {profile.GlobalPhaseRerankCount}");
-            w.Close();
-        }
+        EmitRankPhase(w, "first-phase", profile.FirstPhase);
+        EmitRankPhase(w, "second-phase", profile.SecondPhase, profile.SecondPhaseRerankCount);
+        EmitRankPhase(w, "global-phase", profile.GlobalPhase, profile.GlobalPhaseRerankCount);
 
         if (profile.MatchFeatures is not null)
             w.Line($"match-features: {profile.MatchFeatures}");
@@ -207,6 +177,32 @@ internal static class SchemaEmitter
             w.Close();
         }
 
+        w.Close();
+    }
+
+    private static void EmitRankInputs(SchemaWriter w, RankProfileModel profile, IReadOnlyList<(string QueryName, string TensorType)> tensorInputs)
+    {
+        if (profile.EmitInputs || profile.QueryInputs.Count > 0)
+        {
+            w.Open("inputs");
+            if (profile.EmitInputs)
+                foreach (var (queryName, tensorType) in tensorInputs)
+                    w.Line($"{queryName} {tensorType}");
+            foreach (var (name, defaultValue) in profile.QueryInputs)
+                w.Line(FormattableString.Invariant($"query({name}) double: {defaultValue:R}"));
+            w.Close();
+        }
+    }
+
+    private static void EmitRankPhase(SchemaWriter w, string phase, string? expression, int rerankCount = 0)
+    {
+        if (expression is null)
+            return;
+
+        w.Open(phase);
+        EmitRankExpression(w, expression);
+        if (rerankCount > 0)
+            w.Line($"rerank-count: {rerankCount}");
         w.Close();
     }
 

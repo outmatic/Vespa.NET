@@ -21,6 +21,15 @@ internal static class ApplicationPackageXml
         if (opts.MinimumRequiredVespaVersion is { } minimumVersion)
             sb.Append(" minimum-required-vespa-version=\"").Append(minimumVersion).Append('"');
         sb.Append(">\n");
+        AppendContainer(opts, sb, multiNode);
+        AppendContent(docInfos, opts, sb);
+        sb.Append("</services>\n");
+
+        return sb.ToString();
+    }
+
+    private static void AppendContainer(ApplicationPackageOptions opts, StringBuilder sb, bool multiNode)
+    {
         sb.Append("  <container id=\"default\" version=\"1.0\">\n");
         sb.Append("    <search/>\n");
         sb.Append("    <document-api/>\n");
@@ -40,6 +49,13 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("  </container>\n");
+    }
+
+    private static void AppendContent(
+        IReadOnlyList<(string DocType, bool Global, DocumentMode Mode, string? Selection)> docInfos,
+        ApplicationPackageOptions opts,
+        StringBuilder sb)
+    {
         sb.Append("  <content id=\"content\" version=\"1.0\">\n");
         sb.Append(CultureInfo.InvariantCulture, $"    <redundancy>{opts.Redundancy}</redundancy>\n");
 
@@ -83,9 +99,6 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("  </content>\n");
-        sb.Append("</services>\n");
-
-        return sb.ToString();
     }
 
     private static string SelectionEscape(string selection) => XmlEscape(selection)

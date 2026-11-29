@@ -38,71 +38,20 @@ public sealed partial class FeedOperations
             LogPipelineStart(_logger, options.MaxConcurrency, options.BoundedCapacity);
         using var activity = VespaActivitySource.Instance.StartActivity(VespaActivitySource.FeedPipeline);
         using var pipelineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var slots = new SemaphoreSlim(options.BoundedCapacity, options.BoundedCapacity);
+        using var scheduler = new MixedFeedScheduler(options.MaxConcurrency, options.BoundedCapacity);
         var pipelineToken = pipelineCts.Token;
-        var ready = Channel.CreateUnbounded<MixedDocumentQueue>(new UnboundedChannelOptions
-        {
-            SingleReader = options.MaxConcurrency == 1,
-            AllowSynchronousContinuations = false
-        });
-        var gate = new object();
-        var documents = new Dictionary<FeedOperation.DocumentKey, MixedDocumentQueue>();
-        var sourceCompleted = false;
         var accumulator = new FeedResultAccumulator(_options.FeedMaxRetainedErrors);
         var processedCount = 0;
         var stopwatch = Stopwatch.StartNew();
         var executeOperation = ExecuteMixedOperationAsync;
 
-        // Only one ready/active worker owns a document queue. Slots count pending
-        // operations globally, including those queued behind an active document.
-        // Thus both the per-document queues and the ready channel stay bounded.
-        async Task ProduceAsync()
-        {
-            var count = 0;
-            try
-            {
-                await foreach (var operation in operations.WithCancellation(pipelineToken))
-                {
-                    ArgumentNullException.ThrowIfNull(operation);
-                    var key = operation.GetDocumentKey(_options.DefaultNamespace);
-                    await slots.WaitAsync(pipelineToken);
-                    lock (gate)
-                    {
-                        if (documents.TryGetValue(key, out var queue))
-                            queue.Pending.Enqueue(new(operation, count));
-                        else
-                        {
-                            queue = new(key);
-                            queue.Pending.Enqueue(new(operation, count));
-                            documents.Add(key, queue);
-                            ready.Writer.TryWrite(queue);
-                        }
-                    }
-                    count++;
-                }
-            }
-            finally
-            {
-                accumulator.SetTotalDocuments(count);
-                lock (gate)
-                {
-                    sourceCompleted = true;
-                    if (documents.Count == 0)
-                        ready.Writer.TryComplete();
-                }
-            }
-        }
-
         async Task ConsumeAsync()
         {
             try
             {
-                await foreach (var queue in ready.Reader.ReadAllAsync(pipelineToken))
+                await foreach (var queue in scheduler.Ready.ReadAllAsync(pipelineToken))
                 {
-                    MixedFeedItem item;
-                    lock (gate)
-                        item = queue.Pending.Dequeue();
-                    slots.Release();
+                    var item = scheduler.Take(queue);
                     var operation = item.Operation;
                     var ns = operation.Namespace ?? _options.DefaultNamespace;
                     if (await ExecuteFeedItemAsync(operation, operation.Id, executeOperation, accumulator, pipelineToken) is { } error)
@@ -121,18 +70,7 @@ public sealed partial class FeedOperations
                         OperationIndex = item.Index
                     });
 
-                    lock (gate)
-                    {
-                        // Requeue one operation at a time so a hot document cannot
-                        // starve other ready documents, even with one worker.
-                        if (queue.Pending.Count > 0)
-                            ready.Writer.TryWrite(queue);
-                        else
-                            documents.Remove(queue.Key);
-
-                        if (sourceCompleted && documents.Count == 0)
-                            ready.Writer.TryComplete();
-                    }
+                    scheduler.CompleteOperation(queue);
                 }
             }
             catch
@@ -143,7 +81,7 @@ public sealed partial class FeedOperations
             }
         }
 
-        var tasks = new List<Task> { ProduceAsync() };
+        var tasks = new List<Task> { ProduceMixedFeedAsync(operations, scheduler, accumulator, pipelineToken) };
         for (var i = 0; i < options.MaxConcurrency; i++)
             tasks.Add(ConsumeAsync());
 
@@ -156,11 +94,113 @@ public sealed partial class FeedOperations
         return result;
     }
 
+    private async Task ProduceMixedFeedAsync(
+        IAsyncEnumerable<FeedOperation> operations,
+        MixedFeedScheduler scheduler,
+        FeedResultAccumulator accumulator,
+        CancellationToken cancellationToken)
+    {
+        var count = 0;
+        try
+        {
+            await foreach (var operation in operations.WithCancellation(cancellationToken))
+            {
+                ArgumentNullException.ThrowIfNull(operation);
+                var key = operation.GetDocumentKey(_options.DefaultNamespace);
+                await scheduler.EnqueueAsync(key, new(operation, count), cancellationToken);
+                count++;
+            }
+        }
+        finally
+        {
+            accumulator.SetTotalDocuments(count);
+            scheduler.CompleteSource();
+        }
+    }
+
     private Task<VespaResponse> ExecuteMixedOperationAsync(FeedOperation operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         return operation.ExecuteAsync(_documentOperations, _options.DefaultNamespace, cancellationToken);
+    }
+
+    private sealed class MixedFeedScheduler(int maxConcurrency, int capacity) : IDisposable
+    {
+        private readonly object _gate = new();
+        private readonly Dictionary<FeedOperation.DocumentKey, MixedDocumentQueue> _documents = new();
+        private readonly Channel<MixedDocumentQueue> _ready = Channel.CreateUnbounded<MixedDocumentQueue>(new UnboundedChannelOptions
+        {
+            SingleReader = maxConcurrency == 1,
+            AllowSynchronousContinuations = false
+        });
+        // Each queued operation holds a slot, including those waiting behind an active document.
+        private readonly SemaphoreSlim _slots = new(capacity, capacity);
+        private bool _sourceCompleted;
+
+        internal ChannelReader<MixedDocumentQueue> Ready => _ready.Reader;
+
+        internal async ValueTask EnqueueAsync(FeedOperation.DocumentKey key, MixedFeedItem item, CancellationToken cancellationToken)
+        {
+            await _slots.WaitAsync(cancellationToken);
+            lock (_gate)
+            {
+                if (_documents.TryGetValue(key, out var queue))
+                {
+                    queue.Pending.Enqueue(item);
+
+                    return;
+                }
+
+                // An existing queue is already ready or owned by a consumer.
+                queue = new MixedDocumentQueue(key);
+                queue.Pending.Enqueue(item);
+                _documents.Add(key, queue);
+                _ready.Writer.TryWrite(queue);
+            }
+        }
+
+        internal MixedFeedItem Take(MixedDocumentQueue queue)
+        {
+            MixedFeedItem item;
+            lock (_gate)
+                item = queue.Pending.Dequeue();
+            _slots.Release();
+
+            return item;
+        }
+
+        internal void CompleteOperation(MixedDocumentQueue queue)
+        {
+            lock (_gate)
+            {
+                // Return to the end of the ready channel after each operation for fairness.
+                if (queue.Pending.Count > 0)
+                    _ready.Writer.TryWrite(queue);
+                else
+                    _documents.Remove(queue.Key);
+
+                CompleteIfDrained();
+            }
+        }
+
+        internal void CompleteSource()
+        {
+            lock (_gate)
+            {
+                _sourceCompleted = true;
+                CompleteIfDrained();
+            }
+        }
+
+        // Both callers hold _gate. The dictionary includes active queues until their last operation finishes.
+        private void CompleteIfDrained()
+        {
+            if (_sourceCompleted && _documents.Count == 0)
+                _ready.Writer.TryComplete();
+        }
+
+        public void Dispose() => _slots.Dispose();
     }
 
     private sealed class MixedDocumentQueue(FeedOperation.DocumentKey key)
