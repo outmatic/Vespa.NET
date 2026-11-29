@@ -150,6 +150,9 @@ public record ProductFields
 `client.Admin` deploys to a self-hosted config server. To deploy a generated package to Vespa Cloud, use the Cloud CLI or CI/CD pipeline, then connect the client to the deployed application's endpoint. See [deployment configuration](agent-framework.md#configure-application-deployment-from-c).
 
 ```csharp
+using Vespa.Models.Schema;
+using Vespa.Schema;
+
 // Deploy directly from type
 await client.Admin.DeploySchemaAsync<Product>();
 
@@ -173,6 +176,8 @@ Console.WriteLine(schema);
 Register each document type and every Vespa struct it uses, including nested structs and structs inside arrays or maps. The registration preserves the public properties the schema builder needs.
 
 ```csharp
+using Vespa.Schema;
+
 var metadata = new VespaSchemaMetadata()
     .WithDocument<Product>()
     .WithDocument<Order>()
@@ -238,6 +243,9 @@ var opts = new ApplicationPackageOptions
 Set `MinimumRequiredVespaVersion` when a generated application package requires a particular Vespa release.
 
 ```csharp
+using Vespa.Models.Schema;
+using Vespa.Schema;
+
 var options = new ApplicationPackageOptions
 {
     MinimumRequiredVespaVersion = new Version(8, 640, 27)
@@ -282,6 +290,7 @@ In 4.0 you can also configure a policy when building the package. For a model na
 
 ```csharp
 using Vespa.Models.Schema;
+using Vespa.Schema;
 
 long cutoff = DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds();
 var options = new ApplicationPackageOptions()

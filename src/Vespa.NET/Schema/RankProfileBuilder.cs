@@ -1,7 +1,8 @@
 using System.Linq.Expressions;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Composes Vespa ranking phases and functions for a document schema.</summary>
 public sealed class RankProfileBuilder<T> where T : class

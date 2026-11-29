@@ -1,6 +1,7 @@
 using System.Globalization;
+using Vespa.Models;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>A Vespa ranking expression composed from rank features and arithmetic.</summary>
 public sealed class RankExpression

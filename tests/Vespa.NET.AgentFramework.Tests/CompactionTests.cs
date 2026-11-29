@@ -3,7 +3,7 @@ using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class CompactionTests
 {

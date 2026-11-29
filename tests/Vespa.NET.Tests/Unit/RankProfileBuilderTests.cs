@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Xunit;
 
 namespace Vespa.Tests.Unit;

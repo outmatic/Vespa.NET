@@ -3,8 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Vespa.Documents;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Configures generated application packages using model metadata.</summary>
 public static class ApplicationPackageOptionsExtensions

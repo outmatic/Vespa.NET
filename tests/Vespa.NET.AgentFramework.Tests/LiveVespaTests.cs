@@ -3,12 +3,12 @@ using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
-using Vespa.AgentFrameworkSample;
+using Vespa.AgentFramework;
 using Vespa.Models;
 using Vespa.Testcontainers;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class LiveVespaTests
 {

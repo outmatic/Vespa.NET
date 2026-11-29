@@ -2,10 +2,11 @@ using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
-using Vespa.AgentFrameworkSample;
+using Vespa.NET.AgentFramework;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class PreferenceMemoryTests
 {

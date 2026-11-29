@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Vespa.AgentFrameworkSample;
 using Vespa.Models;
+using Vespa.NET.AgentFramework;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class LatencyEvaluation
 {

@@ -1,8 +1,9 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Vespa.AgentFramework;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class GeneratedHistoryMetadataTests
 {

@@ -6,9 +6,9 @@ using Microsoft.Extensions.VectorData;
 using Vespa;
 using Vespa.Feed;
 using Vespa.Models;
-using Vespa.RetrievalEvaluation;
+using Vespa.NET.AgentFramework;
+using Vespa.NET.RetrievalEvaluation;
 using Vespa.VectorData;
-using Vespa.AgentFrameworkSample;
 
 if (args.Length == 0 || args is ["--help"])
 {
@@ -355,4 +355,7 @@ static void CheckResponse(VespaSearchResponse<Dictionary<string, JsonElement>> r
         throw new InvalidOperationException("Vespa did not report complete search coverage.");
 }
 
-file sealed record ResultHit(string Id, double Score);
+namespace Vespa.NET.RetrievalEvaluation
+{
+    file sealed record ResultHit(string Id, double Score);
+}

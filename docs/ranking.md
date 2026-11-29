@@ -63,6 +63,7 @@ Use `WithRankProfile<T>` when the formula depends on application configuration o
 
 ```csharp
 using Vespa.Models.Schema;
+using Vespa.Schema;
 
 var options = new ApplicationPackageOptions()
     .WithRankProfile<Product>("hybrid", profile => profile

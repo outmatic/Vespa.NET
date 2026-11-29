@@ -1,6 +1,7 @@
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 // Built in a single reflection pass by SchemaModelBuilder and rendered by
 // SchemaEmitter. All validation happens while building the model.

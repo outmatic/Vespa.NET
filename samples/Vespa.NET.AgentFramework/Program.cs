@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using OllamaSharp;
 using Vespa;
-using Vespa.AgentFrameworkSample;
+using Vespa.NET.AgentFramework;
 using Vespa.VectorData;
 
 var vespaEndpoint = Environment.GetEnvironmentVariable("VESPA_ENDPOINT") ?? "http://localhost:8080";

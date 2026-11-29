@@ -5,13 +5,14 @@ using System.Xml.Linq;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
-using Vespa.AgentFrameworkSample;
 using Vespa.Models;
+using Vespa.NET.AgentFramework;
 using Vespa.Testcontainers;
+using Vespa.VectorData;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class LiveVespaTests(ITestOutputHelper output)
 {

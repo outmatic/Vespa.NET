@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class EvaluationApplication
 {

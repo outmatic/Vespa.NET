@@ -2,7 +2,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 /// <summary>A small, explicit memory policy for a user's preferred code-example language.</summary>
 public sealed class PreferenceMemory(

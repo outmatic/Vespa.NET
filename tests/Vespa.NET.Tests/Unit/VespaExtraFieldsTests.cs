@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Xunit;
 
 namespace Vespa.Tests.Unit;

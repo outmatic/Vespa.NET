@@ -3,7 +3,7 @@ using System.Text.Json;
 using Vespa.Models;
 using Vespa.Models.Tensors;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 // This recipe uses the existing native client. Query parsing, fieldsets, BM25,
 // normalization, RRF and ranking execute in Vespa, including during evaluation.

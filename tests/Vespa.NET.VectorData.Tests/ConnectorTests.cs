@@ -3,9 +3,10 @@ using System.Linq.Expressions;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class ConnectorTests
 {

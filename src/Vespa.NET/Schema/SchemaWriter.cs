@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>
 /// Minimal indent-aware writer for <c>.sd</c> schema text: <see cref="Open"/> writes

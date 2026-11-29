@@ -239,6 +239,10 @@ Typed updates, conditions and selections require a direct, public property with 
 
 The resolved field name must also match the name used in document JSON. Declare `[VespaField(Name = "...")]` directly on an override if it inherits a different alias, and use this attribute for custom JSON names. It takes precedence over `[JsonPropertyName]`. A remaining mismatch throws `NotSupportedException`; native conditions and explicit update field names remain available. Typed YQL can still query fields that JSON ignores, such as fields populated by another writer.
 
+## Code-first schema namespace
+
+Import `Vespa.Schema` for `VespaSchemaBuilder`, `VespaSchemaMetadata`, `RankProfileBuilder<T>`, `RankExpression`, and application-package extension methods like `WithDocumentSelection<T>` and `WithRankProfile<T>`. Import `Vespa.Models.Schema` for model types such as `ApplicationPackageOptions` and `IndexingMode`.
+
 ## Document retention in generated packages
 
 Existing attribute selections continue to work. To supply a cutoff when building the package, use the options returned by `WithDocumentSelection<T>(...)`. For a moving cutoff, put a native expression using `now()` in `ApplicationPackageOptions.DocumentSelections`. The default feed route evaluates either selection, and the SDK enables garbage collection in the generated package. Choose one source per document type and pass the options to the existing generation or deployment method. [Document expiry and routing examples](schema.md#document-expiry-selection)

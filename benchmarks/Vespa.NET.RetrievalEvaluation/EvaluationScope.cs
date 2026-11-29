@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class EvaluationScope
 {

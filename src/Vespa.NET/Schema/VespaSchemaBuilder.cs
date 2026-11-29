@@ -1,8 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>
 /// Generates Vespa schema (<c>.sd</c>) files and application packages from C# types

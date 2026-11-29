@@ -3,10 +3,11 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using Vespa.Testcontainers;
+using Vespa.VectorData;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class LiveFeatureTests(ITestOutputHelper output)
 {

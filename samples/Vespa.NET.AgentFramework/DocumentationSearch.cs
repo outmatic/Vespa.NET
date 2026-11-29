@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 using Vespa.Models;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 internal sealed class DocumentationSearch(IVespaClient client,
     IEmbeddingGenerator<string, Embedding<float>> embeddings, RetrievalSettings settings)

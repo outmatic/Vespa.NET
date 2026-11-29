@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace Vespa.VectorData.Benchmarks;
+namespace Vespa.NET.VectorData.Benchmarks;
 
 internal static class BenchmarkApplication
 {

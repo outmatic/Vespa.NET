@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using Vespa.Models;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 
 namespace Vespa.Admin;
 

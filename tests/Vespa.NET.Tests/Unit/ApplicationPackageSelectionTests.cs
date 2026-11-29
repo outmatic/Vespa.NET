@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Vespa.Documents;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Xunit;
 
 namespace Vespa.Tests.Unit;

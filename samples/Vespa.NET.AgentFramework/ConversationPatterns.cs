@@ -7,7 +7,7 @@ using Microsoft.Extensions.VectorData;
 using Vespa.AgentFramework;
 using Vespa.VectorData;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 internal static class ConversationPatterns
 {

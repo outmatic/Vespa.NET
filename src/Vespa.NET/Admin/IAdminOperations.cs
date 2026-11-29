@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Vespa.Models;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 
 namespace Vespa.Admin;
 

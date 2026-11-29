@@ -1,7 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Registers the CLR types needed to generate a Vespa application package with trimming enabled.</summary>
 public sealed class VespaSchemaMetadata

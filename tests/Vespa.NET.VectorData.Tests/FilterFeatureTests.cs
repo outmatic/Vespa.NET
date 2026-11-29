@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class FilterFeatureTests
 {

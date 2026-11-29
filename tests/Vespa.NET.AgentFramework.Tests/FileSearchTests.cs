@@ -2,9 +2,10 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Agents.AI;
+using Vespa.AgentFramework;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class FileSearchTests
 {

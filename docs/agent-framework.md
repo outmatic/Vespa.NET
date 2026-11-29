@@ -127,6 +127,9 @@ Configure the client's `ConfigServerEndpoint` for the target config server. Depl
 When generating schemas from base SDK models, `ApplicationPackageOptions` already controls topology:
 
 ```csharp
+using Vespa.Models.Schema;
+using Vespa.Schema;
+
 var packageOptions = new ApplicationPackageOptions
 {
     Redundancy = 2,

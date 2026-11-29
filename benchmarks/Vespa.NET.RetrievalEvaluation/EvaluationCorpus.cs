@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, EvaluationQuery[] Queries, JsonElement Metadata)
 {

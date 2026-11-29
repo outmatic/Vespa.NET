@@ -7,8 +7,8 @@ using Microsoft.Extensions.VectorData;
 using Vespa;
 using Vespa.Feed;
 using Vespa.Models;
+using Vespa.NET.VectorData.Benchmarks;
 using Vespa.VectorData;
-using Vespa.VectorData.Benchmarks;
 
 if (args is ["--self-test"])
 {
@@ -260,18 +260,21 @@ static async Task WaitUntilAsync(Func<Task<bool>> probe, string description, Can
     }
 }
 
-internal sealed class BenchmarkRecord
+namespace Vespa.NET.VectorData.Benchmarks
 {
-    public string Id { get; set; } = "";
-    public string RunId { get; set; } = "";
-    public int Bucket { get; set; }
-    public string Text { get; set; } = "";
-    public ReadOnlyMemory<float> Vector { get; set; }
-}
+    internal sealed class BenchmarkRecord
+    {
+        public string Id { get; set; } = "";
+        public string RunId { get; set; } = "";
+        public int Bucket { get; set; }
+        public string Text { get; set; } = "";
+        public ReadOnlyMemory<float> Vector { get; set; }
+    }
 
-internal sealed record Scenario(int Selectivity, string Summary, int? Explore)
-{
-    internal string Mode => Explore.HasValue ? "approximate" : "exact";
+    internal sealed record Scenario(int Selectivity, string Summary, int? Explore)
+    {
+        internal string Mode => Explore.HasValue ? "approximate" : "exact";
+    }
+    internal sealed record Measurement(string Mode, int? Explore, string Summary, int Selectivity, int Query, int Repeat,
+        double Milliseconds, long ProcessAllocatedBytes, double RecallAtK, int Hits);
 }
-internal sealed record Measurement(string Mode, int? Explore, string Summary, int Selectivity, int Query, int Repeat,
-    double Milliseconds, long ProcessAllocatedBytes, double RecallAtK, int Hits);

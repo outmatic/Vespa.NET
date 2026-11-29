@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Renders services.xml and hosts.xml for generated application packages.</summary>
 internal static class ApplicationPackageXml

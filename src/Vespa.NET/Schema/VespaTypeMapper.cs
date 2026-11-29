@@ -1,4 +1,4 @@
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Maps CLR scalar types and identifies supported collection shapes for schema generation.</summary>
 internal static class VespaTypeMapper

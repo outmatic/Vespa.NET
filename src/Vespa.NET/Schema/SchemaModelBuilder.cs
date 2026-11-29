@@ -1,7 +1,9 @@
 using System.Reflection;
+using Vespa.Models;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>
 /// Builds a <see cref="SchemaModel"/> from an attributed CLR type in a single

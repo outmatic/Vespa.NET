@@ -2,6 +2,7 @@ using Vespa.Documents;
 using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Vespa.Testcontainers;
 using Xunit;
 

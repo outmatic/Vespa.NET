@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace Vespa.VectorData.Benchmarks;
+namespace Vespa.NET.VectorData.Benchmarks;
 
 internal sealed record CorpusDocument(string Id, float[] Vector, int Bucket, string Text);
 internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)

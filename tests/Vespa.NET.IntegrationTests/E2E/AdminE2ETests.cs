@@ -1,6 +1,7 @@
 using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;

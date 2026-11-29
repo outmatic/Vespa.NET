@@ -5,6 +5,7 @@ using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
 using Vespa.Models.Tensors;
 using Vespa.Query;
+using Vespa.Schema;
 using Vespa.Testcontainers;
 using Xunit;
 

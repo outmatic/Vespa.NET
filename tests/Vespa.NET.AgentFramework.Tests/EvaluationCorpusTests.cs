@@ -1,8 +1,8 @@
 using System.Text.Json;
-using Vespa.RetrievalEvaluation;
+using Vespa.NET.RetrievalEvaluation;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class EvaluationCorpusTests
 {

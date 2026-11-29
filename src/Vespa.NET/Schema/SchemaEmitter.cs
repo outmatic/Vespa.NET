@@ -1,4 +1,4 @@
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Renders the intermediate schema model as a Vespa schema.</summary>
 internal static class SchemaEmitter

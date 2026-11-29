@@ -4,8 +4,9 @@ using System.Text;
 using System.Xml;
 using Vespa.Documents;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Writes schemas, configuration and supporting files to an application package ZIP.</summary>
 internal static class ApplicationPackageWriter
