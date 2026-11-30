@@ -8,7 +8,7 @@ Rebuild applications and libraries that call changed methods, even if they relie
 
 The server baseline for the core client and VectorData is Vespa 8.640.27. The nearest-neighbor helper uses `totalTargetHits` with `nearestNeighbor`, and VectorData hybrid search also uses it with `weakAnd`. Core and VectorData integration checks used self-managed Vespa 8.640.27 and 8.788.13.
 
-Individual server features can require a newer release. For example, `totalTargetHits` with `wand` requires 8.664.22, and the ANN time budget requires 8.684.9. [YQL builder](yql-builder.md#clause-level-predicates) · [Search](search.md)
+Individual server features can require a newer release. A total second-phase rerank count in a rank profile requires 8.650.16, `totalTargetHits` with `wand` requires 8.664.22, and the ANN time budget requires 8.684.9. [Ranking](ranking.md#code-first-rank-profiles) · [YQL builder](yql-builder.md#clause-level-predicates) · [Search](search.md)
 
 Use `MinimumRequiredVespaVersion` to have Vespa check the requirement when deploying a generated package. `GetVersionAsync` reports the version of the service that answers. During a rolling upgrade, choose feature requirements based on the oldest service that can handle the operation. [Package configuration](schema.md#minimum-server-version) · [Vespa State API](https://docs.vespa.ai/en/reference/api/state-v1.html)
 
@@ -167,6 +167,8 @@ These mutations require exactly one selection. Omitting it, passing null for bot
 
 Typed selections are frozen before an update callback and remain fixed during automatic continuation. For manual pages, render and save `DocumentSelection.For<Product>(...)` with the token, then pass that string as `rawSelection:`. Existing native, non-generic selection methods retain their signatures. See [Selection-based operations](document-operations.md#selection-based-operations) for examples and count semantics.
 
+Set `SelectionRequestOptions.Group` or `Number` to address a group on a streaming or store-only document type. Use `DeleteAllBySelectionAsync` or `CopyAllBySelectionAsync` to address the cluster root across namespaces. Custom `IDocumentOperations` implementations can implement the new root methods when their callers use them. The default interface methods throw `NotSupportedException`. [Group, number and root addressing](document-operations.md#group-number-and-root-addressing)
+
 ## Visit selections
 
 The three model-aware visit methods use `selection:` for a lambda and `rawSelection:` for a native string. Their optional arguments are ordered as selection, raw selection, cluster, continuation for a single page, visit options and cancellation token:
@@ -190,6 +192,8 @@ This applies to `VisitAsync`, `VisitPageAsync` and `VisitJsonlAsync`. Use named 
 Typed visit filters are rendered when the method is called and stay fixed during automatic continuation. For manual resume, save `DocumentSelection.For<Product>(...)` with the continuation token. Pass the saved string as `rawSelection:` to the model-aware `VisitPageAsync<Product>`, or as `selection:` to the native root `VisitAllPageAsync<Result>`. The two-type root overload takes a lambda. Calling a lambda again reads its captured values again.
 
 Root visits can filter one model and return another through `VisitAllAsync<Result, Product>(cluster, selection: p => p.Price > 100)` or `VisitAllPageAsync<Result, Product>`. The result type needs no document attribute. Typed selectors restrict the entire predicate to the exact document type across namespaces; this also applies to `true` and negations and excludes derived document types. Existing native root methods keep their string `selection` argument and can still visit all types. [Visit examples](document-operations.md#visit--iterate) cover saved selectors and explicit targets.
+
+Use `VisitAllJsonlAsync` to stream documents at the cluster root as JSON lines. Custom `IDocumentOperations` implementations can implement this method for callers that use it. The default interface method throws `NotSupportedException`.
 
 ## Search requests and ranking
 
@@ -316,7 +320,7 @@ The default is still five sampled HTTP attempts. The default DI circuit breaker 
 
 ## Search pagination with `WithYql`
 
-`WithYql(builder)` now copies the builder's explicit limit and offset to `Hits` and `Offset`. If the request already has `Offset=20` and the builder sets only `.Limit(10)`, the single search returns up to ten hits starting at offset 20. Set `.Offset(0)` to start at the beginning. Assign either request property after `WithYql` to override the builder value. [Search pagination](search.md#paged-search)
+`WithYql(builder)` now copies the builder's explicit limit and offset to `Hits` and `Offset`. If the request already has `Offset=20` and the builder sets only `.Limit(10)`, the single search returns up to ten hits starting at offset 20. Set `.Offset(0)` to start at the beginning. Use `with` on the request returned by `WithYql` to override either value. [Search pagination](search.md#paged-search)
 
 For `SearchPagedAsync` and `SearchStreamAsync`, build the YQL with a stable sort order and omit inline `limit` and `offset`. Set the starting offset on the request and pass `pageSize` to the search method.
 
@@ -349,6 +353,10 @@ Rebuild callers of these builder methods, including calls that omit the directio
 ## Nearest-neighbor search mode
 
 `NearestNeighbor` and `HybridSearch` in the YQL builder accept `NearestNeighborMode?` in place of `bool? approximate`. Replace `approximate: false` with `mode: NearestNeighborMode.Exact`, and `approximate: true` with `mode: NearestNeighborMode.Approximate`. Omit `mode` or pass null to keep the server default. Rebuild callers of these methods. [Nearest-neighbor search](search.md#nearest-neighbor-search)
+
+## User input candidate targets
+
+`UserInput` adds the optional `totalTargetHits` argument to both typed and untyped YQL clauses. Existing calls can omit it. Rebuild callers and use a lambda if you previously bound the method to a delegate with the old parameter list. [YQL builder](yql-builder.md#clause-level-predicates)
 
 ## Term annotations
 
