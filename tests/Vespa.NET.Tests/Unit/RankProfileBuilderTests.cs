@@ -107,6 +107,31 @@ public class RankProfileBuilderTests
     }
 
     [Fact]
+    public void TensorInputsAndTotalRerankCount_AreDeclaredInTheProfile()
+    {
+        var tensor = TensorTypeSpec.Float().WithIndexedDimension("x", 3);
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("weighted", profile => profile
+            .QueryInput("search_vector", tensor)
+            .SecondPhase(1, totalRerankCount: 20));
+        tensor.WithMappedDimension("late");
+
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+        Assert.Contains("query(search_vector) tensor<float>(x[3])\n", schema);
+        Assert.Contains("total-rerank-count: 20", schema);
+        Assert.Throws<ArgumentException>("totalRerankCount", () => options.WithRankProfile<RankedArticle>(
+            "ambiguous", profile => profile.SecondPhase(1, rerankCount: 10, totalRerankCount: 20)));
+
+        using var package = new MemoryStream();
+        Assert.Throws<ArgumentException>("options", () => VespaSchemaBuilder.GenerateApplicationPackage<RankedArticle>(
+            package, options with { MinimumRequiredVespaVersion = new Version(8, 640, 27) }));
+        VespaSchemaBuilder.GenerateApplicationPackage<RankedArticle>(package, options);
+        package.Position = 0;
+        using var archive = new ZipArchive(package, ZipArchiveMode.Read);
+        using var services = new StreamReader(archive.GetEntry("services.xml")!.Open());
+        Assert.Contains("minimum-required-vespa-version=\"8.650.16\"", services.ReadToEnd());
+    }
+
+    [Fact]
     public void QueryInputs_RejectDuplicateNamesInvalidDefaultsAndTensorConflicts()
     {
         var options = new ApplicationPackageOptions();
@@ -120,6 +145,55 @@ public class RankProfileBuilderTests
         var conflict = options.WithRankProfile<RankedArticle>(
             "weighted", profile => profile.Inherits("default").QueryInput("query_vector_embedding", 1));
         Assert.Throws<InvalidOperationException>(() => VespaSchemaBuilder.GenerateSchema<RankedArticle>(conflict));
+    }
+
+    [Fact]
+    public void MultipleParentsAndScoreCutoffs_AreFrozenAndUseInvariantCulture()
+    {
+        var additionalParents = new[] { "functions" };
+        var options = new ApplicationPackageOptions()
+            .WithRankProfile<RankedArticle>("functions", profile => profile.Function("quality", 1))
+            .WithRankProfile<RankedArticle>("filtered", profile => profile
+                .Inherits("default", additionalParents)
+                .RankScoreDropLimits(firstPhase: -.5, secondPhase: 1.25, globalPhase: 2));
+        additionalParents[0] = "late";
+
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
+            var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+            var filtered = schema.Split("rank-profile filtered inherits default, functions {")[1];
+            Assert.Contains("first-phase {\n            rank-score-drop-limit: -0.5", filtered);
+            Assert.Contains("second-phase {\n            rank-score-drop-limit: 1.25", filtered);
+            Assert.Contains("global-phase {\n            rank-score-drop-limit: 2.0\n", filtered);
+            Assert.DoesNotContain("inputs {", filtered);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-20, "0.00000000000000000001")]
+    [InlineData(1e20, "100000000000000000000.0")]
+    public void ScoreCutoffs_ExpandScientificNotation(double limit, string literal)
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("cutoff",
+            profile => profile.FirstPhase(1).RankScoreDropLimits(firstPhase: limit));
+
+        Assert.Contains($"rank-score-drop-limit: {literal}\n", VespaSchemaBuilder.GenerateSchema<RankedArticle>(options));
+    }
+
+    [Fact]
+    public void RankProfiles_RejectDuplicateParentsAndNonFiniteCutoffs()
+    {
+        var options = new ApplicationPackageOptions();
+        Assert.Throws<ArgumentException>("additionalProfiles", () => options.WithRankProfile<RankedArticle>(
+            "duplicate", profile => profile.Inherits("default", "default")));
+        Assert.Throws<ArgumentOutOfRangeException>("globalPhase", () => options.WithRankProfile<RankedArticle>(
+            "invalid", profile => profile.RankScoreDropLimits(globalPhase: double.NaN)));
     }
 
     [Fact]

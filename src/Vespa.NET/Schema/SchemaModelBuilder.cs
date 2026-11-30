@@ -32,7 +32,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         long? PredicateUpperBound = null);
 
     public static SchemaModel Build(
-        Type type, Func<Type, PropertyInfo[]> getProperties, IReadOnlyList<RankProfileDefinition>? rankProfiles = null)
+        Type type, Func<Type, PropertyInfo[]> getProperties, ApplicationPackageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(type);
 
@@ -40,11 +40,11 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             ?? throw new InvalidOperationException(
                 $"Type '{type.Name}' must be decorated with [VespaDocument].");
 
-        return new SchemaModelBuilder(getProperties).BuildCore(type, docAttr, rankProfiles);
+        return new SchemaModelBuilder(getProperties).BuildCore(type, docAttr, options);
     }
 
     private SchemaModel BuildCore(
-        Type type, VespaDocumentAttribute docAttr, IReadOnlyList<RankProfileDefinition>? rankProfiles)
+        Type type, VespaDocumentAttribute docAttr, ApplicationPackageOptions? options)
     {
         var fields = new List<SchemaFieldModel>();
         var tensorInputs = new List<(string QueryName, string TensorType)>();
@@ -75,9 +75,28 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
             Constants = [.. type.GetCustomAttributes<VespaConstantAttribute>()],
             OnnxModels = [.. type.GetCustomAttributes<VespaOnnxModelAttribute>()],
             FieldSets = [.. type.GetCustomAttributes<VespaFieldSetAttribute>()],
-            DocumentSummaries = [.. type.GetCustomAttributes<VespaDocumentSummaryAttribute>()],
-            RankProfiles = BuildRankProfiles(type, tensorInputs, rankProfiles)
+            DocumentSummaries = BuildDocumentSummaries(type, options?.DocumentSummaries?.GetValueOrDefault(type)),
+            RankProfiles = BuildRankProfiles(type, tensorInputs, options?.RankProfiles?.GetValueOrDefault(type))
         };
+    }
+
+    private static List<DocumentSummaryDefinition> BuildDocumentSummaries(
+        Type type, IReadOnlyList<DocumentSummaryDefinition>? configured)
+    {
+        var summaries = type.GetCustomAttributes<VespaDocumentSummaryAttribute>()
+            .Select(summary => new DocumentSummaryDefinition(summary.Name, summary.Inherits, summary.Fields)).ToList();
+        if (configured is null)
+            return summaries;
+
+        foreach (var summary in configured)
+        {
+            if (summaries.Exists(existing => existing.Name == summary.Name))
+                throw new InvalidOperationException(
+                    $"Document summary '{summary.Name}' already has an attribute declaration on type '{type.Name}'.");
+            summaries.Add(summary);
+        }
+
+        return summaries;
     }
 
     // ── Fields ────────────────────────────────────────────────────────────────
@@ -229,7 +248,7 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         if (wantsSummary)
             indexingParts.Add("summary");
 
-        tensorInputs.Add(($"query(query_{name})", typeStr));
+        tensorInputs.Add(($"query_{name}", typeStr));
 
         return new SchemaFieldModel
         {
@@ -444,7 +463,8 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
         var names = profiles.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var profile in profiles)
             profile.EmitInputs = tensorInputs.Count > 0
-                && (profile.Inherits is null || profile.Inherits == profile.Name || !names.Contains(profile.Inherits));
+                && profile.Inherits?.Split(',', StringSplitOptions.TrimEntries)
+                    .Any(parent => parent != profile.Name && names.Contains(parent)) != true;
 
         return profiles;
     }
@@ -463,12 +483,11 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 throw new InvalidOperationException(
                     $"Rank profile '{definition.Name}' already has an attribute declaration on type '{type.Name}'.");
 
-            foreach (var (name, _) in definition.QueryInputs)
+            foreach (var input in definition.QueryInputs)
             {
-                var queryName = $"query({name})";
-                if (tensorInputs.Exists(input => input.QueryName == queryName))
+                if (tensorInputs.Exists(tensor => tensor.QueryName == input.Name && tensor.TensorType != input.Type))
                     throw new InvalidOperationException(
-                        $"Scalar input '{name}' in rank profile '{definition.Name}' conflicts with a generated tensor input.");
+                        $"Query input '{input.Name}' in rank profile '{definition.Name}' conflicts with a generated tensor input.");
             }
 
             var profile = new RankProfileModel
@@ -476,9 +495,13 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 Name = definition.Name,
                 Inherits = definition.Inherits,
                 FirstPhase = definition.FirstPhase,
+                FirstPhaseRankScoreDropLimit = definition.FirstPhaseRankScoreDropLimit,
                 SecondPhase = definition.SecondPhase,
+                SecondPhaseRankScoreDropLimit = definition.SecondPhaseRankScoreDropLimit,
                 SecondPhaseRerankCount = definition.SecondPhaseRerankCount,
+                SecondPhaseTotalRerankCount = definition.SecondPhaseTotalRerankCount,
                 GlobalPhase = definition.GlobalPhase,
+                GlobalPhaseRankScoreDropLimit = definition.GlobalPhaseRankScoreDropLimit,
                 GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
                 MatchFeatures = definition.MatchFeatures,
                 SummaryFeatures = definition.SummaryFeatures,

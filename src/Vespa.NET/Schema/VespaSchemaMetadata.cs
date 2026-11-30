@@ -34,7 +34,7 @@ public sealed class VespaSchemaMetadata
         if (!_documents.Contains(type))
             throw new InvalidOperationException($"Register document type '{type}' with WithDocument<T>().");
 
-        return SchemaEmitter.Emit(SchemaModelBuilder.Build(type, GetProperties, options?.RankProfiles?.GetValueOrDefault(type)));
+        return SchemaEmitter.Emit(SchemaModelBuilder.Build(type, GetProperties, options));
     }
 
     /// <summary>Writes a ZIP containing the registered documents, services and any package assets.</summary>

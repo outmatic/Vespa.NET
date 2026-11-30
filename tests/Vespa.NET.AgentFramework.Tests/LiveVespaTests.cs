@@ -7,6 +7,7 @@ using Microsoft.Extensions.AI;
 using Vespa.AgentFramework;
 using Vespa.Models;
 using Vespa.NET.RetrievalEvaluation;
+using Vespa.Query;
 using Vespa.Testcontainers;
 using Xunit;
 
@@ -27,6 +28,8 @@ public sealed class LiveVespaTests
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
         using var client = container.CreateClient("knowledge");
+        using var configClient = new VespaClient(new VespaClientOptions { Endpoint = container.ConfigEndpoint });
+        Assert.True(Version.TryParse(await configClient.GetVersionAsync(ct), out var serverVersion));
         using var package = new MemoryStream();
         using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
@@ -50,7 +53,7 @@ public sealed class LiveVespaTests
                 EvaluationApplication.NativeSchema(EmbeddingDimensions), ct);
             await WriteEntryAsync(archive, $"schemas/{ConnectorBenchmarkSchema}.sd",
                 EvaluationApplication.Schema(EmbeddingDimensions, 200).Replace(BenchmarkSchema, ConnectorBenchmarkSchema, StringComparison.Ordinal), ct);
-            await WriteEntryAsync(archive, $"schemas/{GeneratedArticleRanking.SchemaName}.sd", GeneratedArticleRanking.GenerateSchema(), ct);
+            await WriteEntryAsync(archive, $"schemas/{GeneratedArticleRanking.SchemaName}.sd", GeneratedArticleRanking.GenerateSchema(serverVersion), ct);
 
             await WriteReferenceRrfProfilesAsync(archive, "article", NativeRrf, ct);
             await WriteReferenceRrfProfilesAsync(archive, BenchmarkSchema, NativeRrf, ct);
@@ -108,6 +111,7 @@ public sealed class LiveVespaTests
         Assert.True(await nextFiles.DeleteAsync("preferences.md", ct));
         Assert.Null(await new VespaAgentStateStore(newClient, new() { Namespace = "knowledge", Scope = "bob" }).ReadAsync("concurrency", ct));
         await VerifyHybridWithoutEmbeddingAsync(newClient, ct);
+        await VerifyExplicitTensorAndDocumentSummaryAsync(newClient, ct);
         await VerifyBenchmarkRrfAsync(newClient, ct);
         await VerifyNativeRetrievalAsync(newClient, ct);
         await VerifyLexicalMatchingAsync(newClient, ct);
@@ -322,6 +326,31 @@ public sealed class LiveVespaTests
             fused.Root.Children.Select(hit => (hit.Id, hit.Relevance)));
     }
 
+    private static async Task VerifyExplicitTensorAndDocumentSummaryAsync(IVespaClient client, CancellationToken ct)
+    {
+        var vector = new float[EmbeddingDimensions];
+        vector[0] = 1;
+        var request = YqlBuilder<GeneratedArticleRanking>.Select()
+            .Where(where => where.NearestNeighbor(article => article.Embedding, "search_vector",
+                mode: NearestNeighborMode.Exact, totalTargetHits: 3))
+            .Limit(1).ToSearchRequest()
+            .WithRankProfile(GeneratedArticleRanking.ExplicitVectorProfile)
+            .WithQueryTensor("search_vector", vector);
+        var full = Assert.Single((await client.Search.SearchAsync<Dictionary<string, JsonElement>>(request, ct)).Root.Children);
+        var compact = Assert.Single((await client.Search.SearchAsync<Dictionary<string, JsonElement>>(
+            request with { PresentationSummary = GeneratedArticleRanking.CompactSummary }, ct)).Root.Children);
+
+        Assert.Equal("Configuration guide", full.Fields!["title"].GetString());
+        Assert.Equal(full.Id, compact.Id);
+        Assert.Equal(full.Relevance, compact.Relevance);
+        Assert.Equal(full.Fields["title"].GetString(), compact.Fields!["title"].GetString());
+        Assert.Contains("body", full.Fields);
+        Assert.NotEmpty(full.SummaryFeatures!);
+        Assert.DoesNotContain("body", compact.Fields);
+        Assert.DoesNotContain("embedding", compact.Fields);
+        Assert.Empty(compact.SummaryFeatures ?? []);
+    }
+
     private static async Task VerifyLexicalMatchingAsync(IVespaClient client, CancellationToken ct)
     {
         foreach (var (id, title, body, identifier) in new[]
@@ -360,6 +389,12 @@ public sealed class LiveVespaTests
         await AssertMatchesAsync("ZX-88", settings with { TextFieldSet = "identifier", Grammar = "raw" });
         await AssertMatchesAsync("Giulia Rossi", settings with { TextFieldSet = "title", Grammar = "phrase" }, "it-coffee");
         await AssertMatchesAsync("caffe", settings with { TextFieldSet = "title" }, "it-coffee");
+        await AssertMatchesAsync("caffe", settings with
+        {
+            TextFieldSet = "title",
+            WeakAndStopwordLimit = 1,
+            WeakAndAdjustTarget = 0
+        }, "it-coffee");
         await AssertMatchesAsync("gatto", settings with { TextFieldSet = "body" }, "it-coffee");
         await AssertMatchesAsync("pompa di calore", settings with { TextFieldSet = "body", Grammar = "phrase" }, "it-coffee");
         await AssertMatchesAsync("pompa calore", settings with { TextFieldSet = "body", Grammar = "all" }, "it-coffee", "it-other");

@@ -1136,6 +1136,18 @@ public class YqlBuilderTests
     // --- UserInput annotations ---
 
     [Fact]
+    public void UserInput_PreservesTheLexicalCandidateTargetInsideAUnion()
+    {
+        var yql = YqlBuilder<EmbeddingModel>.Select().Where(where => where.AnyOf(
+            vector => vector.NearestNeighbor(model => model.Embedding, "q", totalTargetHits: 20),
+            lexical => lexical.UserInput("text", grammar: "weakAnd", totalTargetHits: 50))).Build();
+
+        Assert.Contains(" or ({grammar: \"weakAnd\", totalTargetHits:50}userInput(@text))", yql);
+        Assert.Throws<ArgumentOutOfRangeException>("totalTargetHits", () =>
+            YqlBuilder.Select().Where(where => where.UserInput("text", totalTargetHits: 0)));
+    }
+
+    [Fact]
     public void Build_UserInput_WithGrammar()
     {
         var yql = YqlBuilder.Select().From("music")

@@ -22,14 +22,25 @@ internal static class ApplicationPackageWriter
 
         var opts = options ?? new ApplicationPackageOptions();
         ValidatePackageOptions(opts);
+        if (opts.CustomServicesXml is null &&
+            opts.RankProfiles?.Values.Any(profiles => profiles.Any(profile => profile.SecondPhaseTotalRerankCount > 0)) == true)
+        {
+            var minimum = RankProfileDefinition.TotalRerankCountMinimumVersion;
+            if (opts.MinimumRequiredVespaVersion is { } declared && declared < minimum)
+                throw new ArgumentException($"The second-phase total rerank count requires Vespa {minimum} or later.", nameof(options));
+            opts = opts with { MinimumRequiredVespaVersion = opts.MinimumRequiredVespaVersion ?? minimum };
+        }
         if (opts.DocumentSelections is { Count: > 0 })
             documentTypes = ValidateDocumentSelections(documentTypes, opts);
-        if (opts.RankProfiles is { Count: > 0 } rankProfiles)
+        if (opts.RankProfiles is not null || opts.DocumentSummaries is not null)
         {
             var types = documentTypes.ToArray();
-            foreach (var target in rankProfiles.Keys)
+            foreach (var target in opts.RankProfiles?.Keys ?? [])
                 if (!types.Contains(target))
                     throw new ArgumentException($"Rank profile target '{target.Name}' is not included in the package.", nameof(options));
+            foreach (var target in opts.DocumentSummaries?.Keys ?? [])
+                if (!types.Contains(target))
+                    throw new ArgumentException($"Document summary target '{target.Name}' is not included in the package.", nameof(options));
             documentTypes = types;
         }
 
@@ -61,7 +72,7 @@ internal static class ApplicationPackageWriter
 
         foreach (var type in documentTypes)
         {
-            var model = SchemaModelBuilder.Build(type, getProperties, opts.RankProfiles?.GetValueOrDefault(type));
+            var model = SchemaModelBuilder.Build(type, getProperties, opts);
             var schema = SchemaEmitter.Emit(model);
             var docAttr = type.GetCustomAttribute<VespaDocumentAttribute>()!;
             // ZipArchive happily writes duplicate entries, producing an ambiguous package

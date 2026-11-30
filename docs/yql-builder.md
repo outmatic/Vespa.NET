@@ -188,6 +188,22 @@ var request = YqlBuilder<Product>
     .WithUserInput("userQuery", searchText);
 ```
 
+Use `AnyOf` to retrieve candidates from both the vector and text branches. Add filters outside the union so they apply to both branches.
+
+```csharp
+var request = YqlBuilder<Product>.Select()
+    .Where(w => w.AnyOf(
+        vector => vector.NearestNeighbor(p => p.Embedding, "q", totalTargetHits: 100),
+        lexical => lexical.UserInput("text", grammar: "weakAnd", totalTargetHits: 200)))
+    .Limit(20)
+    .ToSearchRequest()
+    .WithRankProfile("hybrid")
+    .WithQueryTensor("q", queryVector)
+    .WithUserInput("text", searchText);
+```
+
+The deployed rank profile scores the union. Use `HybridSearch` for Vespa's `rank(nearestNeighbor(...), userInput(...))` pattern, where the vector branch retrieves candidates and the text branch contributes ranking features. [YQL query operators](https://docs.vespa.ai/en/reference/querying/yql.html)
+
 | Method | What It Sets |
 |---|---|
 | `.WithRankProfile("name")` | `Ranking.Profile` |

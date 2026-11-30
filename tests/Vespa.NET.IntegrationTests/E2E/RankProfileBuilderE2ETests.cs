@@ -25,9 +25,10 @@ public sealed class RankProfileBuilderE2ETests
         await container.StartAsync(token);
         var client = container.CreateClient("test");
         var options = new ApplicationPackageOptions()
+            .WithRankProfile<Article>("boost-functions", profile => profile
+                .Function("boost", profile.Attribute(article => article.Popularity) * RankExpression.Reference("factor"), "factor"))
             .WithRankProfile<Article>("hybrid-score", profile => profile
-                .Inherits("default")
-                .Function("boost", profile.Attribute(article => article.Popularity) * RankExpression.Reference("factor"), "factor")
+                .Inherits("default", "boost-functions")
                 .FirstPhase(profile.Bm25(article => article.Title) + profile.Closeness(article => article.Embedding)))
             .WithRankProfile<Article>("second", profile => profile.Inherits("hybrid-score")
                 .SecondPhase(RankExpression.Call("boost", 2) + 10, rerankCount: 10))
@@ -39,7 +40,10 @@ public sealed class RankProfileBuilderE2ETests
                     """), rerankCount: 10))
             .WithRankProfile<Article>("weighted", profile => profile.Inherits("default")
                 .QueryInput("weight", 0.5)
-                .FirstPhase(RankExpression.Query("weight") * profile.Attribute(article => article.Popularity)));
+                .FirstPhase(RankExpression.Query("weight") * profile.Attribute(article => article.Popularity)))
+            .WithRankProfile<Article>("drop-first", profile => profile.Inherits("hybrid-score").RankScoreDropLimits(firstPhase: 100))
+            .WithRankProfile<Article>("drop-second", profile => profile.Inherits("second").RankScoreDropLimits(secondPhase: 60))
+            .WithRankProfile<Article>("drop-global", profile => profile.Inherits("global").RankScoreDropLimits(globalPhase: 70));
         await client.Admin.DeploySchemaAsync<Article>(options, cancellationToken: token);
 
         while (!await client.IsReadyAsync(token))
@@ -76,6 +80,43 @@ public sealed class RankProfileBuilderE2ETests
         Assert.Equal(10.5, (await SearchForHitAsync(VectorRequest(vector, "weighted"))).Relevance);
         var overrideWeight = VectorRequest(vector, "weighted").WithParameter("input.query(weight)", 2.0);
         Assert.Equal(42.0, (await SearchForHitAsync(overrideWeight)).Relevance);
+        foreach (var profile in new[] { "drop-first", "drop-second", "drop-global" })
+        {
+            var result = await client.Search.SearchAsync<Article>(VectorRequest(hybrid, profile), cancellationToken: token);
+            Assert.Empty(result.Root.Errors ?? []);
+            Assert.True(result.Root.Coverage?.Full);
+            Assert.Empty(result.Root.Children);
+        }
+
+        Assert.True((await client.Documents.PutAsync("excluded", new Article
+        {
+            Title = term,
+            Embedding = embedding
+        }, cancellationToken: token)).IsSuccess);
+        var visibility = YqlBuilder<Article>.Select().Limit(0).ToSearchRequest();
+        while ((await client.Search.SearchAsync<Article>(visibility, cancellationToken: token)).Root.Fields?.TotalCount != 2)
+            await Task.Delay(250, token);
+
+        var filtered = YqlBuilder<Article>.Select().Where(where =>
+        {
+            where.Field(p => p.Popularity).GreaterThan(0);
+            where.NearestNeighbor(p => p.Embedding, queryTensor,
+                mode: NearestNeighborMode.Approximate, totalTargetHits: 5);
+        });
+        var filterRequest = VectorRequest(filtered, "hybrid-score");
+        var typed = filterRequest.WithRanking(RankingBuilder.WithProfile("hybrid-score")
+            .NearestNeighborMatching(postFilterThreshold: .9, filterFirstThreshold: .7,
+                filterFirstExploration: .03, explorationSlack: .1, targetHitsMaxAdjustmentFactor: 2));
+        var native = filterRequest
+            .WithParameter("ranking.matching.postFilterThreshold", .9)
+            .WithParameter("ranking.matching.filterFirstThreshold", .7)
+            .WithParameter("ranking.matching.filterFirstExploration", .03)
+            .WithParameter("ranking.matching.explorationSlack", .1)
+            .WithParameter("ranking.matching.targetHitsMaxAdjustmentFactor", 2);
+        Assert.Equal((await SearchForHitAsync(native)).Relevance, (await SearchForHitAsync(typed)).Relevance);
+        var postFilterOnly = filterRequest.WithRanking(RankingBuilder.WithProfile("hybrid-score")
+            .NearestNeighborMatching(postFilterThreshold: .4));
+        Assert.Equal("one", (await SearchForHitAsync(postFilterOnly)).Id);
 
         VespaSearchRequest VectorRequest(YqlBuilder<Article> query, string profile) =>
             query.ToSearchRequest().WithRankProfile(profile).WithQueryTensor(queryTensor, embedding);
@@ -110,7 +151,7 @@ public sealed class RankProfileBuilderE2ETests
         public double Popularity { get; init; }
 
         [VespaField(Name = "vector_embedding")]
-        [VespaTensor("tensor<float>(x[2])", DistanceMetric = DistanceMetric.Euclidean)]
+        [VespaTensor("tensor<float>(x[2])", EnableIndex = true, DistanceMetric = DistanceMetric.Euclidean)]
         public VespaTensor? Embedding { get; init; }
     }
 }

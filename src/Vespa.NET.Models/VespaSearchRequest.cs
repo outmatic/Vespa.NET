@@ -486,6 +486,34 @@ public sealed record RankingConfig
     [JsonPropertyName("matching.approximateThreshold")]
     public double? MatchingApproximateThreshold { get; init; }
 
+    /// <summary>Estimated filter ratio above which approximate nearest-neighbor search uses post-filtering.</summary>
+    [JsonPropertyName("matching.postFilterThreshold")]
+    public double? MatchingPostFilterThreshold { get; init; }
+
+    /// <summary>Estimated filter ratio below which HNSW checks filters before computing distances. Supply it with <see cref="MatchingFilterFirstExploration"/>.</summary>
+    [JsonPropertyName("matching.filterFirstThreshold")]
+    public double? MatchingFilterFirstThreshold { get; init; }
+
+    /// <summary>Exploration setting for HNSW filter-first search. Supply it with <see cref="MatchingFilterFirstThreshold"/>.</summary>
+    [JsonPropertyName("matching.filterFirstExploration")]
+    public double? MatchingFilterFirstExploration { get; init; }
+
+    /// <summary>Slack before ending HNSW graph exploration.</summary>
+    [JsonPropertyName("matching.explorationSlack")]
+    public double? MatchingExplorationSlack { get; init; }
+
+    /// <summary>Maximum multiplier for adjusting candidate targets during post-filtering.</summary>
+    [JsonPropertyName("matching.targetHitsMaxAdjustmentFactor")]
+    public double? MatchingTargetHitsMaxAdjustmentFactor { get; init; }
+
+    /// <summary>Maximum normalized document frequency for a term to participate in weakAnd matching.</summary>
+    [JsonPropertyName("matching.weakand.stopwordLimit")]
+    public double? WeakAndStopwordLimit { get; init; }
+
+    /// <summary>Normalized document frequency used to derive the weakAnd score threshold.</summary>
+    [JsonPropertyName("matching.weakand.adjustTarget")]
+    public double? WeakAndAdjustTarget { get; init; }
+
     // ── Significance ─────────────────────────────────────────────────────
 
     /// <summary>Use the language model for significance estimation.</summary>

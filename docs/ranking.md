@@ -71,7 +71,7 @@ var options = new ApplicationPackageOptions()
         .QueryInput("vector_weight", defaultValue: 0.3)
         .FirstPhase(0.7 * profile.Bm25(p => p.Title) + RankExpression.Query("vector_weight") * profile.Closeness(p => p.Embedding))
         .Function("weighted_popularity", profile.Attribute(p => p.Popularity) * RankExpression.Reference("weight"), "weight")
-        .SecondPhase(RankExpression.Call("weighted_popularity", 2), rerankCount: 100)
+        .SecondPhase(RankExpression.Call("weighted_popularity", 2), totalRerankCount: 100)
         .MatchFeatures(profile.Distance(p => p.Embedding))
         .SummaryFeatures(profile.Bm25(p => p.Title)));
 
@@ -82,7 +82,11 @@ Select the deployed profile with `WithRankProfile("hybrid")` on the search reque
 
 `MatchFeatures` exports features computed during matching. `SummaryFeatures` exports features computed during summary fill. Use a named function to export a compound expression. Each call replaces the local list, and an empty call clears inherited features. [Match features](https://docs.vespa.ai/en/reference/schemas/schemas.html#match-features) · [Summary features](https://docs.vespa.ai/en/reference/schemas/schemas.html#summary-features)
 
-`QueryInput` declares a scalar default in the rank profile. To override it for one request, use `request.WithParameter("input.query(vector_weight)", 0.5)`. The schema generator reserves names such as `query_embedding` for the corresponding tensor fields. [Rank profile inputs](https://docs.vespa.ai/en/reference/schemas/schemas.html#inputs)
+`QueryInput` declares a scalar default or a named tensor input in the rank profile. To override a scalar for one request, use `request.WithParameter("input.query(vector_weight)", 0.5)`. To use a custom tensor name, declare `QueryInput("q", TensorTypeSpec.Float().WithIndexedDimension("x", 384))`, use `q` as the query tensor name in `NearestNeighbor`, and bind it with `WithQueryTensor("q", vector)`. The tensor type must agree with the document vector field. The schema generator also infers names such as `query_embedding` for vector fields. [Rank profile inputs](https://docs.vespa.ai/en/reference/schemas/schemas.html#inputs)
+
+Use `SecondPhase(..., totalRerankCount: n)` to set the budget across the content nodes that serve a query. This requires Vespa 8.650.16 or later. Generated packages declare that minimum automatically. If you supply your own `services.xml`, declare the minimum there. Use `rerankCount: n` for a per-node budget, including on earlier servers. [Second-phase ranking](https://docs.vespa.ai/en/reference/schemas/schemas.html#second-phase)
+
+Use `Inherits("default", "shared_functions")` to compose settings from multiple rank profiles. Give the parents compatible definitions. Use `RankScoreDropLimits(firstPhase: 0.1, globalPhase: 0.5)` to set score cutoffs in the schema. The cutoffs can also apply to expressions inherited from a parent. [Rank profiles](https://docs.vespa.ai/en/reference/schemas/schemas.html#rank-profile)
 
 ### Rank Profile Options
 
@@ -117,3 +121,17 @@ Select the deployed profile with `WithRankProfile("hybrid")` on the search reque
 | `.GlobalPhaseRerankCount(n)` | Global-phase rerank count |
 | `.GlobalPhaseRankScoreDropLimit(x)` | Global-phase score drop limit |
 | `.Matching(numThreadsPerSearch)` | Matching thread configuration |
+| `.NearestNeighborMatching(...)` | HNSW pre- and post-filtering, exploration, and candidate adjustment |
+| `.WeakAnd(stopwordLimit, adjustTarget)` | Optional weakAnd term and score pruning using normalized document frequencies from 0 to 1 |
+
+### Filtered nearest-neighbor queries
+
+Use `NearestNeighborMatching` to override matching settings for a single approximate nearest-neighbor request. For example:
+
+```csharp
+var tuned = request.WithRanking(RankingBuilder.WithProfile("semantic")
+    .NearestNeighborMatching(postFilterThreshold: 0.9, filterFirstThreshold: 0.4,
+        filterFirstExploration: 0.03, explorationSlack: 0.1, targetHitsMaxAdjustmentFactor: 2));
+```
+
+Set `filterFirstThreshold` and `filterFirstExploration` together. Vespa sends both settings to the content nodes when it receives the threshold. Providing both values keeps the exploration setting explicit. Check recall and latency with representative filters before adopting a preset. [Matching parameters](https://docs.vespa.ai/en/reference/api/query.html#ranking-matching)

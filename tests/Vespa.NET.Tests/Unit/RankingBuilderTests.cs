@@ -17,6 +17,17 @@ public class RankingBuilderTests
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
+    [Fact]
+    public void WeakAnd_SerializesNativeParametersAndRejectsInvalidFrequencies()
+    {
+        var ranking = RankingBuilder.Create().WeakAnd(.6, .01).Build();
+        var json = JsonSerializer.SerializeToElement(ranking, JsonOpts);
+        Assert.Equal(.6, json.GetProperty("matching.weakand.stopwordLimit").GetDouble());
+        Assert.Equal(.01, json.GetProperty("matching.weakand.adjustTarget").GetDouble());
+        Assert.Throws<ArgumentOutOfRangeException>("stopwordLimit", () => RankingBuilder.Create().WeakAnd(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("adjustTarget", () => RankingBuilder.Create().WeakAnd(adjustTarget: 1.01));
+    }
+
     // --- Profile ---
 
     [Fact]
@@ -546,6 +557,39 @@ public class RankingBuilderTests
         Assert.Equal(2, config.MatchingNumThreadsPerSearch);
         Assert.Null(config.MatchingMinHitsPerThread);
         Assert.Null(config.MatchingTermwiseLimit);
+    }
+
+    [Fact]
+    public void NearestNeighborMatching_SerializesVespaParametersAlongsideMatching()
+    {
+        var config = RankingBuilder.WithProfile("semantic")
+            .Matching(approximateThreshold: .02)
+            .NearestNeighborMatching(postFilterThreshold: .9, filterFirstThreshold: .7,
+                filterFirstExploration: .03, explorationSlack: .1, targetHitsMaxAdjustmentFactor: 2)
+            .Build();
+        var json = JsonSerializer.SerializeToElement(config, JsonOpts);
+        Assert.Equal(.02, json.GetProperty("matching.approximateThreshold").GetDouble());
+        Assert.Equal(.9, json.GetProperty("matching.postFilterThreshold").GetDouble());
+        Assert.Equal(.7, json.GetProperty("matching.filterFirstThreshold").GetDouble());
+        Assert.Equal(.03, json.GetProperty("matching.filterFirstExploration").GetDouble());
+        Assert.Equal(.1, json.GetProperty("matching.explorationSlack").GetDouble());
+        Assert.Equal(2, json.GetProperty("matching.targetHitsMaxAdjustmentFactor").GetDouble());
+
+        var defaultMatching = JsonSerializer.SerializeToElement(RankingBuilder.Create().NearestNeighborMatching().Build(), JsonOpts);
+        Assert.Empty(defaultMatching.EnumerateObject());
+    }
+
+    [Fact]
+    public void NearestNeighborMatching_RejectsOutOfRangeAndUnusedOptions()
+    {
+        var builder = RankingBuilder.Create();
+        Assert.Throws<ArgumentOutOfRangeException>("postFilterThreshold", () => builder.NearestNeighborMatching(postFilterThreshold: -.01));
+        Assert.Throws<ArgumentOutOfRangeException>("filterFirstThreshold", () => builder.NearestNeighborMatching(filterFirstThreshold: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("filterFirstExploration", () => builder.NearestNeighborMatching(filterFirstThreshold: .4, filterFirstExploration: 1.01));
+        Assert.Throws<ArgumentOutOfRangeException>("explorationSlack", () => builder.NearestNeighborMatching(explorationSlack: double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>("targetHitsMaxAdjustmentFactor", () => builder.NearestNeighborMatching(targetHitsMaxAdjustmentFactor: .99));
+        Assert.Throws<ArgumentException>("filterFirstExploration", () => builder.NearestNeighborMatching(filterFirstExploration: .01));
+        Assert.Throws<ArgumentException>("filterFirstThreshold", () => builder.NearestNeighborMatching(filterFirstThreshold: .4));
     }
 
     [Fact]

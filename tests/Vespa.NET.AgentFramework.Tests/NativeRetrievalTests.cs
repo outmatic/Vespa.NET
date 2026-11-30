@@ -91,8 +91,8 @@ public sealed class NativeRetrievalTests
         Assert.Equal("vector_data", request.PresentationSummary);
         Assert.Equal("custom_profile", request.Ranking!.Profile);
         Assert.StartsWith("select documentid, body from", request.Yql, StringComparison.Ordinal);
-        Assert.Contains("grammar:\"phrase\",defaultIndex:\"body\"", request.Yql, StringComparison.Ordinal);
-        Assert.Contains("approximate:true,hnsw.exploreAdditionalHits:64", request.Yql, StringComparison.Ordinal);
+        Assert.Contains("grammar: \"phrase\", defaultIndex: \"body\"", request.Yql, StringComparison.Ordinal);
+        Assert.Contains("approximate:true, hnsw.exploreAdditionalHits:64", request.Yql, StringComparison.Ordinal);
         Assert.Equal("Caffè ZX-881", request.CustomParameters!["lexical_query"]);
     }
 
@@ -139,9 +139,9 @@ public sealed class NativeRetrievalTests
             WeakAndStopwordLimit = .6,
             WeakAndAdjustTarget = .01
         });
-        Assert.Equal(.6, request.CustomParameters!["ranking.matching.weakand.stopwordLimit"]);
-        Assert.Equal(.01, request.CustomParameters["ranking.matching.weakand.adjustTarget"]);
-        Assert.Equal("the \"whole\" paragraph", request.CustomParameters["lexical_query"]);
+        Assert.Equal(.6, request.Ranking!.WeakAndStopwordLimit);
+        Assert.Equal(.01, request.Ranking.WeakAndAdjustTarget);
+        Assert.Equal("the \"whole\" paragraph", request.CustomParameters!["lexical_query"]);
     }
 
     [Theory]
@@ -225,8 +225,8 @@ public sealed class NativeRetrievalTests
         Assert.Equal("vector_search", body.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
         Assert.False(body.RootElement.TryGetProperty("lexical_query", out _));
         Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("globalPhase.rerankCount", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.stopwordLimit", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.adjustTarget", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.stopwordLimit", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.adjustTarget", out _));
     }
 
     [Fact]
@@ -242,15 +242,15 @@ public sealed class NativeRetrievalTests
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests));
         Assert.Contains("nearestNeighbor", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("userInput(@lexical_query)", body.RootElement.GetProperty("yql").GetString());
-        Assert.Contains("grammar:\"tokenize\"", body.RootElement.GetProperty("yql").GetString());
+        Assert.Contains("grammar: \"tokenize\"", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("approximate:true", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("totalTargetHits:100", body.RootElement.GetProperty("yql").GetString());
         Assert.Equal("Find a similar recovery guide", body.RootElement.GetProperty("lexical_query").GetString());
         Assert.Equal("hybrid_normalized", body.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
         Assert.Equal(100, body.RootElement.GetProperty("ranking").GetProperty("globalPhase.rerankCount").GetInt32());
         Assert.Equal(.5, body.RootElement.GetProperty("input").GetProperty("query(vector_weight)").GetDouble());
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.stopwordLimit", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.adjustTarget", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.stopwordLimit", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.adjustTarget", out _));
     }
 
     [Theory]

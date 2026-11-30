@@ -10,6 +10,7 @@ public sealed record ApplicationPackageOptions
     private readonly IReadOnlyDictionary<string, string>? _documentSelections;
 
     internal IReadOnlyDictionary<Type, IReadOnlyList<RankProfileDefinition>>? RankProfiles { get; init; }
+    internal IReadOnlyDictionary<Type, IReadOnlyList<DocumentSummaryDefinition>>? DocumentSummaries { get; init; }
 
     /// <summary>
     /// Native keep selections keyed by document type. Values are copied when assigned.
@@ -71,7 +72,8 @@ public sealed record ApplicationPackageOptions
     /// <summary>
     /// Minimum Vespa server version declared in the generated <c>services.xml</c>.
     /// Supply a three-component version such as <c>8.640.27</c>.
-    /// The config server checks it during deployment. Omit it to leave the requirement unset.
+    /// The config server checks it during deployment. The second-phase total rerank count
+    /// automatically declares its minimum server version for generated services files.
     /// For <see cref="CustomServicesXml"/>, declare the requirement directly in the XML.
     /// </summary>
     public Version? MinimumRequiredVespaVersion { get; init; }

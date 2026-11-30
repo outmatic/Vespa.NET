@@ -147,9 +147,10 @@ internal abstract class YqlPredicate
 
     /// <summary>
     /// <c>userInput(@param)</c> — references a query parameter containing user input.
-    /// The actual text is passed at query time via <c>VespaSearchRequest.Input</c>.
+    /// The actual text is passed as a top-level request parameter.
     /// </summary>
-    internal sealed class UserInput(string paramName, string? grammar = null, string? defaultIndex = null, string? language = null, bool? allowEmpty = null) : YqlPredicate
+    internal sealed class UserInput(string paramName, string? grammar = null, string? defaultIndex = null,
+        string? language = null, bool? allowEmpty = null, int? totalTargetHits = null) : YqlPredicate
     {
         public override string Build()
         {
@@ -158,9 +159,11 @@ internal abstract class YqlPredicate
             if (defaultIndex is not null) annotations.Add($"defaultIndex: \"{QuotedQueryString.EscapeContent(defaultIndex)}\"");
             if (language is not null) annotations.Add($"language: \"{QuotedQueryString.EscapeContent(language)}\"");
             if (allowEmpty.HasValue) annotations.Add($"allowEmpty: {(allowEmpty.Value ? "true" : "false")}");
+            if (totalTargetHits is { } target)
+                annotations.Add(string.Create(CultureInfo.InvariantCulture, $"totalTargetHits:{target}"));
             var prefix = annotations.Count > 0 ? $"{{{string.Join(", ", annotations)}}}" : "";
 
-            return $"{prefix}userInput(@{paramName})";
+            return totalTargetHits.HasValue ? $"({prefix}userInput(@{paramName}))" : $"{prefix}userInput(@{paramName})";
         }
     }
 

@@ -45,6 +45,13 @@ public sealed class RankingBuilder
     private int? _matchingMinHitsPerThread;
     private double? _matchingTermwiseLimit;
     private double? _matchingApproximateThreshold;
+    private double? _matchingPostFilterThreshold;
+    private double? _matchingFilterFirstThreshold;
+    private double? _matchingFilterFirstExploration;
+    private double? _matchingExplorationSlack;
+    private double? _matchingTargetHitsMaxAdjustmentFactor;
+    private double? _weakAndStopwordLimit;
+    private double? _weakAndAdjustTarget;
     private bool? _significanceUseModel;
 
     private RankingBuilder() { }
@@ -237,6 +244,46 @@ public sealed class RankingBuilder
         return this;
     }
 
+    /// <summary>Overrides approximate nearest-neighbor filtering and exploration for this request.</summary>
+    /// <remarks>Set both filter-first parameters together. Omitted settings use Vespa's configured values.</remarks>
+    public RankingBuilder NearestNeighborMatching(double? postFilterThreshold = null, double? filterFirstThreshold = null,
+        double? filterFirstExploration = null, double? explorationSlack = null, double? targetHitsMaxAdjustmentFactor = null)
+    {
+        ValidateFraction(postFilterThreshold, nameof(postFilterThreshold));
+        ValidateFraction(filterFirstThreshold, nameof(filterFirstThreshold));
+        ValidateFraction(filterFirstExploration, nameof(filterFirstExploration));
+        ValidateFraction(explorationSlack, nameof(explorationSlack));
+        if (filterFirstThreshold.HasValue != filterFirstExploration.HasValue)
+            throw new ArgumentException("Set the filter-first threshold and exploration together.",
+                filterFirstThreshold.HasValue ? nameof(filterFirstThreshold) : nameof(filterFirstExploration));
+        if (targetHitsMaxAdjustmentFactor is { } factor && (!double.IsFinite(factor) || factor < 1))
+            throw new ArgumentOutOfRangeException(nameof(targetHitsMaxAdjustmentFactor), factor, "Use a finite factor of at least 1.");
+        _matchingPostFilterThreshold = postFilterThreshold;
+        _matchingFilterFirstThreshold = filterFirstThreshold;
+        _matchingFilterFirstExploration = filterFirstExploration;
+        _matchingExplorationSlack = explorationSlack;
+        _matchingTargetHitsMaxAdjustmentFactor = targetHitsMaxAdjustmentFactor;
+
+        return this;
+    }
+
+    /// <summary>Configures weakAnd term and score pruning using normalized document frequencies between 0 and 1.</summary>
+    public RankingBuilder WeakAnd(double? stopwordLimit = null, double? adjustTarget = null)
+    {
+        ValidateFraction(stopwordLimit, nameof(stopwordLimit));
+        ValidateFraction(adjustTarget, nameof(adjustTarget));
+        _weakAndStopwordLimit = stopwordLimit;
+        _weakAndAdjustTarget = adjustTarget;
+
+        return this;
+    }
+
+    private static void ValidateFraction(double? value, string paramName)
+    {
+        if (value is { } fraction && !(fraction is >= 0 and <= 1))
+            throw new ArgumentOutOfRangeException(paramName, "Use a value between 0 and 1.");
+    }
+
     /// <summary>Use the language model for significance estimation</summary>
     public RankingBuilder SignificanceUseModel(bool enable = true)
     {
@@ -275,6 +322,13 @@ public sealed class RankingBuilder
         MatchingMinHitsPerThread = _matchingMinHitsPerThread,
         MatchingTermwiseLimit = _matchingTermwiseLimit,
         MatchingApproximateThreshold = _matchingApproximateThreshold,
+        MatchingPostFilterThreshold = _matchingPostFilterThreshold,
+        MatchingFilterFirstThreshold = _matchingFilterFirstThreshold,
+        MatchingFilterFirstExploration = _matchingFilterFirstExploration,
+        MatchingExplorationSlack = _matchingExplorationSlack,
+        MatchingTargetHitsMaxAdjustmentFactor = _matchingTargetHitsMaxAdjustmentFactor,
+        WeakAndStopwordLimit = _weakAndStopwordLimit,
+        WeakAndAdjustTarget = _weakAndAdjustTarget,
         SignificanceUseModel = _significanceUseModel,
     };
 

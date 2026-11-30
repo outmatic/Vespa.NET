@@ -370,6 +370,24 @@ public class VespaSchemaBuilderTests
         Assert.Contains("document-summary extended inherits compact {", schema);
     }
 
+    [Fact]
+    public void GenerateSchema_TypedDocumentSummary_UsesMappedFieldsAndCanOmitFeatures()
+    {
+        var options = new ApplicationPackageOptions().WithDocumentSummary<DocSummaryDoc>("partial", summary => summary
+            .Inherits("compact")
+            .Fields(doc => doc.Snippet, doc => doc.Snippet)
+            .IncludeDocumentId()
+            .OmitSummaryFeatures());
+
+        var schema = VespaSchemaBuilder.GenerateSchema<DocSummaryDoc>(options);
+
+        Assert.Contains("document-summary partial inherits compact {\n        omit-summary-features\n        summary documentid {}\n        summary excerpt {}\n", schema);
+        Assert.Single(schema.Split('\n'), line => line.Trim() == "summary excerpt {}");
+        Assert.Equal(schema, new VespaSchemaMetadata().WithDocument<DocSummaryDoc>().GenerateSchema<DocSummaryDoc>(options));
+        var conflict = options.WithDocumentSummary<DocSummaryDoc>("compact", summary => summary.Fields(doc => doc.Title));
+        Assert.Throws<InvalidOperationException>(() => VespaSchemaBuilder.GenerateSchema<DocSummaryDoc>(conflict));
+    }
+
     // --- M11: Rank Profile ---
 
     [Fact]
@@ -1350,6 +1368,9 @@ file record FieldsetDoc
 [VespaDocumentSummary("compact", "title", "year")]
 file record DocSummaryDoc
 {
+    [VespaField(Name = "excerpt", IndexingMode = IndexingMode.Summary)]
+    public string Snippet { get; init; } = string.Empty;
+
     [VespaField(Name = "title", IndexingMode = IndexingMode.IndexAttributeSummary)]
     public string Title { get; init; } = string.Empty;
 

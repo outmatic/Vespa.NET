@@ -37,6 +37,31 @@ public static class ApplicationPackageOptionsExtensions
         return options with { RankProfiles = profiles.ToFrozenDictionary() };
     }
 
+    /// <summary>Returns new options with a named document summary configured using model properties.</summary>
+    public static ApplicationPackageOptions WithDocumentSummary<
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
+        this ApplicationPackageOptions options, string name, Action<DocumentSummaryBuilder<T>> configure)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        DocumentSummaryBuilder<T>.ValidateName(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(configure);
+        var (documentType, _) = VespaDocumentMeta.For<T>();
+        var type = typeof(T);
+        var existing = options.DocumentSummaries?.GetValueOrDefault(type) ?? [];
+        if (existing.Any(summary => summary.Name == name))
+            throw new ArgumentException($"A document summary named '{name}' is already configured for '{documentType}'.", nameof(name));
+
+        var builder = new DocumentSummaryBuilder<T>();
+        configure(builder);
+        var summaries = options.DocumentSummaries is null
+            ? new Dictionary<Type, IReadOnlyList<DocumentSummaryDefinition>>()
+            : new Dictionary<Type, IReadOnlyList<DocumentSummaryDefinition>>(options.DocumentSummaries);
+        summaries[type] = [.. existing, builder.Build(name)];
+
+        return options with { DocumentSummaries = summaries.ToFrozenDictionary() };
+    }
+
     /// <summary>Returns new options with a keep selection for the model's document type.</summary>
     /// <remarks>
     /// Captured values are frozen now. The selection controls feed routing and enables garbage collection.

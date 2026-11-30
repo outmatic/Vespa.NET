@@ -145,9 +145,10 @@ public sealed class TypedYqlWhereClause<T>(YqlWhereClause inner) where T : class
         return this;
     }
 
-    public TypedYqlWhereClause<T> UserInput(string paramName, string? grammar = null, string? defaultIndex = null, string? language = null, bool? allowEmpty = null)
+    public TypedYqlWhereClause<T> UserInput(string paramName, string? grammar = null, string? defaultIndex = null,
+        string? language = null, bool? allowEmpty = null, int? totalTargetHits = null)
     {
-        inner.UserInput(paramName, grammar, defaultIndex, language, allowEmpty);
+        inner.UserInput(paramName, grammar, defaultIndex, language, allowEmpty, totalTargetHits);
 
         return this;
     }

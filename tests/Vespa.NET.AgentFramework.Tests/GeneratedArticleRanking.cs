@@ -13,6 +13,8 @@ internal sealed record GeneratedArticleRanking
     internal const int EmbeddingDimensions = 768;
     internal const string FusionProfile = "unweighted_fusion";
     internal const string FusionReferenceProfile = "unweighted_fusion_reference";
+    internal const string ExplicitVectorProfile = "explicit_vector";
+    internal const string CompactSummary = "compact_article";
 
     [VespaField(Name = "title", IndexingMode = IndexingMode.SummaryIndex, EnableBm25 = true)]
     public string Title { get; init; } = "";
@@ -24,8 +26,9 @@ internal sealed record GeneratedArticleRanking
     [VespaTensor("tensor<float>(x[768])", EnableIndex = true, DistanceMetric = DistanceMetric.Angular)]
     public VespaTensor? Embedding { get; init; }
 
-    internal static string GenerateSchema()
+    internal static string GenerateSchema(Version serverVersion)
     {
+        var supportsTotalRerankCount = serverVersion >= new Version(8, 650, 16);
         var lexical = RankExpression.Reference("lexical_score");
         var semantic = RankExpression.Reference("semantic_score");
         var rrfSemantic = RankExpression.Reference("rrf_semantic_score");
@@ -60,7 +63,17 @@ internal sealed record GeneratedArticleRanking
                 .GlobalPhase(RankExpression.ReciprocalRankFusion(lexical, semantic), rerankCount: 200))
             .WithRankProfile<GeneratedArticleRanking>(FusionReferenceProfile, profile => profile
                 .Inherits("hybrid_normalized")
-                .GlobalPhase(RankExpression.ReciprocalRank(lexical) + RankExpression.ReciprocalRank(semantic), rerankCount: 200));
+                .GlobalPhase(RankExpression.ReciprocalRank(lexical) + RankExpression.ReciprocalRank(semantic), rerankCount: 200))
+            .WithRankProfile<GeneratedArticleRanking>(ExplicitVectorProfile, profile => profile
+                .QueryInput("search_vector", TensorTypeSpec.Float().WithIndexedDimension("x", EmbeddingDimensions))
+                .FirstPhase(profile.Closeness(article => article.Embedding))
+                .SecondPhase(profile.Closeness(article => article.Embedding),
+                    rerankCount: supportsTotalRerankCount ? null : 20, totalRerankCount: supportsTotalRerankCount ? 20 : null)
+                .SummaryFeatures(profile.Distance(article => article.Embedding)))
+            .WithDocumentSummary<GeneratedArticleRanking>(CompactSummary, summary => summary
+                .Fields(article => article.Title)
+                .IncludeDocumentId()
+                .OmitSummaryFeatures());
 
         return VespaSchemaBuilder.GenerateSchema<GeneratedArticleRanking>(options);
     }

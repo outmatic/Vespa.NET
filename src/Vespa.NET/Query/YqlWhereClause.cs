@@ -212,11 +212,15 @@ public sealed class YqlWhereClause
     /// <c>userInput(@param)</c> — references a query parameter containing user input.
     /// Pass the actual text via <c>request.WithParameter("param", text)</c> at query time.
     /// </summary>
-    public YqlWhereClause UserInput(string paramName, string? grammar = null, string? defaultIndex = null, string? language = null, bool? allowEmpty = null)
+    public YqlWhereClause UserInput(string paramName, string? grammar = null, string? defaultIndex = null,
+        string? language = null, bool? allowEmpty = null, int? totalTargetHits = null)
     {
         YqlIdentifier.Validate(paramName, nameof(paramName));
 
-        return AddPredicate(new YqlPredicate.UserInput(paramName, grammar, defaultIndex, language, allowEmpty));
+        if (totalTargetHits is { } target)
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target, nameof(totalTargetHits));
+
+        return AddPredicate(new YqlPredicate.UserInput(paramName, grammar, defaultIndex, language, allowEmpty, totalTargetHits));
     }
 
     /// <summary>

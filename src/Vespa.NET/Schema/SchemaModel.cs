@@ -29,16 +29,20 @@ internal sealed class RankProfileModel
     public required string Name { get; init; }
     public string? Inherits { get; init; }
     public string? FirstPhase { get; init; }
+    public double? FirstPhaseRankScoreDropLimit { get; init; }
     public string? SecondPhase { get; init; }
+    public double? SecondPhaseRankScoreDropLimit { get; init; }
     public int SecondPhaseRerankCount { get; init; }
+    public int SecondPhaseTotalRerankCount { get; init; }
     public string? GlobalPhase { get; init; }
+    public double? GlobalPhaseRankScoreDropLimit { get; init; }
     public int GlobalPhaseRerankCount { get; init; }
     public string? MatchFeatures { get; init; }
     public string? SummaryFeatures { get; init; }
     public string? DiversityAttribute { get; init; }
     public int DiversityMinGroups { get; init; }
     public List<RankFunctionModel> Functions { get; } = [];
-    public IReadOnlyList<KeyValuePair<string, double>> QueryInputs { get; init; } = [];
+    public IReadOnlyList<RankQueryInput> QueryInputs { get; init; } = [];
     public bool EmitInputs { get; set; }
 }
 
@@ -81,6 +85,6 @@ internal sealed class SchemaModel
     public required IReadOnlyList<VespaConstantAttribute> Constants { get; init; }
     public required IReadOnlyList<VespaOnnxModelAttribute> OnnxModels { get; init; }
     public required IReadOnlyList<VespaFieldSetAttribute> FieldSets { get; init; }
-    public required IReadOnlyList<VespaDocumentSummaryAttribute> DocumentSummaries { get; init; }
+    public required IReadOnlyList<DocumentSummaryDefinition> DocumentSummaries { get; init; }
     public required IReadOnlyList<RankProfileModel> RankProfiles { get; init; }
 }

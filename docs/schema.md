@@ -195,6 +195,23 @@ Pass `ApplicationPackageOptions` to include deployment settings, rank profiles, 
 
 ---
 
+## Document summaries
+
+Use `WithDocumentSummary<T>` to select summary fields by model property. Select the summary at query time through `PresentationSummary`.
+
+```csharp
+var options = new ApplicationPackageOptions()
+    .WithDocumentSummary<Product>("compact", summary => summary
+        .Fields(p => p.Name, p => p.Price)
+        .IncludeDocumentId()
+        .OmitSummaryFeatures());
+
+await client.Admin.DeploySchemaAsync<Product>(options);
+var compactRequest = request with { PresentationSummary = "compact" };
+```
+
+The builder resolves the Vespa field names from the model. Use `IncludeDocumentId()` when callers need the original ID in search hits. Use `Inherits("base_summary")` to include fields from a deployed parent summary. `OmitSummaryFeatures()` skips the ranking summary features for this response. [Vespa document summaries](https://docs.vespa.ai/en/reference/schemas/schemas.html#document-summary)
+
 ## Application Package Options
 
 ```csharp

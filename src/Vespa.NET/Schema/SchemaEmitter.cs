@@ -64,6 +64,8 @@ internal static class SchemaEmitter
         {
             var summaryInherits = summary.Inherits is not null ? $" inherits {summary.Inherits}" : "";
             w.Open($"document-summary {summary.Name}{summaryInherits}");
+            if (summary.OmitSummaryFeatures)
+                w.Line("omit-summary-features");
             foreach (var field in summary.Fields)
                 w.Line($"summary {field} {{}}");
             w.Close();
@@ -149,9 +151,11 @@ internal static class SchemaEmitter
 
         EmitRankInputs(w, profile, tensorInputs);
 
-        EmitRankPhase(w, "first-phase", profile.FirstPhase);
-        EmitRankPhase(w, "second-phase", profile.SecondPhase, profile.SecondPhaseRerankCount);
-        EmitRankPhase(w, "global-phase", profile.GlobalPhase, profile.GlobalPhaseRerankCount);
+        EmitRankPhase(w, "first-phase", profile.FirstPhase, rankScoreDropLimit: profile.FirstPhaseRankScoreDropLimit);
+        EmitRankPhase(w, "second-phase", profile.SecondPhase,
+            profile.SecondPhaseRerankCount, profile.SecondPhaseTotalRerankCount, profile.SecondPhaseRankScoreDropLimit);
+        EmitRankPhase(w, "global-phase", profile.GlobalPhase, profile.GlobalPhaseRerankCount,
+            rankScoreDropLimit: profile.GlobalPhaseRankScoreDropLimit);
 
         EmitRankFeatures(w, "match-features", profile.MatchFeatures);
         EmitRankFeatures(w, "summary-features", profile.SummaryFeatures);
@@ -187,23 +191,51 @@ internal static class SchemaEmitter
             w.Open("inputs");
             if (profile.EmitInputs)
                 foreach (var (queryName, tensorType) in tensorInputs)
-                    w.Line($"{queryName} {tensorType}");
-            foreach (var (name, defaultValue) in profile.QueryInputs)
-                w.Line(string.Create(CultureInfo.InvariantCulture, $"query({name}) double: {defaultValue:R}"));
+                    if (!profile.QueryInputs.Any(input => input.Name == queryName))
+                        w.Line($"query({queryName}) {tensorType}");
+            foreach (var (name, type, defaultValue) in profile.QueryInputs)
+            {
+                var declaration = $"query({name}) {type}";
+                if (defaultValue is { } value)
+                    declaration += string.Create(CultureInfo.InvariantCulture, $": {value:R}");
+                w.Line(declaration);
+            }
             w.Close();
         }
     }
 
-    private static void EmitRankPhase(SchemaWriter w, string phase, string? expression, int rerankCount = 0)
+    private static void EmitRankPhase(SchemaWriter w, string phase, string? expression,
+        int rerankCount = 0, int totalRerankCount = 0, double? rankScoreDropLimit = null)
     {
-        if (expression is null)
+        if (expression is null && !rankScoreDropLimit.HasValue)
             return;
 
         w.Open(phase);
-        EmitRankValue(w, "expression", expression);
+        if (expression is not null)
+            EmitRankValue(w, "expression", expression);
         if (rerankCount > 0)
             w.Line($"rerank-count: {rerankCount}");
+        if (totalRerankCount > 0)
+            w.Line($"total-rerank-count: {totalRerankCount}");
+        if (rankScoreDropLimit is { } limit)
+            w.Line($"rank-score-drop-limit: {FormatScoreDropLimit(limit)}");
         w.Close();
+    }
+
+    private static string FormatScoreDropLimit(double value)
+    {
+        // The schema grammar requires a decimal point and does not accept an exponent here.
+        var literal = value.ToString("R", CultureInfo.InvariantCulture);
+        var exponentIndex = literal.IndexOf('E');
+        var decimalIndex = literal.IndexOf('.');
+        if (exponentIndex < 0)
+            return decimalIndex < 0 ? literal + ".0" : literal;
+
+        var exponent = int.Parse(literal.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var fractionalDigits = decimalIndex < 0 ? 0 : exponentIndex - decimalIndex - 1;
+        var precision = Math.Max(1, fractionalDigits - exponent);
+
+        return value.ToString("F" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
 
     private static void EmitRankFeatures(SchemaWriter w, string name, string? features)
