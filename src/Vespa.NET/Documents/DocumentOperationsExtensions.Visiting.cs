@@ -82,6 +82,17 @@ public static partial class DocumentOperationsExtensions
         CancellationToken cancellationToken = default) where TResult : class where TFilter : class =>
         ops.VisitAllPageAsync<TResult>(cluster, DocumentSelection.For(selection), continuation, options, cancellationToken);
 
+    /// <summary>Streams JSONL for the filter model's exact document type across namespaces, deserializing a separate result model.</summary>
+    /// <remarks>Requires Vespa 8.593 or newer. The selection is frozen before enumeration.</remarks>
+    public static IAsyncEnumerable<VespaDocument<TResult>> VisitAllJsonlAsync<TResult,
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] TFilter>(
+        this IDocumentOperations ops,
+        string cluster,
+        Expression<Func<TFilter, bool>> selection,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where TResult : class where TFilter : class =>
+        ops.VisitAllJsonlAsync<TResult>(cluster, DocumentSelection.For(selection), options, cancellationToken);
+
     private static string? ResolveSelection<[DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         string documentType, Expression<Func<T, bool>>? selection, string? rawSelection) where T : class
     {

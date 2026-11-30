@@ -21,6 +21,14 @@ public sealed record SelectionRequestOptions
     /// </summary>
     public string? BucketSpace { get; init; }
 
+    /// <summary>Restricts the operation to a string group on a streaming or store-only document type.</summary>
+    /// <remarks>Mutually exclusive with <see cref="Number"/>. Root operations have no group path.</remarks>
+    public string? Group { get; init; }
+
+    /// <summary>Restricts the operation to a numeric group on a streaming or store-only document type.</summary>
+    /// <remarks>Mutually exclusive with <see cref="Group"/>. Root operations have no number path.</remarks>
+    public long? Number { get; init; }
+
     /// <summary>
     /// Per-request timeout applied as a Vespa query parameter (distinct from the
     /// HTTP client timeout). Maps to the <c>timeout</c> query parameter
@@ -35,7 +43,7 @@ public sealed record SelectionRequestOptions
 
     /// <summary>
     /// Builds query parameter tuples for use in URL construction.
-    /// <c>continuation</c> is NOT surfaced here — selection operations manage it internally.
+    /// Group and number are URL path segments. Selection operations manage continuation separately.
     /// </summary>
     public IEnumerable<(string Key, string? Value)> ToQueryParams()
     {

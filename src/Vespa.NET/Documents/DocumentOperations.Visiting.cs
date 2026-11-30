@@ -75,6 +75,17 @@ public sealed partial class DocumentOperations
         return VisitPagedCoreAsync<T>($"{VespaPaths.DocV1}/", selection, cluster, options, cancellationToken);
     }
 
+    public IAsyncEnumerable<VespaDocument<T>> VisitAllJsonlAsync<T>(
+        string cluster,
+        string? selection = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class
+    {
+        ValidateRootVisit(cluster, options);
+
+        return VisitJsonlCoreAsync<T>($"{VespaPaths.DocV1}/", selection, cluster, options, cancellationToken);
+    }
+
     private static void ValidateRootVisit(string cluster, VisitOptions? options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
@@ -316,19 +327,8 @@ public sealed partial class DocumentOperations
     /// <c>group/{group}</c>/<c>number/{number}</c> level when set on
     /// <see cref="VisitOptions"/> (mutually exclusive).
     /// </summary>
-    private string VisitBasePath(string documentType, string? @namespace, VisitOptions? options)
-    {
-        var prefix = DocTypePrefix(documentType, ResolveNamespace(@namespace));
-
-        return options switch
-        {
-            { Group: not null, Number: not null } => throw new ArgumentException(
-                "VisitOptions.Group and VisitOptions.Number are mutually exclusive.", nameof(options)),
-            { Group: not null } => $"{prefix}/group/{Uri.EscapeDataString(options.Group)}",
-            { Number: not null } => $"{prefix}/number/{options.Number}",
-            _ => $"{prefix}/docid/"
-        };
-    }
+    private string VisitBasePath(string documentType, string? @namespace, VisitOptions? options) =>
+        DocumentCollectionPath(documentType, @namespace, options?.Group, options?.Number, nameof(options));
 
     private static string BuildVisitUrl(
         string basePath,

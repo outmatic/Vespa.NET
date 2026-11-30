@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Vespa.Models;
 
@@ -21,6 +22,20 @@ public sealed partial class DocumentOperations
 
     private string DocBasePath(string documentType, string? @namespace) =>
         $"{DocTypePrefix(documentType, ResolveNamespace(@namespace))}/docid/";
+
+    private string DocumentCollectionPath(
+        string documentType, string? @namespace, string? group, long? number, string optionsParameter)
+    {
+        if (group is null && number is null)
+            return DocBasePath(documentType, @namespace);
+        if (group is not null && number is not null)
+            throw new ArgumentException("Group and Number are mutually exclusive.", optionsParameter);
+        var prefix = DocTypePrefix(documentType, ResolveNamespace(@namespace));
+
+        return group is not null
+            ? $"{prefix}/group/{Uri.EscapeDataString(group)}"
+            : string.Create(CultureInfo.InvariantCulture, $"{prefix}/number/{number}");
+    }
 
     /// <summary>
     /// Builds the URL for a by-document-ID operation. Full Vespa IDs

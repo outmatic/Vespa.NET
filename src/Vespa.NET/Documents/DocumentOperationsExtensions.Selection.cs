@@ -165,6 +165,50 @@ public static partial class DocumentOperationsExtensions
         return ops.CopyBySelectionPageAsync(selector, documentType, cluster, destinationCluster, ns, continuation, requestOptions, cancellationToken);
     }
 
+    /// <summary>Deletes matching documents of the model's exact type across namespaces in the cluster.</summary>
+    public static Task<VespaResponse> DeleteAllBySelectionAsync<
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
+        this IDocumentOperations ops,
+        string cluster,
+        Expression<Func<T, bool>> selection,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ops.DeleteAllBySelectionAsync(DocumentSelection.For(selection), cluster, requestOptions, cancellationToken);
+
+    /// <summary>Deletes one root-level selection chunk for the model's exact type.</summary>
+    public static Task<SelectionPageResult> DeleteAllBySelectionPageAsync<
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
+        this IDocumentOperations ops,
+        string cluster,
+        Expression<Func<T, bool>> selection,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ops.DeleteAllBySelectionPageAsync(DocumentSelection.For(selection), cluster, continuation, requestOptions, cancellationToken);
+
+    /// <summary>Copies matching documents of the model's exact type across namespaces between clusters.</summary>
+    public static Task<VespaResponse> CopyAllBySelectionAsync<
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
+        this IDocumentOperations ops,
+        string cluster,
+        string destinationCluster,
+        Expression<Func<T, bool>> selection,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ops.CopyAllBySelectionAsync(DocumentSelection.For(selection), cluster, destinationCluster, requestOptions, cancellationToken);
+
+    /// <summary>Copies one root-level selection chunk for the model's exact type between clusters.</summary>
+    public static Task<SelectionPageResult> CopyAllBySelectionPageAsync<
+        [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
+        this IDocumentOperations ops,
+        string cluster,
+        string destinationCluster,
+        Expression<Func<T, bool>> selection,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ops.CopyAllBySelectionPageAsync(DocumentSelection.For(selection), cluster, destinationCluster, continuation, requestOptions, cancellationToken);
+
     private static string RequireSelection<
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(string documentType, Expression<Func<T, bool>>? selection, string? rawSelection) where T : class
     {

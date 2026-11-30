@@ -296,6 +296,42 @@ public interface IDocumentOperations
         CancellationToken cancellationToken = default
     );
 
+    /// <summary>Deletes matching documents across namespaces and document types in the specified cluster, following continuation tokens.</summary>
+    Task<VespaResponse> DeleteAllBySelectionAsync(
+        string selection,
+        string cluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection deletes.");
+
+    /// <summary>Deletes one root-level selection chunk and returns its count and continuation token.</summary>
+    Task<SelectionPageResult> DeleteAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection deletes.");
+
+    /// <summary>Copies matching documents across namespaces and document types between content clusters, following continuation tokens.</summary>
+    Task<VespaResponse> CopyAllBySelectionAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection copies.");
+
+    /// <summary>Copies one root-level selection chunk and returns its count and continuation token.</summary>
+    Task<SelectionPageResult> CopyAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection copies.");
+
     /// <summary>
     /// Iterate over all documents using JSONL streaming (<c>stream=true</c>,
     /// <c>Accept: application/jsonl</c>). More efficient than <see cref="VisitAsync{T}"/>
@@ -376,4 +412,13 @@ public interface IDocumentOperations
         VisitOptions? options = null,
         CancellationToken cancellationToken = default
     ) where T : class;
+
+    /// <summary>Streams a root-level visit in JSONL across namespaces and document types in the specified cluster.</summary>
+    /// <remarks>Requires Vespa 8.593 or newer. Use a result type compatible with the fields of the selected documents.</remarks>
+    IAsyncEnumerable<VespaDocument<T>> VisitAllJsonlAsync<T>(
+        string cluster,
+        string? selection = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support root-level JSONL visits.");
 }

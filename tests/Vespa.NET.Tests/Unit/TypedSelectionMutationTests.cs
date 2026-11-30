@@ -113,6 +113,74 @@ public sealed class TypedSelectionMutationTests : IDisposable
     }
 
     [Fact]
+    public async Task SelectionAddressing_PreservesGroupPathAcrossContinuationRequests()
+    {
+        Queue(2, NextToken);
+        Queue(3);
+        var result = await Invoke("builder", page: false, selection: p => p.Price > 10,
+            options: new() { Group = "north/east & west" });
+
+        Assert.Equal(5, result.Count);
+        Assert.Equal(2, _handler.Requests.Count);
+        Assert.All(_handler.Requests, request =>
+        {
+            Assert.Equal("/document/v1/tenant/inventory/group/north%2Feast%20%26%20west", request.RequestUri!.AbsolutePath);
+            Assert.DoesNotContain("group", Query(request));
+        });
+        Assert.Equal(NextToken, Query(_handler.Requests[1])["continuation"]);
+    }
+
+    [Fact]
+    public async Task SelectionPage_UsesNumberPathWithSavedContinuation()
+    {
+        Queue(3);
+        var result = await Invoke("delete", page: true, selection: p => true,
+            continuation: ResumeToken, options: new() { Number = 0 });
+
+        Assert.Equal(3, result.Count);
+        var request = Assert.Single(_handler.Requests);
+        Assert.Equal("/document/v1/tenant/inventory/number/0", request.RequestUri!.AbsolutePath);
+        Assert.Equal(ResumeToken, Query(request)["continuation"]);
+    }
+
+    [Fact]
+    public async Task RootCopyAndDelete_KeepSelectionAndClusterWithoutNamespace()
+    {
+        Queue(3, NextToken);
+        var page = await _concrete.CopyAllBySelectionPageAsync<Inventory>(
+            SourceCluster, DestinationCluster, p => p.Price > 10, continuation: ResumeToken);
+        Queue(4, NextToken);
+        Queue(2);
+        var complete = await _concrete.DeleteAllBySelectionAsync<Inventory>(SourceCluster, p => p.Price > 10);
+
+        Assert.Equal(NextToken, page.Continuation);
+        Assert.Equal(6, complete.DocumentCount);
+        Assert.All(_handler.Requests, request =>
+        {
+            Assert.Equal("/document/v1/", request.RequestUri!.AbsolutePath);
+            Assert.Equal(SourceCluster, Query(request)["cluster"]);
+            Assert.Equal("(inventory and ((inventory.unit_price > 10)))", Query(request)["selection"]);
+        });
+        Assert.Equal(DestinationCluster, Query(_handler.Requests[0])["destinationCluster"]);
+        Assert.Equal(ResumeToken, Query(_handler.Requests[0])["continuation"]);
+        Assert.Equal(NextToken, Query(_handler.Requests[2])["continuation"]);
+    }
+
+    [Fact]
+    public async Task SelectionAddressing_RejectsAmbiguousTargetsBeforeHttp()
+    {
+        await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteBySelectionAsync<Inventory>(
+            selection: p => true, requestOptions: new() { Group = "north", Number = 1 }));
+        await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteBySelectionAsync<Inventory>(
+            selection: p => true, requestOptions: new() { Group = " " }));
+        await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteAllBySelectionAsync(
+            "true", SourceCluster, requestOptions: new() { Number = 1 }));
+        await Assert.ThrowsAsync<ArgumentException>("cluster", () => _concrete.DeleteAllBySelectionAsync("true", " "));
+        await Assert.ThrowsAsync<ArgumentException>("selection", () => _concrete.DeleteAllBySelectionAsync(" ", SourceCluster));
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
     public async Task ManualResume_ReusesTheSavedRawSelectionAndOpaqueToken()
     {
         var minimumPrice = 10;

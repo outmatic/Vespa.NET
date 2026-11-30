@@ -275,7 +275,7 @@ Exactly one selection is required. Missing selections, conflicting non-null argu
 
 For a native selector, write `UpdateBySelectionAsync<Product>(fields, rawSelection: "product.price < 10", cluster: "content")`. Nonblank native strings are forwarded without rewriting. The low-level methods with an explicit `documentType` retain their existing string `selection` argument, as in the examples below.
 
-Selection operations apply a Vespa selection expression across an entire document type. Vespa processes them in time-bounded chunks and returns a `continuation` token while more work remains. Vespa.NET follows those tokens and sums the number of documents visited and selected in `VespaResponse.DocumentCount`.
+Vespa processes a selection operation in time-bounded chunks and returns a `continuation` token while more work remains. Vespa.NET follows those tokens and sums the number of documents visited and selected in `VespaResponse.DocumentCount`.
 
 A selection update can return before the individual writes are visible to `GetAsync`. If a subsequent step needs to observe the change, verify the affected documents with a bounded read retry. [Vespa Document API](https://docs.vespa.ai/en/reference/api/document-v1.html#response-formats)
 
@@ -303,11 +303,25 @@ await client.Documents.CopyBySelectionAsync(
     destinationCluster: "archive");
 ```
 
-`cluster` identifies the source content cluster and is required by Vespa whenever the target is ambiguous — pass it explicitly. `CopyBySelectionAsync` takes `destinationCluster` as a dedicated argument (it is no longer a field on `DocumentRequestOptions`).
+Pass `cluster` explicitly to identify the source content cluster. Vespa uses these cluster parameters to route the resulting writes. `CopyBySelectionAsync` also takes `destinationCluster` as a dedicated argument.
+
+### Group, number and root addressing
+
+For a streaming or store-only document type, set `SelectionRequestOptions.Group` or `Number` to restrict an update, delete or copy to that group. The filter also applies within the group. For example:
+
+```csharp
+await client.Documents.CopyBySelectionAsync<Product>(
+    cluster: "content",
+    destinationCluster: "archive",
+    selection: p => p.Price > 100,
+    requestOptions: new() { Group = "tenant-a" });
+```
+
+Use `CopyAllBySelectionAsync` or `DeleteAllBySelectionAsync` to address the cluster root across namespaces. These methods require an explicit cluster and selection. The lambda overload limits the operation to the model's exact document type. Pass a native selector to the low-level method when the selection spans multiple types. Use their `PageAsync` forms to resume a chunked operation. [Document API](https://docs.vespa.ai/en/reference/api/document-v1.html#http-requests)
 
 ### SelectionRequestOptions
 
-Selection operations take a `SelectionRequestOptions` record instead of `DocumentRequestOptions`. Each field maps to a Vespa query parameter on `/document/v1`:
+Selection operations take a `SelectionRequestOptions` record. Group and number select the URL path. The remaining fields are Vespa query parameters:
 
 | Field | Maps to | Notes |
 |---|---|---|
@@ -329,10 +343,8 @@ await client.Documents.DeleteBySelectionAsync(
 ```
 
 > [!NOTE]
-> Vespa answers selection operations with a plain JSON body
-> (`{"documentCount": N, "continuation": "…"}`); `stream=true` only applies to
-> visits, so `SelectionRequestOptions` deliberately has no `Stream` flag.
-> Use a larger `TimeChunk` to reduce the number of round-trips on huge selections.
+> The client uses JSON chunk responses with a document count and optional continuation.
+> Use a larger `TimeChunk` to reduce the number of round-trips on large selections.
 
 ### Manual Pagination (Crash-Safe Resume)
 
@@ -513,6 +525,8 @@ await foreach (var doc in client.Documents.VisitJsonlAsync<Product>(
     Process(doc.Fields);
 }
 ```
+
+Use `VisitAllJsonlAsync<T>(cluster: "content")` to stream across namespaces and document types. Choose a result model compatible with the selected fields, or use `VisitAllJsonlAsync<TResult, TFilter>` with a lambda to limit the visit to the filter model's exact document type.
 
 Selection-based update/delete/copy operations also require a readable response with `documentCount`. A malformed or interrupted response throws instead of treating a missing continuation as successful completion. The server may already have applied part of the operation; the client does not automatically repeat it.
 

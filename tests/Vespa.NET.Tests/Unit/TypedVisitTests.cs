@@ -199,6 +199,31 @@ public sealed class TypedVisitTests : IDisposable
     }
 
     [Fact]
+    public async Task TypedRootJsonlVisit_UsesRootPathAndKeepsTheSelectionOnResume()
+    {
+        Queue("jsonl", firstDocument: true, continuation: ResumeToken);
+        Queue("jsonl");
+        var documents = await Collect(_documents.VisitAllJsonlAsync<Projection, Inventory>(
+            "content", p => p.Price > 10, new() { BucketSpace = "global", WantedDocumentCount = 100 }));
+
+        Assert.Equal(12, Assert.Single(documents).Fields!.Price);
+        Assert.Equal(2, _handler.Requests.Count);
+        Assert.All(_handler.Requests, request =>
+        {
+            var uri = request.RequestUri!;
+            Assert.Equal("/document/v1/", uri.AbsolutePath);
+            var query = Query(uri);
+            Assert.Equal("content", query["cluster"]);
+            Assert.Equal("global", query["bucketSpace"]);
+            Assert.Equal("true", query["stream"]);
+            Assert.Equal("(inventory and ((inventory.unit_price > 10)))", query["selection"]);
+            Assert.DoesNotContain("wantedDocumentCount", query);
+            Assert.Equal("application/jsonl", Assert.Single(request.Headers.Accept).MediaType);
+        });
+        Assert.Equal(ResumeToken, Query(_handler.Requests[1].RequestUri!)["continuation"]);
+    }
+
+    [Fact]
     public async Task TypedRootVisit_FreezesTheFilterBeforeEnumerationAndAcrossPages()
     {
         Queue("page", firstDocument: true, continuation: ResumeToken);

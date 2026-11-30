@@ -98,6 +98,90 @@ public sealed class TypedSelectionCopyE2ETests
         await AssertContentsAsync(documents, Source, items, token);
     }
 
+    [Fact]
+    public async Task SelectionPaths_RestrictGroupsAndReachOtherNamespacesAtRoot()
+    {
+        if (!VespaFixture.IntegrationEnabled) return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var ct = deadline.Token;
+        await using var container = new VespaContainer(VespaFixture.Image);
+        await container.StartAsync(ct);
+        var client = container.CreateClient(Namespace);
+        await client.Admin.DeploySchemaAsync<CopyItem>(new() { CustomServicesXml = Services }, cancellationToken: ct);
+        await WaitForClustersAsync(client, ct);
+        var documents = client.Documents;
+        var sourceRoute = new DocumentRequestOptions { Route = $"[Content:cluster={Source}]" };
+        const string otherNamespace = "other_tenant";
+
+        var group = $"id:{Namespace}:{DocumentType}:g=team_a:group-document";
+        var otherGroup = $"id:{Namespace}:{DocumentType}:g=team_b:other-group";
+        var number = $"id:{Namespace}:{DocumentType}:n=117:number-document";
+        var otherNumber = $"id:{Namespace}:{DocumentType}:n=349:other-number";
+        var root = $"id:{Namespace}:{DocumentType}::local-namespace";
+        var otherRoot = $"id:{otherNamespace}:{DocumentType}::other-namespace";
+        foreach (var (id, ns, batch) in new[]
+        {
+            (group, Namespace, "scoped"), (otherGroup, Namespace, "scoped"),
+            (number, Namespace, "scoped"), (otherNumber, Namespace, "scoped"),
+            (root, Namespace, "root"), (otherRoot, otherNamespace, "root")
+        })
+            await documents.PutAsync(id, new CopyItem { Batch = batch, Sequence = 1 },
+                DocumentType, ns, requestOptions: sourceRoute, cancellationToken: ct);
+
+        var updated = await documents.UpdateBySelectionAsync<CopyItem>(
+            update => update.Field(p => p.Sequence, FieldOp.Assign(2)),
+            selection: p => p.Batch == "scoped", cluster: Source,
+            requestOptions: new() { Group = "team_a" }, cancellationToken: ct);
+        Assert.Equal(1, updated.DocumentCount);
+        await WaitForSourceAsync(group, Namespace, expectedSequence: 2);
+        Assert.Equal(1, (await ReadAsync(otherGroup, Namespace, Source))?.Sequence);
+
+        var copied = await documents.CopyBySelectionAsync<CopyItem>(Source, Destination,
+            p => p.Batch == "scoped", requestOptions: new() { Number = 117 }, cancellationToken: ct);
+        Assert.Equal(1, copied.DocumentCount);
+        Assert.Equal(1, (await ReadAsync(number, Namespace, Destination))?.Sequence);
+        Assert.Null(await ReadAsync(otherNumber, Namespace, Destination));
+
+        var removed = await documents.DeleteBySelectionAsync<CopyItem>(selection: p => p.Batch == "scoped",
+            cluster: Source, requestOptions: new() { Number = 117 }, cancellationToken: ct);
+        Assert.Equal(1, removed.DocumentCount);
+        await WaitForSourceAsync(number, Namespace, expectedSequence: null);
+        Assert.Equal(1, (await ReadAsync(otherNumber, Namespace, Source))?.Sequence);
+
+        var rootCopy = await documents.CopyAllBySelectionAsync<CopyItem>(
+            Source, Destination, p => p.Batch == "root", cancellationToken: ct);
+        Assert.Equal(2, rootCopy.DocumentCount);
+        List<string> ids = [];
+        await foreach (var doc in documents.VisitAllJsonlAsync<CopyItem, CopyItem>(
+                           Destination, p => p.Batch == "root", cancellationToken: ct))
+            ids.Add(doc.FullId);
+        Assert.Equal(new[] { root, otherRoot }.Order(), ids.Order());
+
+        var rootDelete = await documents.DeleteAllBySelectionAsync<CopyItem>(
+            Source, p => p.Batch == "root", cancellationToken: ct);
+        Assert.Equal(2, rootDelete.DocumentCount);
+        await WaitForSourceAsync(root, Namespace, expectedSequence: null);
+        await WaitForSourceAsync(otherRoot, otherNamespace, expectedSequence: null);
+        Assert.Equal(1, (await ReadAsync(otherRoot, otherNamespace, Destination))?.Sequence);
+        Assert.Equal(1, (await ReadAsync(otherGroup, Namespace, Source))?.Sequence);
+
+        async Task<CopyItem?> ReadAsync(string id, string ns, string cluster) =>
+            (await documents.GetAsync<CopyItem>(id, DocumentType, ns, requestOptions: new() { Cluster = cluster },
+                cancellationToken: ct))?.Fields;
+
+        async Task WaitForSourceAsync(string id, string ns, int? expectedSequence)
+        {
+            for (var attempt = 0; attempt < 50; attempt++)
+            {
+                if ((await ReadAsync(id, ns, Source))?.Sequence == expectedSequence)
+                    return;
+                await Task.Delay(200, ct);
+            }
+
+            Assert.Equal(expectedSequence, (await ReadAsync(id, ns, Source))?.Sequence);
+        }
+    }
+
     private static async Task WaitForClustersAsync(VespaClient client, CancellationToken cancellationToken)
     {
         while (true)
