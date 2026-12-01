@@ -209,6 +209,8 @@ public sealed class VespaVectorStore : VectorStore
             ArgumentException.ThrowIfNullOrWhiteSpace(summary, nameof(options.SummaryClass));
         if (options.VectorSummaryClass is { } vectorSummary)
             ArgumentException.ThrowIfNullOrWhiteSpace(vectorSummary, nameof(options.VectorSummaryClass));
+        if (options.MinTargetHits is { } minimum)
+            ArgumentOutOfRangeException.ThrowIfNegative(minimum, nameof(options.MinTargetHits));
         if (options.HnswExploreAdditionalHits is { } exploration)
             ArgumentOutOfRangeException.ThrowIfNegative(exploration, nameof(options.HnswExploreAdditionalHits));
         ArgumentNullException.ThrowIfNull(options.RequiredDataFields);

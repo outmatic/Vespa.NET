@@ -110,7 +110,12 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         await records.UpsertAsync(Make(5, "ordinary", "Docs", [], 5, date, [1, 0.01f, 0], [1, 0], [1, 0, 0], [1, 0, 0]), ct);
         while ((await records.GetAsync(row => row.Priority == 5, 1, cancellationToken: ct).Collect()).Count == 0)
             await Task.Delay(100, ct);
-        using var hybridStore = new VespaVectorStore(client, options with { HybridVectorTargetHits = 2, HybridKeywordTargetHits = 3 });
+        using var hybridStore = new VespaVectorStore(client, options with
+        {
+            HybridVectorTargetHits = 2,
+            HybridKeywordTargetHits = 3,
+            MinTargetHits = 2
+        });
         using var hybridCollection = hybridStore.GetCollection<long, FeatureRecord>("features");
         var hybrid = Assert.IsAssignableFrom<IKeywordHybridSearchable<FeatureRecord>>(hybridCollection);
         // Dense alone returns 1 and 5; the lexical branch must contribute 2.

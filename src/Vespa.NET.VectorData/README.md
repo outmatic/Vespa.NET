@@ -343,6 +343,7 @@ Start with the default search behavior: approximate search, backend summaries, a
 | `AssumeSchemaExists` | Default `false`; application assertion of predeployment enabling ensure without a catalog. Does not enable existence/listing or prove schema identity |
 | `Approximate` | Default `true`; `IndexKind.Flat` overrides it to exact search |
 | `HnswExploreAdditionalHits` | Optional nonnegative extra HNSW exploration; applies to approximate search. Default `null` leaves Vespa's default unchanged |
+| `MinTargetHits` | Optional nonnegative candidate floor per content node for the vector branch of vector and hybrid searches. Default `null` leaves the floor to Vespa |
 | `SummaryClass` | Optional deployed summary for searches/filtered reads without vectors; default `null` uses Vespa's default |
 | `VectorSummaryClass` | Independent deployed summary for `IncludeVectors = true`; default `null` uses Vespa's default |
 | `RequiredDataFields` | Optional storage names of mandatory data fields; typed C# `required` data properties are also enforced |
@@ -374,6 +375,8 @@ using var articles = store.GetCollection<string, Article>("article", definition:
 `GetDynamicCollection(name, definition, options)` provides the same override for dictionary records. These overloads replace the options for that collection; use `with` to retain the application defaults. Other collections and calls through the standard `VectorStore` abstraction continue to use the store defaults. Required field lists are copied when options are accepted. The caller still owns the client and embedding generators, including any collection-specific generator.
 
 Options are fixed when the store/collection is constructed. Changing a rank profile or summary does not require another HTTP client or another Vespa deployment. The selected profile/summary must already exist. HNSW construction settings and filter indexes belong to the deployed schema, while `HnswExploreAdditionalHits` is a query-time setting. Tune approximate-search recall against exact search before choosing it.
+
+On Vespa releases that support `minTargetHits`, set `MinTargetHits` to tune the per-node floor. For example, `MinTargetHits = 10` lowers Vespa's current default floor of 100. Vespa requires the total candidate target to be at least the explicit floor, so the provider raises the total when necessary. The setting applies in both exact and approximate searches and leaves `top`, `Skip`, and the hybrid keyword target unchanged. [Nearest-neighbor annotations](https://docs.vespa.ai/en/reference/querying/yql.html#mintargethits)
 
 See [existing deployments, application configuration and Cloud](https://github.com/outmatic/Vespa.NET/blob/main/docs/agent-framework.md#reuse-an-existing-client-and-deployment) for client reuse, DI, application packages and the distinction between Cloud data access and Cloud deployment.
 

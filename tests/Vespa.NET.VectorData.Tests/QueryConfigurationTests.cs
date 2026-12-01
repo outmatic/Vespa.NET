@@ -62,6 +62,7 @@ public sealed class QueryConfigurationTests
             using var body = JsonDocument.Parse(request.Body!);
             Assert.False(body.RootElement.TryGetProperty("presentation.summary", out _));
             Assert.DoesNotContain("hnsw.exploreAdditionalHits", body.RootElement.GetProperty("yql").GetString());
+            Assert.DoesNotContain("minTargetHits", body.RootElement.GetProperty("yql").GetString());
         }
         using var searchBody = JsonDocument.Parse(harness.Handler.Requests[0].Body!);
         Assert.Contains("approximate:true", searchBody.RootElement.GetProperty("yql").GetString());
@@ -86,6 +87,25 @@ public sealed class QueryConfigurationTests
         Assert.Equal(approximate, yql.Contains("hnsw.exploreAdditionalHits:64", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(0, false, 5)]
+    [InlineData(10, true, 10)]
+    public async Task Search_UsesConfiguredCandidateFloorWithoutChangingTheHitWindow(int floor, bool approximate, int total)
+    {
+        using var harness = new TestHarness((_, _) => TestHarness.Json(TestHarness.Hit()));
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
+        {
+            Approximate = approximate,
+            MinTargetHits = floor
+        });
+        using var collection = store.GetCollection<string, Article>("article");
+        await collection.SearchAsync(new float[] { 1, 0, 0 }, 2, new() { Skip = 3 }).Collect();
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body!);
+        Assert.Contains($"totalTargetHits:{total},minTargetHits:{floor}", body.RootElement.GetProperty("yql").GetString());
+        Assert.Equal(2, body.RootElement.GetProperty("hits").GetInt32());
+        Assert.Equal(3, body.RootElement.GetProperty("offset").GetInt32());
+    }
+
     [Fact]
     public void InvalidQueryConfiguration_FailsBeforeIO()
     {
@@ -93,6 +113,8 @@ public sealed class QueryConfigurationTests
         Assert.Throws<ArgumentException>(() => new VespaVectorStore(harness.Client, TestHarness.Options with { SummaryClass = " " }));
         Assert.Throws<ArgumentException>(() => new VespaVectorStore(harness.Client, TestHarness.Options with { VectorSummaryClass = "" }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new VespaVectorStore(harness.Client, TestHarness.Options with { HnswExploreAdditionalHits = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>("MinTargetHits",
+            () => new VespaVectorStore(harness.Client, TestHarness.Options with { MinTargetHits = -1 }));
         Assert.Empty(harness.Handler.Requests);
     }
 }

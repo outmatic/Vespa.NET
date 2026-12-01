@@ -454,13 +454,20 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
     private string Nearest(VespaCollectionModel.MappedProperty property, string queryTensor, int target, double? distanceThreshold = null)
     {
         var approximate = _options.Approximate && property.IndexKind != IndexKind.Flat;
+        var minimum = "";
+        if (_options.MinTargetHits is { } min)
+        {
+            // Vespa rejects an explicit per-node minimum above the total target.
+            target = Math.Max(target, min);
+            minimum = string.Create(CultureInfo.InvariantCulture, $",minTargetHits:{min}");
+        }
         var exploration = approximate && _options.HnswExploreAdditionalHits is { } additional
             ? string.Create(CultureInfo.InvariantCulture, $",hnsw.exploreAdditionalHits:{additional}") : "";
         var threshold = distanceThreshold is { } maximum
             ? ",distanceThreshold:" + maximum.ToString("R", CultureInfo.InvariantCulture) : "";
 
         return string.Create(CultureInfo.InvariantCulture,
-            $"({{totalTargetHits:{target},approximate:{(approximate ? "true" : "false")}{exploration}{threshold}}}nearestNeighbor({property.StorageName}, {queryTensor}))");
+            $"({{totalTargetHits:{target}{minimum},approximate:{(approximate ? "true" : "false")}{exploration}{threshold}}}nearestNeighbor({property.StorageName}, {queryTensor}))");
     }
 
     private static void ValidateThreshold(double? threshold)

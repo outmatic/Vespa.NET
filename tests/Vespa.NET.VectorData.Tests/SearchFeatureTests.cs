@@ -113,7 +113,8 @@ public sealed class SearchFeatureTests
         {
             HybridRankProfile = "hybrid",
             HybridVectorTargetHits = 40,
-            HybridKeywordTargetHits = 80
+            HybridKeywordTargetHits = 80,
+            MinTargetHits = 10
         });
         using var collection = store.GetDynamicCollection("article", Definition(DistanceFunction.CosineSimilarity));
         var hybrid = Assert.IsAssignableFrom<IKeywordHybridSearchable<Dictionary<string, object?>>>(collection);
@@ -123,7 +124,7 @@ public sealed class SearchFeatureTests
         using var request = JsonDocument.Parse(harness.Handler.Requests.Single().Body!);
         var yql = request.RootElement.GetProperty("yql").GetString()!;
         Assert.Contains(") and (({", yql);
-        Assert.Contains("({totalTargetHits:40,approximate:false}nearestNeighbor(", yql);
+        Assert.Contains("({totalTargetHits:40,minTargetHits:10,approximate:false}nearestNeighbor(", yql);
         Assert.Contains(" or ({totalTargetHits:80}weakAnd(", yql);
         Assert.Contains("body contains " + JsonSerializer.Serialize("a\"b\\c"), yql);
         Assert.Equal("hybrid", request.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
