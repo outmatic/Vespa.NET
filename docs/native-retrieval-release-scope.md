@@ -43,7 +43,7 @@ The [filter and load tests](retrieval-load.md) completed 36,936 measured request
 
 The measurements also show the limits of the broader ArguAna preset: concurrency 8 increased tail latency compared with 4 without increasing throughput. The reports retain that comparison alongside the faster cases. These are local measurements with embeddings already computed.
 
-The [SciFact and FiQA comparison](retrieval-transfer.md) adds 14,220 measured searches with settings fixed before testing those collections. The balanced hybrid scored higher than semantic search on SciFact and lower on FiQA. The report includes the FiQA regression and the relevance and latency of the existing presets. These measurements do not establish a universally best retrieval mode. MS MARCO has not yet been measured with this setup.
+The [SciFact and FiQA comparison](retrieval-transfer.md) adds 14,220 measured searches with settings fixed before testing those collections. The balanced hybrid scored higher than semantic search on SciFact and lower on FiQA. The report includes the FiQA regression and the relevance and latency of the existing presets. These measurements do not establish a universally best retrieval mode.
 
 The [E5 comparison](retrieval-embeddings.md) adds another 14,220 measured searches on the same collections and configurations. E5 improves semantic and balanced hybrid scores on FiQA, while hybrid still trails semantic. E5 preparation runs outside Vespa; downloaded weights and generated vectors stay in ignored local artifacts.
 

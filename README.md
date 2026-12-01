@@ -14,7 +14,7 @@ Use C# models for document serialization and schema generation, compose queries 
 
 The [Agent Framework sample](samples/Vespa.NET.AgentFramework/README.md) uses semantic search by default. Select hybrid retrieval to combine text and vector scores using Vespa's ranking profiles. The [retrieval guide](docs/native-retrieval.md) explains how to configure it, and the [evaluation guide](docs/retrieval-quality.md) shows how to measure relevance on your own documents.
 
-The [SciFact and FiQA results](docs/retrieval-transfer.md) compare the same frozen settings across two more collections, including cases where hybrid search scores lower than vector-only retrieval. An [E5 comparison](docs/retrieval-embeddings.md) repeats those settings with a second embedding model; the FiQA deficit persists.
+The [SciFact and FiQA results](docs/retrieval-transfer.md) compare the same frozen settings across two more collections, including cases where hybrid search scores lower than vector-only retrieval. The [embedding comparisons](docs/retrieval-embeddings.md) show how changing the model affects retrieval quality and how Qwen3 with HNSW compares with BM25 across four test sets.
 
 [Quick Start](#quick-start) · [Documents](#model-aware-api) · [Search](#yql-builder) · [Grouping](#grouping--aggregation) · [Feed](#bulk-feed) · [Configuration](#configuration--ops) · [Guides](#documentation)
 

@@ -1,4 +1,29 @@
-# Does E5 close the hybrid retrieval gap on FiQA?
+# Embedding comparisons on BEIR
+
+## Qwen3 versus BM25
+
+Qwen3-Embedding-0.6B improved the top ten most on FiQA and ArguAna. On those collections it also put more relevant passages in the first three results. The Agent Framework sample passes up to three passages to the model.
+
+| Corpus | BM25 nDCG@10 | Qwen + HNSW nDCG@10 | Change vs. BM25 | Precision@3, BM25 → Qwen |
+|---|---:|---:|---:|---:|
+| FiQA | 0.2529 | 0.4655 | **+84.0%** | 14.1% → 27.6% |
+| ArguAna | 0.4552 | 0.6468 | **+42.1%** | 14.9% → 22.9% |
+| NFCorpus | 0.3262 | 0.3556 | **+9.0%** | 35.7% → 38.1% |
+| SciFact | 0.6695 | 0.6949 | **+3.8%** | 24.4% → 26.0% |
+
+nDCG@10 rewards putting relevant documents near the top. The change column is the relative increase over each corpus's BM25 score. On SciFact, the paired 95% confidence interval for the absolute difference spans −0.0098 to +0.0599, so the observed gain is uncertain.
+
+### How much came from the embedding model?
+
+In an offline exact cosine comparison, Qwen improved nDCG@10 by **17.4% over E5-base-v2 on FiQA** and **33.8% over Nomic on ArguAna**. Its score was 3.0% higher than Nomic on NFCorpus and 3.4% lower than E5 on SciFact. The confidence intervals for those last two comparisons include zero. In Vespa, Qwen with HNSW kept at least **99.4% of the exact-search nDCG@10** on every corpus in this run.
+
+### How the comparison was run
+
+The evaluation used the full BEIR test splits for FiQA (648 queries), ArguAna (1,406), NFCorpus (323), and SciFact (300). Each corpus used one Vespa index and the same documents and published judgments for all three search modes. BM25 searched title and body with the `tokenize` grammar and a target of 100 lexical candidates. Vector search used angular distance and a target of 100 vector candidates. Each configuration ran three times per query and returned up to ten hits. The comparison used Qwen's embeddings with Vespa's native vector ranking.
+
+Qwen produced 1,024-dimensional vectors with last-token pooling and L2 normalization. Documents used their title and body. Queries used the model card's web-search retrieval instruction. All inputs fit within the selected 8,192-token limit. The benchmark fed precomputed vectors into Vespa. [Pinned model revision](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/tree/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3)
+
+## Does E5 close the hybrid retrieval gap on FiQA?
 
 E5 improved both FiQA scores, but semantic search gained more. The balanced hybrid rose from 0.3159 to 0.3258 nDCG@10. Semantic search alone rose from 0.3706 to 0.3946. Changing the embedding pipeline left hybrid behind on this collection. The sample defaults to semantic search with Nomic embeddings.
 
@@ -9,9 +34,9 @@ E5 improved both FiQA scores, but semantic search gained more. The balanced hybr
 | SciFact | Nomic | 0.7028 | 0.7214 | 0.2556 | 0.2589 |
 | SciFact | E5 | 0.7195 | 0.7248 | 0.2722 | 0.2567 |
 
-On SciFact, the balanced hybrid ranked slightly higher than semantic search by nDCG@10 with either model. With E5, semantic search had the higher Precision@3, the cutoff closest to the sample's maximum of three passages. The frozen ArguAna quality preset reached 0.7466 nDCG@10 on SciFact and 0.3999 on FiQA with E5, using broader candidate budgets and different fusion settings. All five configurations used the settings from the [Nomic comparison](retrieval-transfer.md). Neither collection was new to the evaluation, and no settings were retuned. An MS MARCO evaluation with these configurations is pending.
+On SciFact, the balanced hybrid ranked slightly higher than semantic search by nDCG@10 with either model. With E5, semantic search had the higher Precision@3, the cutoff closest to the sample's maximum of three passages. The frozen ArguAna quality preset reached 0.7466 nDCG@10 on SciFact and 0.3999 on FiQA with E5, using broader candidate budgets and different fusion settings. All five configurations used the settings from the [Nomic comparison](retrieval-transfer.md). Neither collection was new to the evaluation, and no settings were retuned.
 
-## How much did the gap change?
+### How much did the gap change?
 
 For each query, average nDCG@10 over the three repeats and subtract the semantic score from the balanced hybrid score. The last column subtracts that same query's Nomic gap from its E5 gap. Intervals are 95% percentile bootstrap intervals from 10,000 resamples of queries within each corpus (seed 1729), without adjustment for multiple comparisons.
 
@@ -22,13 +47,13 @@ For each query, average nDCG@10 over the three repeats and subtract the semantic
 
 The FiQA gap remained below zero with E5. Its observed widening was 0.0141, but the interval for the change includes zero. The comparison also includes a tokenizer change, a shorter context window and an HNSW index built from new vectors. The Nomic run requested 8,192 tokens from Ollama. Runtime logs show that the GGUF model's effective context was capped at 2,048. Only the E5 run measured input truncation counts.
 
-## What stayed comparable
+### What stayed comparable
 
 For each corpus, canonical hashes matched across pipelines for the source fields, IDs, query text and relevance judgments. Both deployments used schema SHA-256 `9b1347dffa0ca25ef35458ca7c0bb2a9c40c7e42a26b61626e511808fe217eb1`.
 
 Lexical search uses no query vector. Its top ten were identical across all three repeats for every SciFact query and 647 of 648 FiQA queries. Only the last two places for FiQA query 2747 differed, with no change to the lexical relevance metrics. On the same E5 index, a traced weakAnd query with target 100 reproduced the E5 ranking. Targets 1,000 and 100,000 reproduced the Nomic top ten, including document 215437 with BM25 score 22.06483195. The largest target served as a reference. The probe shows that candidate selection can change which hits reach BM25 ranking. Why the two fresh indexes differed at the original target remains open. [Vespa weakAnd matching](https://docs.vespa.ai/en/ranking/wand.html)
 
-## Prepare the embeddings
+### Prepare the embeddings
 
 Run from the repository root. Download the six files listed in the [pinned model manifest](../benchmarks/Vespa.NET.RetrievalEvaluation/models/e5-base-v2.json) (the weights are about 438 MB). The preparer verifies file sizes and SHA-256 hashes before loading the tokenizer and model locally, with remote code disabled. PyTorch 2.15.0 and Transformers 5.23.0 are Python dependencies for this optional benchmark. The weights and generated files live under `artifacts/`. Vespa serves precomputed vectors without an ONNX deployment. The SDK and sample keep their existing embedding configuration.
 
@@ -67,7 +92,7 @@ The manifest pins E5 revision `f52bf8ec8c7124536f0efb74aca902b2995e5bcd`. Each q
 
 Preparation on Apple MPS used maximum batch sizes of 16 for SciFact and 32 for FiQA. The recorded batch size is the invocation's maximum; cached vectors can come from earlier batches. On two startup test inputs, the largest absolute difference between MPS and CPU vector components was 1.54 × 10⁻⁷. The padding check gave 8.68 × 10⁻⁸.
 
-## Run the five configurations
+### Run the five configurations
 
 Finish preparing both collections before timing. Use a fresh dedicated instance for each corpus with Vespa image `vespaengine/vespa@sha256:93268edd995b4e671be33babf7ebac55155fd0f330bb0b02123d1fbf3a9d1df0`. The following command deploys the benchmark application and feeds SciFact. Repeat with `corpus=fiqa` against the second instance. Record hardware and container limits in the server label.
 

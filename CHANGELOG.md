@@ -21,11 +21,14 @@ The client targets .NET 8 and .NET 10. The core client and VectorData use Vespa 
 #### Search, deployment and adapters
 
 - Derive search requests and ranking configurations with `with`. Fluent request helpers return a new request, so pagination and ranking overrides can share a base request. [Migration guide](docs/migration-4.0.md#search-requests-and-ranking)
-- Configure score cutoffs, matching budgets, first-phase score retention and multiple parents in generated rank profiles. Use `NearestNeighborMatching` to tune filters and exploration for an approximate nearest-neighbor request. [Ranking](docs/ranking.md)
+- Configure score cutoffs, matching budgets, first-phase score retention and multiple parents in generated rank profiles. For approximate nearest-neighbor queries, use `NearestNeighborMatching` to tune filters and exploration, `AnnTimeBudget` to set a fixed budget per operator, and `AnnTimeout` to set an adaptive timeout shared by the operators. [Ranking](docs/ranking.md)
+- Configure Vespa's `weakAnd` pruning in a rank profile or for a single request. Hybrid queries can let the lexical branch drop all terms when every term is a stopword. [Ranking](docs/ranking.md)
+- Chain field predicates on `YqlBuilder<T>` and keep using property selectors throughout the expression. [Typed YQL builder](docs/yql-builder.md#typed-builder)
 - Generate named document summaries from model properties with `WithDocumentSummary<T>`. Select a summary per search with `PresentationSummary`. [Schema generation](docs/schema.md#document-summaries)
 - Choose sort direction, nearest-neighbor execution mode and tensor update operations with enums. Use `YqlTermAnnotations` to set term options by name. Grouping supports continuation with an inline expression or the request's `Select` property. [Search](docs/search.md) · [Grouping](docs/grouping.md)
 - Generated application packages report conflicting schema struct names before deployment. Set the minimum Vespa version for a package when it uses features that need a newer server. [Schema generation](docs/schema.md)
 - Use `WithFieldMaps()` when sharing a client between VectorData and Agent Framework. Typed VectorData records can use `BindCollection` in trimmed applications. Agent Framework history preserves numeric tool results with JSON reflection disabled. Both adapters keep independent package versions. [VectorData](src/Vespa.NET.VectorData/README.md) · [Agent Framework](src/Vespa.NET.AgentFramework/README.md)
+- The retrieval guide compares Qwen3 with BM25 on four BEIR collections. With HNSW, nDCG@10 was **84% higher on FiQA** and **42% higher on ArguAna** in the measured runs. [Embedding comparison](docs/retrieval-embeddings.md#qwen3-versus-bm25)
 
 #### Trimming and Native AOT
 

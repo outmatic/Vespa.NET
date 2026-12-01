@@ -29,7 +29,7 @@ Use `--retrieval hybrid` for balanced hybrid search. Its lexical branch uses `to
 
 The [SciFact and FiQA comparison](retrieval-transfer.md) tests the same settings on two more collections. The sample hybrid scored higher than semantic search on SciFact and lower on FiQA. Use these settings as a starting example and evaluate your own queries before choosing a retrieval mode or saved preset.
 
-The [E5 comparison](retrieval-embeddings.md) repeats those configurations with a second embedding pipeline. FiQA's hybrid deficit persists, even though both semantic and hybrid scores improve.
+The [E5 comparison](retrieval-embeddings.md#does-e5-close-the-hybrid-retrieval-gap-on-fiqa) repeats those configurations with a second embedding pipeline. FiQA's hybrid deficit persists, even though both semantic and hybrid scores improve. The [Qwen3 comparison](retrieval-embeddings.md#qwen3-versus-bm25) shows how the choice of embedder changes the top ten and the three passages closest to the sample's default cutoff.
 
 Lexical queries do not invoke the embedding generator; seeding documents still generates embeddings for the vector modes. Chat responses use the configured chat model in every mode.
 
