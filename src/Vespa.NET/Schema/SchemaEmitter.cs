@@ -152,6 +152,18 @@ internal static class SchemaEmitter
 
         EmitRankInputs(w, profile, tensorInputs);
 
+        if (profile.WeakAnd is { } weakAnd)
+        {
+            w.Open("weakand");
+            if (weakAnd.StopwordLimit is { } stopwordLimit)
+                w.Line(string.Create(CultureInfo.InvariantCulture, $"stopword-limit: {stopwordLimit:R}"));
+            if (weakAnd.AdjustTarget is { } adjustTarget)
+                w.Line(string.Create(CultureInfo.InvariantCulture, $"adjust-target: {adjustTarget:R}"));
+            if (weakAnd.AllowDropAll is { } allowDropAll)
+                w.Line($"allow-drop-all: {(allowDropAll ? "true" : "false")}");
+            w.Close();
+        }
+
         if (profile.MatchPhase is { } matchPhase)
         {
             w.Open("match-phase");

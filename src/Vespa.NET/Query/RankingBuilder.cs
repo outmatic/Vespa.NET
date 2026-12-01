@@ -1,4 +1,5 @@
 using Vespa.Models;
+using Vespa.Models.Schema;
 
 namespace Vespa.Query;
 
@@ -50,8 +51,10 @@ public sealed class RankingBuilder
     private double? _matchingFilterFirstExploration;
     private double? _matchingExplorationSlack;
     private double? _matchingTargetHitsMaxAdjustmentFactor;
-    private double? _weakAndStopwordLimit;
-    private double? _weakAndAdjustTarget;
+    private string? _matchingAnnTimeBudget;
+    private bool? _matchingAnnTimeoutEnable;
+    private double? _matchingAnnTimeoutFactor;
+    private RankWeakAnd? _weakAnd;
     private bool? _significanceUseModel;
 
     private RankingBuilder() { }
@@ -267,13 +270,37 @@ public sealed class RankingBuilder
         return this;
     }
 
-    /// <summary>Configures weakAnd term and score pruning using normalized document frequencies between 0 and 1.</summary>
-    public RankingBuilder WeakAnd(double? stopwordLimit = null, double? adjustTarget = null)
+    /// <summary>Limits the time spent on each approximate nearest-neighbor search.</summary>
+    /// <remarks>Requires Vespa 8.684.9 or later. Fractional milliseconds are rounded down.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="budget"/> is less than one millisecond.</exception>
+    public RankingBuilder AnnTimeBudget(TimeSpan budget)
     {
-        ValidateFraction(stopwordLimit, nameof(stopwordLimit));
-        ValidateFraction(adjustTarget, nameof(adjustTarget));
-        _weakAndStopwordLimit = stopwordLimit;
-        _weakAndAdjustTarget = adjustTarget;
+        if (budget < TimeSpan.FromMilliseconds(1))
+            throw new ArgumentOutOfRangeException(nameof(budget), budget, "Use a budget of at least one millisecond.");
+
+        _matchingAnnTimeBudget = VespaQueryValues.ToMilliseconds(budget);
+
+        return this;
+    }
+
+    /// <summary>Overrides the adaptive timeout for approximate nearest-neighbor search.</summary>
+    /// <remarks>Requires Vespa 8.696.20 or later and soft timeout enabled on the server or request.</remarks>
+    /// <param name="enable">Whether to enable the timeout.</param>
+    /// <param name="factor">Fraction of the soft timeout allocated to ANN, from 0 to 1. Omit to use Vespa's default.</param>
+    public RankingBuilder AnnTimeout(bool enable = true, double? factor = null)
+    {
+        ValidateFraction(factor, nameof(factor));
+        _matchingAnnTimeoutEnable = enable;
+        _matchingAnnTimeoutFactor = factor;
+
+        return this;
+    }
+
+    /// <summary>Configures weakAnd term and score pruning using normalized document frequencies between 0 and 1.</summary>
+    /// <remarks>Use <paramref name="allowDropAll"/> with an independent retrieval operator when results are required.</remarks>
+    public RankingBuilder WeakAnd(double? stopwordLimit = null, double? adjustTarget = null, bool? allowDropAll = null)
+    {
+        _weakAnd = new(stopwordLimit, adjustTarget, allowDropAll);
 
         return this;
     }
@@ -327,8 +354,12 @@ public sealed class RankingBuilder
         MatchingFilterFirstExploration = _matchingFilterFirstExploration,
         MatchingExplorationSlack = _matchingExplorationSlack,
         MatchingTargetHitsMaxAdjustmentFactor = _matchingTargetHitsMaxAdjustmentFactor,
-        WeakAndStopwordLimit = _weakAndStopwordLimit,
-        WeakAndAdjustTarget = _weakAndAdjustTarget,
+        MatchingAnnTimeBudget = _matchingAnnTimeBudget,
+        MatchingAnnTimeoutEnable = _matchingAnnTimeoutEnable,
+        MatchingAnnTimeoutFactor = _matchingAnnTimeoutFactor,
+        WeakAndStopwordLimit = _weakAnd?.StopwordLimit,
+        WeakAndAdjustTarget = _weakAnd?.AdjustTarget,
+        WeakAndAllowDropAll = _weakAnd?.AllowDropAll,
         SignificanceUseModel = _significanceUseModel,
     };
 

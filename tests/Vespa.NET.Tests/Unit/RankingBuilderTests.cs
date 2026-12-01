@@ -28,6 +28,20 @@ public class RankingBuilderTests
         Assert.Throws<ArgumentOutOfRangeException>("adjustTarget", () => RankingBuilder.Create().WeakAnd(adjustTarget: 1.01));
     }
 
+    [Fact]
+    public void WeakAnd_WritesExplicitDropAllOverridesAndOmitsTheDefault()
+    {
+        const string parameter = "matching.weakand.allowDropAll";
+        var builder = RankingBuilder.WithProfile("hybrid");
+        Assert.True(SerializeRanking(builder.WeakAnd(allowDropAll: true)).GetProperty(parameter).GetBoolean());
+        Assert.False(SerializeRanking(builder.WeakAnd(allowDropAll: false)).GetProperty(parameter).GetBoolean());
+        Assert.False(SerializeRanking(builder.WeakAnd(stopwordLimit: .6)).TryGetProperty(parameter, out _));
+
+        static JsonElement SerializeRanking(RankingBuilder builder) =>
+            JsonSerializer.SerializeToElement(new VespaSearchRequest().WithRanking(builder),
+                VespaProtocolJsonContext.Default.VespaSearchRequest).GetProperty("ranking");
+    }
+
     // --- Profile ---
 
     [Fact]
@@ -590,6 +604,63 @@ public class RankingBuilderTests
         Assert.Throws<ArgumentOutOfRangeException>("targetHitsMaxAdjustmentFactor", () => builder.NearestNeighborMatching(targetHitsMaxAdjustmentFactor: .99));
         Assert.Throws<ArgumentException>("filterFirstExploration", () => builder.NearestNeighborMatching(filterFirstExploration: .01));
         Assert.Throws<ArgumentException>("filterFirstThreshold", () => builder.NearestNeighborMatching(filterFirstThreshold: .4));
+    }
+
+    [Fact]
+    public void AnnTimeBudget_SerializesAsWholeMilliseconds()
+    {
+        var request = new VespaSearchRequest().WithRanking(RankingBuilder.WithProfile("semantic")
+            .AnnTimeBudget(TimeSpan.FromTicks(255_000))
+            .NearestNeighborMatching(postFilterThreshold: .9));
+        var json = JsonSerializer.SerializeToElement(request, VespaProtocolJsonContext.Default.VespaSearchRequest);
+        var ranking = json.GetProperty("ranking");
+
+        Assert.Equal("25ms", ranking.GetProperty("matching.anntimebudget").GetString());
+        Assert.Equal(.9, ranking.GetProperty("matching.postFilterThreshold").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(9_999)]
+    public void AnnTimeBudget_RejectsLessThanOneMillisecond(long ticks)
+    {
+        var builder = RankingBuilder.Create();
+        Assert.Throws<ArgumentOutOfRangeException>("budget", () => builder.AnnTimeBudget(TimeSpan.FromTicks(ticks)));
+    }
+
+    [Fact]
+    public void AnnTimeout_SerializesVespaOverridesAndOmitsUnsetValues()
+    {
+        const string enable = "matching.anntimeout.enable";
+        const string factor = "matching.anntimeout.factor";
+        var builder = RankingBuilder.WithProfile("semantic");
+        var unset = SerializeRanking(builder);
+        Assert.False(unset.TryGetProperty(enable, out _));
+        Assert.False(unset.TryGetProperty(factor, out _));
+
+        var enabled = SerializeRanking(builder.AnnTimeout(factor: .5));
+        Assert.True(enabled.GetProperty(enable).GetBoolean());
+        Assert.Equal(.5, enabled.GetProperty(factor).GetDouble());
+
+        var disabled = SerializeRanking(builder.AnnTimeout(enable: false));
+        Assert.False(disabled.GetProperty(enable).GetBoolean());
+        Assert.False(disabled.TryGetProperty(factor, out _));
+
+        static JsonElement SerializeRanking(RankingBuilder builder) =>
+            JsonSerializer.SerializeToElement(new VespaSearchRequest().WithRanking(builder),
+                VespaProtocolJsonContext.Default.VespaSearchRequest).GetProperty("ranking");
+    }
+
+    [Theory]
+    [InlineData(-.01)]
+    [InlineData(1.01)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void AnnTimeout_RejectsFactorOutsideUnitInterval(double factor)
+    {
+        var builder = RankingBuilder.Create();
+        Assert.Throws<ArgumentOutOfRangeException>("factor", () => builder.AnnTimeout(factor: factor));
     }
 
     [Fact]

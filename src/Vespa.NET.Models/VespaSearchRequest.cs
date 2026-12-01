@@ -506,6 +506,18 @@ public sealed record RankingConfig
     [JsonPropertyName("matching.targetHitsMaxAdjustmentFactor")]
     public double? MatchingTargetHitsMaxAdjustmentFactor { get; init; }
 
+    /// <summary>Time budget per approximate nearest-neighbor search, including the unit (for example, <c>25ms</c>).</summary>
+    [JsonPropertyName("matching.anntimebudget")]
+    public string? MatchingAnnTimeBudget { get; init; }
+
+    /// <summary>Enables the adaptive timeout for approximate nearest-neighbor search.</summary>
+    [JsonPropertyName("matching.anntimeout.enable")]
+    public bool? MatchingAnnTimeoutEnable { get; init; }
+
+    /// <summary>Fraction of the soft timeout allocated to approximate nearest-neighbor search (0.0–1.0).</summary>
+    [JsonPropertyName("matching.anntimeout.factor")]
+    public double? MatchingAnnTimeoutFactor { get; init; }
+
     /// <summary>Maximum normalized document frequency for a term to participate in weakAnd matching.</summary>
     [JsonPropertyName("matching.weakand.stopwordLimit")]
     public double? WeakAndStopwordLimit { get; init; }
@@ -513,6 +525,10 @@ public sealed record RankingConfig
     /// <summary>Normalized document frequency used to derive the weakAnd score threshold.</summary>
     [JsonPropertyName("matching.weakand.adjustTarget")]
     public double? WeakAndAdjustTarget { get; init; }
+
+    /// <summary>Allows weakAnd to drop every query term when all terms are stopwords.</summary>
+    [JsonPropertyName("matching.weakand.allowDropAll")]
+    public bool? WeakAndAllowDropAll { get; init; }
 
     // ── Significance ─────────────────────────────────────────────────────
 

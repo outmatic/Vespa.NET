@@ -32,6 +32,8 @@ public sealed class RankProfileBuilderE2ETests
             .WithRankProfile<Article>("hybrid-score", profile => profile
                 .Inherits("default", "boost-functions")
                 .FirstPhase(profile.Bm25(article => article.Title) + profile.Closeness(article => article.Embedding)))
+            .WithRankProfile<Article>("prune-common", profile => profile.Inherits("hybrid-score")
+                .WeakAnd(stopwordLimit: .5, allowDropAll: true))
             .WithRankProfile<Article>("second", profile => profile.Inherits("hybrid-score")
                 .SecondPhase(RankExpression.Call("boost", 2) + 10, rerankCount: 10))
             .WithRankProfile<Article>("bounded", profile => profile.Inherits("second")
@@ -60,11 +62,12 @@ public sealed class RankProfileBuilderE2ETests
             Assert.Equal(expectedVersion, await client.GetVersionAsync(token));
 
         const string term = "ranking";
+        const string commonTerm = "commonplace";
         const string queryTensor = "query_vector_embedding";
         var embedding = VespaTensor.FromDenseValues([1f, 2f]);
         var put = await client.Documents.PutAsync("one", new Article
         {
-            Title = term,
+            Title = term + " " + commonTerm,
             Popularity = 21,
             Embedding = embedding
         }, cancellationToken: token);
@@ -101,8 +104,8 @@ public sealed class RankProfileBuilderE2ETests
 
         Assert.True((await client.Documents.PutAsync("excluded", new Article
         {
-            Title = term,
-            Embedding = embedding
+            Title = term + " " + commonTerm,
+            Embedding = VespaTensor.FromDenseValues([9f, 10f])
         }, cancellationToken: token)).IsSuccess);
         var visibility = YqlBuilder<Article>.Select().Limit(0).ToSearchRequest();
         while ((await client.Search.SearchAsync<Article>(visibility, cancellationToken: token)).Root.Fields?.TotalCount != 2)
@@ -128,6 +131,42 @@ public sealed class RankProfileBuilderE2ETests
         var postFilterOnly = filterRequest.WithRanking(RankingBuilder.WithProfile("hybrid-score")
             .NearestNeighborMatching(postFilterThreshold: .4));
         Assert.Equal("one", (await SearchForHitAsync(postFilterOnly)).Id);
+
+        if (version is not null && version >= new Version(8, 684, 9))
+        {
+            var nativeBudget = filterRequest.WithParameter("ranking.matching.anntimebudget", "1000ms");
+            var typedBudget = filterRequest.WithRanking(RankingBuilder.WithProfile("hybrid-score")
+                .AnnTimeBudget(TimeSpan.FromSeconds(1)));
+            Assert.Equal((await SearchForHitAsync(nativeBudget)).Relevance, (await SearchForHitAsync(typedBudget)).Relevance);
+        }
+
+        void CommonTerms(TypedYqlWhereClause<Article> where) => where.WeakAnd(weak => weak
+            .Field(article => article.Title).Contains(term)
+            .Field(article => article.Title).Contains(commonTerm));
+
+        var weakAnd = YqlBuilder<Article>.Select().Where(CommonTerms);
+        var profilePruned = VectorRequest(weakAnd, "prune-common");
+        var requestPruned = profilePruned.WithRanking(RankingBuilder.WithProfile("hybrid-score")
+            .WeakAnd(stopwordLimit: .5, allowDropAll: true));
+        var retained = profilePruned.WithRanking(RankingBuilder.WithProfile("prune-common")
+            .WeakAnd(allowDropAll: false));
+        await AssertWeakAndHitsAsync(profilePruned, 0);
+        await AssertWeakAndHitsAsync(requestPruned, 0);
+        await AssertWeakAndHitsAsync(retained, 2);
+
+        var withVectorFallback = YqlBuilder<Article>.Select().Where(where => where.AnyOf(CommonTerms,
+            nearest => nearest.NearestNeighbor(article => article.Embedding, queryTensor,
+                mode: NearestNeighborMode.Exact, distanceThreshold: 0.1, totalTargetHits: 1)));
+        Assert.Equal("one", (await SearchForHitAsync(VectorRequest(withVectorFallback, "prune-common"))).Id);
+
+        async Task AssertWeakAndHitsAsync(VespaSearchRequest request, int expected)
+        {
+            var result = await client.Search.SearchAsync<Article>(request.WithTimeout(TimeSpan.FromSeconds(10)),
+                cancellationToken: token);
+            Assert.Empty(result.Root.Errors ?? []);
+            Assert.True(result.Root.Coverage?.Full);
+            Assert.Equal(expected, result.Root.Children.Count);
+        }
 
         VespaSearchRequest VectorRequest(YqlBuilder<Article> query, string profile) =>
             query.ToSearchRequest().WithRankProfile(profile).WithQueryTensor(queryTensor, embedding);

@@ -19,6 +19,7 @@ public sealed class RankProfileBuilder<T> where T : class
     private string? _summaryFeatures;
     private RankMatchPhase? _matchPhase;
     private RankKeepCount? _keepRankCount;
+    private RankWeakAnd? _weakAnd;
     private double? _firstPhaseRankScoreDropLimit;
     private double? _secondPhaseRankScoreDropLimit;
     private double? _globalPhaseRankScoreDropLimit;
@@ -84,6 +85,17 @@ public sealed class RankProfileBuilder<T> where T : class
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         _keepRankCount = new(count, isTotal);
+
+        return this;
+    }
+
+    /// <summary>Configures weakAnd term and score pruning for this rank profile.</summary>
+    /// <remarks>Both frequencies are normalized from 0 to 1. Omitted values inherit Vespa's settings.</remarks>
+    public RankProfileBuilder<T> WeakAnd(double? stopwordLimit = null, double? adjustTarget = null, bool? allowDropAll = null)
+    {
+        _weakAnd = stopwordLimit is null && adjustTarget is null && allowDropAll is null
+            ? null
+            : new(stopwordLimit, adjustTarget, allowDropAll);
 
         return this;
     }
@@ -224,6 +236,7 @@ public sealed class RankProfileBuilder<T> where T : class
             SummaryFeatures = _summaryFeatures,
             MatchPhase = _matchPhase,
             KeepRankCount = _keepRankCount,
+            WeakAnd = _weakAnd,
             FirstPhaseRankScoreDropLimit = _firstPhaseRankScoreDropLimit,
             SecondPhaseRankScoreDropLimit = _secondPhaseRankScoreDropLimit,
             GlobalPhaseRankScoreDropLimit = _globalPhaseRankScoreDropLimit

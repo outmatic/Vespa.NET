@@ -92,6 +92,8 @@ Persist a matching budget with `MatchPhase(p => p.Popularity, maxHits: 400, dire
 
 For budgets across content nodes, use `totalMaxHits:` in `MatchPhase` on Vespa 8.657.27 or later and `TotalKeepRankCount` on Vespa 8.650.16 or later. Generated packages declare the required minimum for the options you use. If you supply your own `services.xml`, declare the minimum there. [Package configuration](schema.md#minimum-server-version)
 
+Use `profile.WeakAnd(stopwordLimit: 0.6, allowDropAll: true)` to let a hybrid query skip its lexical branch when every term is a stopword. Combine `weakAnd` with an independent retrieval operator such as `nearestNeighbor` in an OR expression. On a lexical-only query this setting can leave you with zero hits. Use the same named arguments on `RankingBuilder.WeakAnd` for one request. Set `allowDropAll: false` on the request to override an enabled profile. [WeakAnd settings](https://docs.vespa.ai/en/reference/schemas/schemas.html#weakand)
+
 ### Rank Profile Options
 
 | Property | Description |
@@ -126,7 +128,9 @@ For budgets across content nodes, use `totalMaxHits:` in `MatchPhase` on Vespa 8
 | `.GlobalPhaseRankScoreDropLimit(x)` | Global-phase score drop limit |
 | `.Matching(numThreadsPerSearch)` | Matching thread configuration |
 | `.NearestNeighborMatching(...)` | HNSW pre- and post-filtering, exploration, and candidate adjustment |
-| `.WeakAnd(stopwordLimit, adjustTarget)` | Optional weakAnd term and score pruning using normalized document frequencies from 0 to 1 |
+| `.AnnTimeBudget(TimeSpan)` | Time budget per approximate nearest-neighbor operator (Vespa 8.684.9+) |
+| `.AnnTimeout(enable, factor)` | Adaptive timeout shared by approximate nearest-neighbor operators (Vespa 8.696.20+) |
+| `.WeakAnd(...)` | Term and score pruning using normalized document frequencies from 0 to 1, with an optional `allowDropAll` override |
 
 ### Filtered nearest-neighbor queries
 
@@ -139,3 +143,7 @@ var tuned = request.WithRanking(RankingBuilder.WithProfile("semantic")
 ```
 
 Set `filterFirstThreshold` and `filterFirstExploration` together. Vespa sends both settings to the content nodes when it receives the threshold. Providing both values keeps the exploration setting explicit. Check recall and latency with representative filters before adopting a preset. [Matching parameters](https://docs.vespa.ai/en/reference/api/query.html#ranking-matching)
+
+Use `.AnnTimeBudget(TimeSpan.FromMilliseconds(25))` to give each approximate nearest-neighbor operator up to 25 milliseconds. The builder requires at least one millisecond and rounds fractional milliseconds down. If an operator reaches its budget, Vespa returns the best candidates found so far without marking search coverage as degraded. Omit the call to leave the budget unset. [ANN time budget](https://docs.vespa.ai/en/reference/api/query.html#ranking.matching.anntimebudget)
+
+Use `.AnnTimeout(factor: 0.5)` to give ANN half of the soft timeout calculated by Vespa. If the query has several ANN operators, Vespa divides that time between them. The adaptive timeout requires soft timeout to be enabled. When it fires, the response exposes `Root.Coverage.Degraded.AnnTimeout`. Omit the call to inherit Vespa's behavior. Vespa 8.709.26 and later enable the adaptive timeout by default with a factor of 0.9. [Adaptive ANN timeout](https://docs.vespa.ai/en/reference/api/query.html#ranking.matching.anntimeout.enable)

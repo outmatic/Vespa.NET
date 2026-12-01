@@ -108,6 +108,32 @@ public class RankProfileBuilderTests
     }
 
     [Fact]
+    public void WeakAnd_UsesInvariantFrequenciesAndWritesExplicitFalse()
+    {
+        var options = new ApplicationPackageOptions()
+            .WithRankProfile<RankedArticle>("pruned", p => p.WeakAnd(.6, .01, allowDropAll: false))
+            .WithRankProfile<RankedArticle>("inherited", p => p.Inherits("pruned").WeakAnd());
+
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
+            var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+            Assert.Contains("weakand {\n            stopword-limit: 0.6\n            adjust-target: 0.01\n            allow-drop-all: false\n", schema);
+            Assert.Single(schema.Split("weakand {").Skip(1));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("stopwordLimit", () =>
+            new ApplicationPackageOptions().WithRankProfile<RankedArticle>("invalid", p => p.WeakAnd(stopwordLimit: -1)));
+        Assert.Throws<ArgumentOutOfRangeException>("adjustTarget", () =>
+            new ApplicationPackageOptions().WithRankProfile<RankedArticle>("invalid", p => p.WeakAnd(adjustTarget: double.NaN)));
+    }
+
+    [Fact]
     public void MatchPhaseAndTotalKeepRankCount_PersistBudgetsAndMappedAttribute()
     {
         var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("bounded", profile => profile

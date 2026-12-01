@@ -8,6 +8,28 @@ internal sealed record RankMatchPhase(string Attribute, int MaxHits, bool IsTota
 
 internal sealed record RankKeepCount(int Count, bool IsTotal);
 
+internal sealed record RankWeakAnd
+{
+    public RankWeakAnd(double? stopwordLimit, double? adjustTarget, bool? allowDropAll)
+    {
+        ValidateFrequency(stopwordLimit, nameof(stopwordLimit));
+        ValidateFrequency(adjustTarget, nameof(adjustTarget));
+        StopwordLimit = stopwordLimit;
+        AdjustTarget = adjustTarget;
+        AllowDropAll = allowDropAll;
+    }
+
+    public double? StopwordLimit { get; }
+    public double? AdjustTarget { get; }
+    public bool? AllowDropAll { get; }
+
+    private static void ValidateFrequency(double? value, string paramName)
+    {
+        if (value is { } frequency && !(frequency is >= 0 and <= 1))
+            throw new ArgumentOutOfRangeException(paramName, "Use a value between 0 and 1.");
+    }
+}
+
 internal sealed record RankProfileDefinition(
     string Name,
     string? Inherits,
@@ -27,6 +49,7 @@ internal sealed record RankProfileDefinition(
     public string? SummaryFeatures { get; init; }
     public RankMatchPhase? MatchPhase { get; init; }
     public RankKeepCount? KeepRankCount { get; init; }
+    public RankWeakAnd? WeakAnd { get; init; }
     public double? FirstPhaseRankScoreDropLimit { get; init; }
     public double? SecondPhaseRankScoreDropLimit { get; init; }
     public double? GlobalPhaseRankScoreDropLimit { get; init; }
