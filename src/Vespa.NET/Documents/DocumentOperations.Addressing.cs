@@ -1,4 +1,3 @@
-using System.Globalization;
 using Vespa.Models;
 
 namespace Vespa.Documents;
@@ -23,7 +22,7 @@ public sealed partial class DocumentOperations
         string? fieldSet = null,
         DocumentRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
-        => GetByAddressingAsync<T>("number", number.ToString(CultureInfo.InvariantCulture), localId, documentType, @namespace, fieldSet, requestOptions, cancellationToken);
+        => GetByAddressingAsync<T>("number", FormatDocumentNumber(number), localId, documentType, @namespace, fieldSet, requestOptions, cancellationToken);
 
     public Task<VespaResponse> PutByGroupAsync<T>(
         string group,
@@ -47,7 +46,7 @@ public sealed partial class DocumentOperations
         bool create = false,
         DocumentRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
-        => PutByAddressingAsync("number", number.ToString(CultureInfo.InvariantCulture), localId, document, documentType, @namespace, condition, create, requestOptions, cancellationToken);
+        => PutByAddressingAsync("number", FormatDocumentNumber(number), localId, document, documentType, @namespace, condition, create, requestOptions, cancellationToken);
 
     public Task<VespaResponse> UpdateFieldsByGroupAsync(
         string group,
@@ -71,7 +70,7 @@ public sealed partial class DocumentOperations
         string? condition = null,
         DocumentRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default)
-        => UpdateFieldsByAddressingAsync("number", number.ToString(CultureInfo.InvariantCulture), localId, fieldOperations, documentType, @namespace, createIfMissing, condition, requestOptions, cancellationToken);
+        => UpdateFieldsByAddressingAsync("number", FormatDocumentNumber(number), localId, fieldOperations, documentType, @namespace, createIfMissing, condition, requestOptions, cancellationToken);
 
     public Task<VespaResponse> DeleteByGroupAsync(
         string group,
@@ -91,7 +90,7 @@ public sealed partial class DocumentOperations
         string? condition = null,
         DocumentRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default)
-        => DeleteByAddressingAsync("number", number.ToString(CultureInfo.InvariantCulture), localId, documentType, @namespace, condition, requestOptions, cancellationToken);
+        => DeleteByAddressingAsync("number", FormatDocumentNumber(number), localId, documentType, @namespace, condition, requestOptions, cancellationToken);
 
     private async Task<VespaDocument<T>?> GetByAddressingAsync<T>(
         string scheme,

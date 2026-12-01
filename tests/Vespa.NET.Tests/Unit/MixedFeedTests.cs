@@ -11,6 +11,29 @@ namespace Vespa.Tests.Unit;
 
 public sealed partial class MixedFeedTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Feed_WithMalformedFullId_RecordsLocalFailureAndProcessesTheNextDocument(bool mixed)
+    {
+        using var harness = new Harness();
+        const string invalidId = "id:other:other:n=oops:item";
+        var item = new Item { Price = 10 };
+
+        var result = mixed
+            ? await harness.Feed.FeedAsync([FeedOperation.Put(invalidId, item), FeedOperation.Put("item", item)])
+            : await harness.Feed.BulkPutAsync(
+                [new FeedDocument<Item> { Id = invalidId, Fields = item }, new FeedDocument<Item> { Id = "item", Fields = item }],
+                "inventory", "tenant");
+
+        Assert.Equal(1, result.SuccessCount);
+        Assert.Equal(1, result.FailureCount);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(invalidId, error.DocumentId);
+        Assert.Null(error.StatusCode);
+        Assert.Equal("/document/v1/tenant/inventory/docid/item", Assert.Single(harness.Requests).Uri.AbsolutePath);
+    }
+
     [Fact]
     public async Task MixedFeed_ForwardsBodiesConditionsCreateFlagsAndRequestOptions()
     {

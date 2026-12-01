@@ -223,8 +223,10 @@ public class DocumentOperationsTests : IDisposable
     // levels — /docid/{user} would address a *different* document
     [InlineData("id:test:testdoc:g=group1:doc:1", "/document/v1/test/testdoc/group/group1/doc%3A1")]
     [InlineData("id:test:testdoc:n=1234:doc-1", "/document/v1/test/testdoc/number/1234/doc-1")]
+    [InlineData("id:test:testdoc:n=9223372036854775807:doc-1", "/document/v1/test/testdoc/number/9223372036854775807/doc-1")]
     // Bare IDs that merely contain "::" are not full Vespa IDs and must not be truncated
     [InlineData("a::b", "/document/v1/test/testdoc/docid/a%3A%3Ab")]
+    [InlineData("id:short", "/document/v1/test/testdoc/docid/id%3Ashort")]
     public async Task GetAsync_NormalizesId_WithoutCorruptingUserPart(string docId, string expectedUrl)
     {
         SetupGetSuccessResponse(new VespaDocument<TestDocument>
@@ -236,6 +238,32 @@ public class DocumentOperationsTests : IDisposable
         await _documentOps.GetAsync<TestDocument>(docId, "testdoc");
 
         VerifyHttpCall(HttpMethod.Get, expectedUrl);
+    }
+
+    [Theory]
+    [InlineData("id:other:other:n=oops:doc-1")]
+    [InlineData("id:test:testdoc:n=9223372036854775808:doc-1")]
+    [InlineData("id:test:testdoc:n=-1:doc-1")]
+    [InlineData("id:test:testdoc:g=:doc-1")]
+    [InlineData("id::testdoc::doc-1")]
+    public async Task Crud_WithMalformedFullId_SendsNoRequest(string id)
+    {
+        var fields = new Dictionary<string, FieldOperation> { ["name"] = FieldOp.Assign("name") };
+
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.GetAsync<TestDocument>(id, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.PutAsync(id, new TestDocument(), "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.UpdateFieldsAsync(id, fields, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.DeleteAsync(id, "testdoc"));
+        Assert.Empty(_mockHandler.Invocations);
+    }
+
+    [Fact]
+    public void NumericAddresses_RejectNegativeNumbersLocally()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("number", () => { _ = _documentOps.GetByNumberAsync<TestDocument>(-1, "doc-1", "testdoc"); });
+        Assert.Throws<ArgumentOutOfRangeException>("options", () => _documentOps.VisitAsync<TestDocument>("testdoc", options: new() { Number = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>("requestOptions", () => { _ = _documentOps.DeleteBySelectionAsync("true", "testdoc", requestOptions: new() { Number = -1 }); });
+        Assert.Empty(_mockHandler.Invocations);
     }
 
     [Theory]

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Vespa.Models;
 
@@ -57,7 +58,8 @@ public static class VespaDocumentId
         {
             if (keyValue.StartsWith("g=", StringComparison.Ordinal) && keyValue.Length > 2)
                 group = keyValue[2..];
-            else if (keyValue.StartsWith("n=", StringComparison.Ordinal) && long.TryParse(keyValue[2..], out var n))
+            else if (keyValue.StartsWith("n=", StringComparison.Ordinal) &&
+                long.TryParse(keyValue.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
                 number = n;
             else
                 return false;

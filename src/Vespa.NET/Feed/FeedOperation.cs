@@ -157,7 +157,7 @@ public abstract class FeedOperation
 
         return VespaDocumentId.TryParse(Id, out var parts)
             ? new(ns, DocumentType, parts.Group, parts.Number, parts.UserSpecified)
-            : new(ns, DocumentType, null, null, VespaDocumentId.GetUserSpecified(Id));
+            : new(ns, DocumentType, null, null, Id);
     }
 
     private static (string DocumentType, string? Namespace) ResolveTarget<T>(string? documentType, string? @namespace) where T : class

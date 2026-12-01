@@ -34,7 +34,7 @@ public sealed partial class DocumentOperations
 
         return group is not null
             ? $"{prefix}/group/{Uri.EscapeDataString(group)}"
-            : string.Create(CultureInfo.InvariantCulture, $"{prefix}/number/{number}");
+            : $"{prefix}/number/{FormatDocumentNumber(number!.Value, optionsParameter)}";
     }
 
     /// <summary>
@@ -43,7 +43,7 @@ public sealed partial class DocumentOperations
     /// selectors route to the <c>group/…</c>/<c>number/…</c> path levels, and a namespace
     /// or document type differing from the operation's target throws
     /// <see cref="ArgumentException"/> instead of silently re-targeting another document.
-    /// Bare IDs pass through unchanged.
+    /// Bare IDs pass through unchanged. Malformed full IDs are rejected.
     /// </summary>
     private (string Namespace, string Url) BuildDocIdUrl(
         string documentType,
@@ -70,14 +70,26 @@ public sealed partial class DocumentOperations
             path = parts switch
             {
                 { Group: not null } => $"{prefix}/group/{Uri.EscapeDataString(parts.Group)}/{Uri.EscapeDataString(parts.UserSpecified)}",
-                { Number: not null } => $"{prefix}/number/{parts.Number}/{Uri.EscapeDataString(parts.UserSpecified)}",
+                { Number: { } number } => $"{prefix}/number/{number.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(parts.UserSpecified)}",
                 _ => $"{prefix}/docid/{Uri.EscapeDataString(parts.UserSpecified)}"
             };
         }
         else
-            path = $"{prefix}/docid/{Uri.EscapeDataString(VespaDocumentId.GetUserSpecified(documentId))}";
+        {
+            if (VespaDocumentId.GetUserSpecified(documentId) != documentId)
+                throw new ArgumentException($"'{documentId}' is not a valid full Vespa document ID.", nameof(documentId));
+
+            path = $"{prefix}/docid/{Uri.EscapeDataString(documentId)}";
+        }
 
         return (ns, BuildUrl(path, requestOptions, extraParams));
+    }
+
+    private static string FormatDocumentNumber(long number, string parameterName = "number")
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(number, parameterName);
+
+        return number.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string BuildUrl(string basePath, DocumentRequestOptions? requestOptions, params (string Key, string? Value)[] queryParams)
