@@ -24,7 +24,7 @@ var yql = YqlBuilder<Product>
 var yql2 = YqlBuilder<Product>
     .Select(p => p.Name, p => p.Price)
     .Where(w => w.Field(p => p.Price).GreaterThan(10)
-                 .And(sub => sub.Field(p => p.Name).Contains("laptop")))
+                 .Field(p => p.Name).Contains("laptop"))
     .OrderBy(p => p.Price, SortDirection.Descending)
     .Build();
 ```
@@ -87,6 +87,8 @@ Vespa recommends `string` for new schemas. If an application needs exact hostnam
 ## Clause-Level Predicates
 
 Vespa added `totalTargetHits` in different releases for each operator: 8.639.59 for `nearestNeighbor`, 8.640.27 for `weakAnd` and 8.664.22 for `wand`. Use `targetHits` for a per-node target. [Nearest-neighbor support](https://github.com/vespa-engine/vespa/pull/35803) · [WeakAnd support](https://github.com/vespa-engine/vespa/pull/35815) · [Wand support](https://github.com/vespa-engine/vespa/pull/36233)
+
+For `nearestNeighbor`, check the per-node `minTargetHits` floor when tuning a small `totalTargetHits`. On servers that apply the current default floor of 100, a smaller total can still target 100 candidates per node. Set `minTargetHits` no higher than `totalTargetHits` to override the floor, and use `Limit` to control the response size. [Nearest-neighbor annotations](https://docs.vespa.ai/en/reference/querying/yql.html#mintargethits)
 
 | Method | YQL Output |
 |---|---|

@@ -360,6 +360,10 @@ Rebuild callers of these builder methods, including calls that omit the directio
 
 `UserInput` adds the optional `totalTargetHits` argument to both typed and untyped YQL clauses. Existing calls can omit it. Rebuild callers and use a lambda if you previously bound the method to a delegate with the old parameter list. [YQL builder](yql-builder.md#clause-level-predicates)
 
+## Typed YQL field chains
+
+On `YqlBuilder<T>`, `Field(...)` returns a field builder whose predicates return the typed clause. Rebuild callers and use `var` if you previously declared the field builder as `YqlFieldClause`. Use `.Field(p => p.OtherProperty)` directly after a predicate. Use the non-generic `YqlBuilder` for code that explicitly works with `YqlWhereClause`. [YQL builder](yql-builder.md#typed-builder)
+
 ## Term annotations
 
 `ContainsAnnotated` takes a `YqlTermAnnotations` object. Move options such as `filter: true, stem: false` to `new() { Filter = true, Stem = false }`. Use `Contains(value)` for an unannotated term. Pass a nonblank term and a non-null options object to `ContainsAnnotated`. Rebuild callers of the former signature.

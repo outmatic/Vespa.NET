@@ -7,6 +7,22 @@ namespace Vespa.Tests.Unit;
 public sealed class YqlNestedCompositionTests
 {
     [Fact]
+    public void TypedFieldPredicates_KeepTheModelThroughChaining()
+    {
+        var yql = YqlBuilder<CatalogItem>.Select()
+            .Where(where => where.Field(item => item.Category).Contains("books")
+                .Field("price").LessThan(30)
+                .Field(item => item.Price).GreaterThan(10)
+                .Or(group => group.And(branch => branch.Field(item => item.Category).Contains("music")
+                    .Field(item => item.Price).LessThan(20))))
+            .Build();
+
+        Assert.Equal(
+            """select * from catalog where (category_name contains "books" and price < 30 and price > 10) or (category_name contains "music" and price < 20)""",
+            yql);
+    }
+
+    [Fact]
     public void TypedNestedCallbacks_PreserveMappedFieldsEscapingAndUserQueryBinding()
     {
         const string userText = "one \"quoted\" term";

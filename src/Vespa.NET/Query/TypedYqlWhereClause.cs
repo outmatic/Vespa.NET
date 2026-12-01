@@ -13,11 +13,12 @@ public sealed class TypedYqlWhereClause<T>(YqlWhereClause inner) where T : class
     /// Start a predicate whose field name is resolved from <c>[VespaField]</c> on the
     /// selected property (falls back to the property name).
     /// </summary>
-    public YqlFieldClause Field(Expression<Func<T, object?>> selector)
-        => inner.Field(selector);
+    public YqlFieldClause<TypedYqlWhereClause<T>> Field(Expression<Func<T, object?>> selector)
+        => Field(VespaDocumentMeta.FieldName(selector));
 
     /// <summary>Start a predicate on the named field.</summary>
-    public YqlFieldClause Field(string fieldName) => inner.Field(fieldName);
+    public YqlFieldClause<TypedYqlWhereClause<T>> Field(string fieldName)
+        => new(YqlIdentifier.Validate(fieldName, nameof(fieldName)), inner, this);
 
     public TypedYqlWhereClause<T> True()
     {
