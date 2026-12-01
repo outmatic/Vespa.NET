@@ -14,13 +14,14 @@ The client targets .NET 8 and .NET 10. The core client and VectorData use Vespa 
 
 - Use the same predicate style for visits, streaming search selections and updates, deletes or copies by selection. Pass existing Vespa selections through `rawSelection:`.
 - Scope selection writes to a group or number on streaming and store-only schemas. Use root selection methods for copies and deletes across namespaces, and `VisitAllJsonlAsync` for root exports. [Document operations](docs/document-operations.md#group-number-and-root-addressing)
-- Request fields with `DocumentFieldSet` and pass read or write options alongside the operation. Public methods on `DocumentOperationsExtensions` went from 37 to 35 (**5% fewer**) compared with 3.1.1. The `Get*` overloads went from 10 to 5 (**50% fewer**).
+- Persist checkpoints from `VisitJsonlEventsAsync` or `VisitAllJsonlEventsAsync` to resume a streamed export. Malformed full IDs fail before any request is sent. [JSONL visits](docs/document-operations.md#resume-a-jsonl-visit)
+- Request fields with `DocumentFieldSet` and pass read or write options alongside the operation. The `Get*` overloads went from 10 in 3.1.1 to 5 (**50% fewer**).
 - Use the same condition pattern for mixed feed operations and homogeneous batches. `DocumentCondition.FormatLiteral` formats values for native Vespa selectors, including decimals on hosts that use a comma as the decimal separator. [Document operations](docs/document-operations.md) · [Feed](docs/feed.md)
 
 #### Search, deployment and adapters
 
 - Derive search requests and ranking configurations with `with`. Fluent request helpers return a new request, so pagination and ranking overrides can share a base request. [Migration guide](docs/migration-4.0.md#search-requests-and-ranking)
-- Configure score cutoffs and multiple parents in generated rank profiles. Use `NearestNeighborMatching` to tune filters and exploration for an approximate nearest-neighbor request. [Ranking](docs/ranking.md)
+- Configure score cutoffs, matching budgets, first-phase score retention and multiple parents in generated rank profiles. Use `NearestNeighborMatching` to tune filters and exploration for an approximate nearest-neighbor request. [Ranking](docs/ranking.md)
 - Generate named document summaries from model properties with `WithDocumentSummary<T>`. Select a summary per search with `PresentationSummary`. [Schema generation](docs/schema.md#document-summaries)
 - Choose sort direction, nearest-neighbor execution mode and tensor update operations with enums. Use `YqlTermAnnotations` to set term options by name. Grouping supports continuation with an inline expression or the request's `Select` property. [Search](docs/search.md) · [Grouping](docs/grouping.md)
 - Generated application packages report conflicting schema struct names before deployment. Set the minimum Vespa version for a package when it uses features that need a newer server. [Schema generation](docs/schema.md)

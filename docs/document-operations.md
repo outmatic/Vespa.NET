@@ -213,6 +213,8 @@ await client.Documents.UpdateFieldsAsync(product.Id, new Dictionary<string, Fiel
 
 Every CRUD verb has matching `...ByGroupAsync` and `...ByNumberAsync` variants that use Vespa's group/number document-ID modifiers instead of a plain document ID.
 
+Pass full IDs in the form `id:namespace:type:location:user-id`. The namespace and type must match the request target. A malformed full ID fails before any request is sent. Numeric group IDs use the range `0` through `long.MaxValue`. In a built-in feed, a malformed full ID is recorded as a failure for that entry and the remaining entries are processed. [Vespa document IDs](https://docs.vespa.ai/en/schemas/documents.html#id-scheme)
+
 ```csharp
 // Read
 await client.Documents.GetByGroupAsync<Product>(
@@ -527,6 +529,27 @@ await foreach (var doc in client.Documents.VisitJsonlAsync<Product>(
 ```
 
 Use `VisitAllJsonlAsync<T>(cluster: "content")` to stream across namespaces and document types. Choose a result model compatible with the selected fields, or use `VisitAllJsonlAsync<TResult, TFilter>` with a lambda to limit the visit to the filter model's exact document type.
+
+#### Resume a JSONL visit
+
+Use `VisitJsonlEventsAsync` or `VisitAllJsonlEventsAsync` to receive checkpoints alongside documents. Save each checkpoint after the preceding documents have been written to your destination. On restart, pass its opaque token with the same target, selection and visit options. If the destination was updated after the last saved checkpoint, some documents can arrive again. [JSONL continuation](https://docs.vespa.ai/en/reference/api/document-v1.html#json-lines)
+
+```csharp
+var checkpoint = await LoadCheckpointAsync(); // Returns VisitJsonlCheckpoint?
+if (checkpoint is { IsComplete: true })
+    return;
+
+await foreach (var item in client.Documents.VisitJsonlEventsAsync<Product>(
+    rawSelection: "product.price > 100", continuation: checkpoint?.Continuation))
+{
+    if (item.Document is { } document)
+        await WriteDocumentAsync(document);
+    if (item.Checkpoint is { } progress)
+        await SaveCheckpointAsync(progress);
+}
+```
+
+The final checkpoint has `IsComplete` set and no continuation token. The client yields it after validating the end of the stream.
 
 Selection-based update/delete/copy operations also require a readable response with `documentCount`. A malformed or interrupted response throws instead of treating a missing continuation as successful completion. The server may already have applied part of the operation; the client does not automatically repeat it.
 

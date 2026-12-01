@@ -88,6 +88,10 @@ Use `SecondPhase(..., totalRerankCount: n)` to set the budget across the content
 
 Use `Inherits("default", "shared_functions")` to compose settings from multiple rank profiles. Give the parents compatible definitions. Use `RankScoreDropLimits(firstPhase: 0.1, globalPhase: 0.5)` to set score cutoffs in the schema. The cutoffs can also apply to expressions inherited from a parent. [Rank profiles](https://docs.vespa.ai/en/reference/schemas/schemas.html#rank-profile)
 
+Persist a matching budget with `MatchPhase(p => p.Popularity, maxHits: 400, direction: SortDirection.Descending)`. Select a single-value numeric attribute with `FastSearch = true`. Use `KeepRankCount(250)` to specify how many first-phase scores Vespa keeps per content node. Both counts must be positive. [Match phase](https://docs.vespa.ai/en/reference/schemas/schemas.html#match-phase) · [First phase](https://docs.vespa.ai/en/reference/schemas/schemas.html#first-phase)
+
+For budgets across content nodes, use `totalMaxHits:` in `MatchPhase` on Vespa 8.657.27 or later and `TotalKeepRankCount` on Vespa 8.650.16 or later. Generated packages declare the required minimum for the options you use. If you supply your own `services.xml`, declare the minimum there. [Package configuration](schema.md#minimum-server-version)
+
 ### Rank Profile Options
 
 | Property | Description |

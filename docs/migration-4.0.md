@@ -8,7 +8,7 @@ Rebuild applications and libraries that call changed methods, even if they relie
 
 The server baseline for the core client and VectorData is Vespa 8.640.27. The nearest-neighbor helper uses `totalTargetHits` with `nearestNeighbor`, and VectorData hybrid search also uses it with `weakAnd`. Core and VectorData integration checks used self-managed Vespa 8.640.27 and 8.788.13.
 
-Individual server features can require a newer release. A total second-phase rerank count in a rank profile requires 8.650.16, `totalTargetHits` with `wand` requires 8.664.22, and the ANN time budget requires 8.684.9. [Ranking](ranking.md#code-first-rank-profiles) · [YQL builder](yql-builder.md#clause-level-predicates) · [Search](search.md)
+Individual server features can require a newer release. Total first-phase keep and second-phase rerank counts in a rank profile require 8.650.16. A total match-phase hit limit requires 8.657.27. `totalTargetHits` with `wand` requires 8.664.22, and the ANN time budget requires 8.684.9. [Ranking](ranking.md#code-first-rank-profiles) · [YQL builder](yql-builder.md#clause-level-predicates) · [Search](search.md)
 
 Use `MinimumRequiredVespaVersion` to have Vespa check the requirement when deploying a generated package. `GetVersionAsync` reports the version of the service that answers. During a rolling upgrade, choose feature requirements based on the oldest service that can handle the operation. [Package configuration](schema.md#minimum-server-version) · [Vespa State API](https://docs.vespa.ai/en/reference/api/state-v1.html)
 
@@ -39,6 +39,8 @@ Omitting both arguments makes the write unconditional. Explicit `condition: null
 Use named arguments for conditions. `PutAsync(id, product, "product.price > 0")` selects the explicit-target instance method and treats the string as `documentType`. It now throws `ArgumentException` naming `documentType` before sending any HTTP request. A positional null or default in that slot also selects the document-type argument and fails local argument validation.
 
 The same document-type validation applies to reads, writes and feeds. Use names that match `[A-Za-z_][A-Za-z0-9_]*` and avoid the reserved names `true`, `false`, `and`, `or`, `not`, `null` and `id`, ignoring case.
+
+Pass a complete, valid Vespa ID or a bare ID. A malformed string with the full ID structure now fails local validation. A valid full ID must match the operation's namespace and document type. Numeric group IDs must be non-negative. Built-in feeds report malformed full IDs as per-entry errors.
 
 ## Write request options
 
