@@ -353,6 +353,18 @@ public interface IDocumentOperations
         CancellationToken cancellationToken = default
     ) where T : class;
 
+    /// <summary>Streams documents and intermediate checkpoints for a JSONL visit.</summary>
+    /// <remarks>Pass a saved token as <paramref name="continuation"/> with the same target, selection and visit options.</remarks>
+    IAsyncEnumerable<VisitJsonlEvent<T>> VisitJsonlEventsAsync<T>(
+        string documentType,
+        string? selection = null,
+        string? cluster = null,
+        string? @namespace = null,
+        string? continuation = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support JSONL visit checkpoints.");
+
     /// <summary>
     /// Visit a single page of documents. Makes one HTTP request without following
     /// continuation tokens. Persist the returned token after processing the page,
@@ -421,4 +433,14 @@ public interface IDocumentOperations
         VisitOptions? options = null,
         CancellationToken cancellationToken = default) where T : class =>
         throw new NotSupportedException("This document operations implementation does not support root-level JSONL visits.");
+
+    /// <summary>Streams documents and intermediate checkpoints for a root-level JSONL visit.</summary>
+    /// <remarks>Pass a saved token as <paramref name="continuation"/> with the same cluster, selection and visit options.</remarks>
+    IAsyncEnumerable<VisitJsonlEvent<T>> VisitAllJsonlEventsAsync<T>(
+        string cluster,
+        string? selection = null,
+        string? continuation = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support JSONL visit checkpoints.");
 }

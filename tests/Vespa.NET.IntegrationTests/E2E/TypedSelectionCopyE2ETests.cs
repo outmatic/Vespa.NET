@@ -152,10 +152,17 @@ public sealed class TypedSelectionCopyE2ETests
             Source, Destination, p => p.Batch == "root", cancellationToken: ct);
         Assert.Equal(2, rootCopy.DocumentCount);
         List<string> ids = [];
-        await foreach (var doc in documents.VisitAllJsonlAsync<CopyItem, CopyItem>(
+        var completed = false;
+        await foreach (var item in documents.VisitAllJsonlEventsAsync<CopyItem, CopyItem>(
                            Destination, p => p.Batch == "root", cancellationToken: ct))
-            ids.Add(doc.FullId);
+        {
+            if (item.Document is { } doc)
+                ids.Add(doc.FullId);
+            if (item.Checkpoint is { IsComplete: true, PercentFinished: 100 })
+                completed = true;
+        }
         Assert.Equal(new[] { root, otherRoot }.Order(), ids.Order());
+        Assert.True(completed);
 
         var rootDelete = await documents.DeleteAllBySelectionAsync<CopyItem>(
             Source, p => p.Batch == "root", cancellationToken: ct);

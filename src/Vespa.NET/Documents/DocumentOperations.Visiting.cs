@@ -18,11 +18,24 @@ public sealed partial class DocumentOperations
         string? cluster = null,
         string? @namespace = null,
         VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ReadJsonlDocumentsAsync(VisitJsonlEventsAsync<T>(documentType, selection, cluster, @namespace,
+            options: options, cancellationToken: CancellationToken.None), cancellationToken);
+
+    public IAsyncEnumerable<VisitJsonlEvent<T>> VisitJsonlEventsAsync<T>(
+        string documentType,
+        string? selection = null,
+        string? cluster = null,
+        string? @namespace = null,
+        string? continuation = null,
+        VisitOptions? options = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        if (continuation is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(continuation);
 
-        return VisitJsonlCoreAsync<T>(VisitBasePath(documentType, @namespace, options), selection, cluster, options, cancellationToken);
+        return VisitJsonlCoreAsync<T>(VisitBasePath(documentType, @namespace, options), selection, cluster, continuation, options, cancellationToken);
     }
 
     public IAsyncEnumerable<VespaDocument<T>> VisitAsync<T>(
@@ -79,11 +92,22 @@ public sealed partial class DocumentOperations
         string cluster,
         string? selection = null,
         VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        ReadJsonlDocumentsAsync(VisitAllJsonlEventsAsync<T>(cluster, selection,
+            options: options, cancellationToken: CancellationToken.None), cancellationToken);
+
+    public IAsyncEnumerable<VisitJsonlEvent<T>> VisitAllJsonlEventsAsync<T>(
+        string cluster,
+        string? selection = null,
+        string? continuation = null,
+        VisitOptions? options = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ValidateRootVisit(cluster, options);
+        if (continuation is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(continuation);
 
-        return VisitJsonlCoreAsync<T>($"{VespaPaths.DocV1}/", selection, cluster, options, cancellationToken);
+        return VisitJsonlCoreAsync<T>($"{VespaPaths.DocV1}/", selection, cluster, continuation, options, cancellationToken);
     }
 
     private static void ValidateRootVisit(string cluster, VisitOptions? options)
@@ -141,21 +165,30 @@ public sealed partial class DocumentOperations
         while (continuation is not null);
     }
 
+    private static async IAsyncEnumerable<VespaDocument<T>> ReadJsonlDocumentsAsync<T>(
+        IAsyncEnumerable<VisitJsonlEvent<T>> events,
+        [EnumeratorCancellation] CancellationToken cancellationToken) where T : class
+    {
+        await foreach (var item in events.WithCancellation(cancellationToken))
+            if (item.Document is { } document)
+                yield return document;
+    }
+
     /// <summary>
     /// Streams one JSONL visit chunk per HTTP request, auto-resuming on trailing
     /// continuation tokens (a Vespa-side visit timeout ends the stream with a
     /// <c>continuation</c> line that still carries a <c>token</c>). The visit is
     /// complete when the final continuation line has no token.
     /// </summary>
-    private async IAsyncEnumerable<VespaDocument<T>> VisitJsonlCoreAsync<T>(
+    private async IAsyncEnumerable<VisitJsonlEvent<T>> VisitJsonlCoreAsync<T>(
         string basePath,
         string? selection,
         string? cluster,
+        string? continuation,
         VisitOptions? options,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
     {
         var model = VespaJsonModels.Resolve<T>(_options.JsonModels, "JSONL document visits");
-        string? continuation = null;
         do
         {
             var url = BuildVisitUrl(basePath, selection, cluster, options, continuation, stream: true);
@@ -177,7 +210,7 @@ public sealed partial class DocumentOperations
                     $"JSONL visit expected an '{JsonlMediaType}' response but got '{mediaType ?? "(none)"}'. " +
                     "Streamed visits require Vespa 8.593 or newer — use VisitAsync against older versions.");
 
-            var endedWithContinuation = false;
+            VisitJsonlCheckpoint? lastCheckpoint = null;
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var reader = new StreamReader(stream, leaveOpen: true);
@@ -187,21 +220,24 @@ public sealed partial class DocumentOperations
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
-                var (document, isContinuation, nextToken) = ParseJsonlLine(line, model);
-                endedWithContinuation = isContinuation;
-                continuation = nextToken;
+                var item = ParseJsonlLine(line, model);
+                lastCheckpoint = item.Checkpoint;
 
-                if (document is not null)
-                    yield return document;
+                if (item.Document is not null || lastCheckpoint is { IsComplete: false })
+                    yield return item;
             }
 
-            if (!endedWithContinuation)
+            if (lastCheckpoint is not { } checkpoint)
                 throw new VespaException("JSONL visit ended without a final continuation marker; the stream may be incomplete.");
+
+            continuation = checkpoint.Continuation;
+            if (checkpoint.IsComplete)
+                yield return new(null, checkpoint);
         }
         while (continuation is not null);
     }
 
-    private (VespaDocument<T>? Document, bool IsContinuation, string? NextToken) ParseJsonlLine<T>(
+    private VisitJsonlEvent<T> ParseJsonlLine<T>(
         string line, ModelJson<T>? model) where T : class
     {
         JsonDocument json;
@@ -228,28 +264,31 @@ public sealed partial class DocumentOperations
             }
 
             if (root.TryGetProperty(QueryParamContinuation, out var marker))
-                return (null, true, ReadVisitContinuation(marker));
+                return new(null, ReadVisitContinuation(marker));
 
-            return (ParseJsonlDocument(root, model), false, null);
+            return new(ParseJsonlDocument(root, model), null);
         }
     }
 
-    private static string? ReadVisitContinuation(JsonElement marker)
+    private static VisitJsonlCheckpoint ReadVisitContinuation(JsonElement marker)
     {
         if (marker.ValueKind != JsonValueKind.Object)
             throw new VespaException("Invalid JSONL visit continuation: expected an object.");
 
+        double? percentFinished = marker.TryGetProperty("percentFinished", out var percent) &&
+            percent.ValueKind == JsonValueKind.Number && percent.TryGetDouble(out var valueFinished) && valueFinished is >= 0 and <= 100
+            ? valueFinished : null;
+
         if (marker.TryGetProperty("token", out var token) && token.ValueKind != JsonValueKind.Null)
         {
             if (token.ValueKind == JsonValueKind.String && token.GetString() is { Length: > 0 } value)
-                return value;
+                return new(value, percentFinished);
 
             throw new VespaException("Invalid JSONL visit continuation token.");
         }
 
-        if (marker.TryGetProperty("percentFinished", out var percent) &&
-            percent.ValueKind == JsonValueKind.Number && percent.TryGetDouble(out var valueFinished) && valueFinished == 100)
-            return null;
+        if (percentFinished == 100)
+            return new(null, percentFinished);
 
         throw new VespaException("JSONL visit continuation has no resume token and does not report 100 percent completion.");
     }

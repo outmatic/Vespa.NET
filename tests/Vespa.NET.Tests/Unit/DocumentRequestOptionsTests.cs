@@ -374,6 +374,73 @@ public class DocumentRequestOptionsTests
         Assert.Single(handler.Requests);
     }
 
+    [Theory]
+    [InlineData(false, "/document/v1/test/music/docid/")]
+    [InlineData(true, "/document/v1/")]
+    public async Task VisitJsonlEventsAsync_ResumesAndYieldsCheckpointsInOrder(bool root, string path)
+    {
+        var handler = new Vespa.Tests.Helpers.MockHttpMessageHandler();
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"put":"id:test:music::1","fields":{"title":"A"}}
+                {"continuation":{"token":"checkpoint","percentFinished":40.0}}
+                {"remove":"id:test:music::2"}
+                {"continuation":{"token":"next+token","percentFinished":80.0}}
+                """)
+        });
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"sessionStats":{"documentCount":0}}
+                {"continuation":{"percentFinished":100.0}}
+                """)
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        var ops = new DocumentOperations(http, _options);
+        var options = new VisitOptions { IncludeRemoves = true };
+        var events = root
+            ? ops.VisitAllJsonlEventsAsync<object>("content", "music", "stored / token", options)
+            : ops.VisitJsonlEventsAsync<object>("music", "music", "content", continuation: "stored / token", options: options);
+
+        var results = new List<VisitJsonlEvent<object>>();
+        await foreach (var item in events)
+            results.Add(item);
+
+        Assert.Collection(results,
+            item => Assert.Equal("1", item.Document!.Id),
+            item => Assert.Equal(new VisitJsonlCheckpoint("checkpoint", 40), item.Checkpoint),
+            item => Assert.Null(item.Document!.Fields),
+            item => Assert.Equal(new VisitJsonlCheckpoint("next+token", 80), item.Checkpoint),
+            item => Assert.True(item.Checkpoint!.Value.IsComplete));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal(path, request.RequestUri!.AbsolutePath));
+        Assert.Contains("continuation=stored%20%2F%20token", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("continuation=next%2Btoken", handler.Requests[1].RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task VisitJsonlEventsAsync_PreservesCheckpointButDoesNotReportCompletionOnFailure()
+    {
+        var handler = new Vespa.Tests.Helpers.MockHttpMessageHandler();
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"continuation":{"token":"persist-this","percentFinished":40.0}}
+                {"continuation":{"percentFinished":100.0}}
+                {"message":{"severity":"error","text":"visitor failed"}}
+                """)
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        var ops = new DocumentOperations(http, _options);
+        await using var events = ops.VisitJsonlEventsAsync<object>("music").GetAsyncEnumerator();
+
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal("persist-this", events.Current.Checkpoint!.Value.Continuation);
+        var error = await Assert.ThrowsAsync<VespaException>(async () => await events.MoveNextAsync());
+        Assert.Contains("visitor failed", error.Message);
+    }
+
     [Fact]
     public async Task VisitJsonlAsync_MessageLine_ThrowsVespaException()
     {
