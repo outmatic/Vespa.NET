@@ -23,11 +23,10 @@ internal static class ApplicationPackageWriter
         var opts = options ?? new ApplicationPackageOptions();
         ValidatePackageOptions(opts);
         if (opts.CustomServicesXml is null &&
-            opts.RankProfiles?.Values.Any(profiles => profiles.Any(profile => profile.SecondPhaseTotalRerankCount > 0)) == true)
+            opts.RankProfiles?.Values.SelectMany(profiles => profiles).Max(profile => profile.MinimumRequiredVespaVersion) is { } minimum)
         {
-            var minimum = RankProfileDefinition.TotalRerankCountMinimumVersion;
             if (opts.MinimumRequiredVespaVersion is { } declared && declared < minimum)
-                throw new ArgumentException($"The second-phase total rerank count requires Vespa {minimum} or later.", nameof(options));
+                throw new ArgumentException($"The configured rank budgets require Vespa {minimum} or later.", nameof(options));
             opts = opts with { MinimumRequiredVespaVersion = opts.MinimumRequiredVespaVersion ?? minimum };
         }
         if (opts.DocumentSelections is { Count: > 0 })

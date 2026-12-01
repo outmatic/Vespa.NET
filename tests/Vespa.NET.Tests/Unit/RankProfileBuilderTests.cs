@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Query;
 using Vespa.Schema;
 using Xunit;
 
@@ -104,6 +105,66 @@ public class RankProfileBuilderTests
         {
             CultureInfo.CurrentCulture = culture;
         }
+    }
+
+    [Fact]
+    public void MatchPhaseAndTotalKeepRankCount_PersistBudgetsAndMappedAttribute()
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("bounded", profile => profile
+            .Inherits("default")
+            .MatchPhase(article => article.Popularity, totalMaxHits: 400, direction: SortDirection.Ascending)
+            .TotalKeepRankCount(250));
+
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+        Assert.Contains("match-phase {\n            attribute: popularity_score\n            order: ascending\n            total-max-hits: 400\n", schema);
+        Assert.Contains("first-phase {\n            total-keep-rank-count: 250\n", schema);
+    }
+
+    [Fact]
+    public void MatchPhaseAndKeepRankCount_EmitPerNodeBudgets()
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("bounded", profile => profile
+            .Inherits("default").MatchPhase(article => article.Popularity, maxHits: 400).KeepRankCount(250));
+
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+        Assert.Contains("match-phase {\n            attribute: popularity_score\n            max-hits: 400\n", schema);
+        Assert.Contains("first-phase {\n            keep-rank-count: 250\n", schema);
+    }
+
+    [Theory]
+    [InlineData(false, "8.650.16")]
+    [InlineData(true, "8.657.27")]
+    public void TotalRankBudgets_DeclareTheRequiredVersion(bool includeTotalMatchPhase, string requiredVersion)
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("bounded", profile =>
+        {
+            profile.Inherits("default").TotalKeepRankCount(250);
+            if (includeTotalMatchPhase)
+                profile.MatchPhase(article => article.Popularity, totalMaxHits: 400);
+        });
+
+        using var package = new MemoryStream();
+        Assert.Throws<ArgumentException>("options", () => VespaSchemaBuilder.GenerateApplicationPackage<RankedArticle>(
+            package, options with { MinimumRequiredVespaVersion = new Version(8, 640, 27) }));
+        VespaSchemaBuilder.GenerateApplicationPackage<RankedArticle>(package, options);
+        package.Position = 0;
+        using var archive = new ZipArchive(package, ZipArchiveMode.Read);
+        using var services = new StreamReader(archive.GetEntry("services.xml")!.Open());
+        Assert.Contains("minimum-required-vespa-version=\"" + requiredVersion + "\"", services.ReadToEnd());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void MatchPhaseAndTotalKeepRankCount_RejectNonPositiveCounts(int count)
+    {
+        var options = new ApplicationPackageOptions();
+        Assert.Throws<ArgumentOutOfRangeException>("totalMaxHits", () => options.WithRankProfile<RankedArticle>(
+            "bounded", profile => profile.MatchPhase(article => article.Popularity, totalMaxHits: count)));
+        Assert.Throws<ArgumentException>("totalMaxHits", () => options.WithRankProfile<RankedArticle>(
+            "bounded", profile => profile.MatchPhase(article => article.Popularity, maxHits: 1, totalMaxHits: 2)));
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => options.WithRankProfile<RankedArticle>(
+            "bounded", profile => profile.TotalKeepRankCount(count)));
     }
 
     [Fact]

@@ -24,6 +24,8 @@ public sealed class RankProfileBuilderE2ETests
         await using var container = new VespaContainer(VespaFixture.Image);
         await container.StartAsync(token);
         var client = container.CreateClient("test");
+        var expectedVersion = Environment.GetEnvironmentVariable("VESPA_EXPECTED_VERSION");
+        var supportsTotalBudgets = Version.TryParse(expectedVersion, out var version) && version >= new Version(8, 657, 27);
         var options = new ApplicationPackageOptions()
             .WithRankProfile<Article>("boost-functions", profile => profile
                 .Function("boost", profile.Attribute(article => article.Popularity) * RankExpression.Reference("factor"), "factor"))
@@ -32,6 +34,9 @@ public sealed class RankProfileBuilderE2ETests
                 .FirstPhase(profile.Bm25(article => article.Title) + profile.Closeness(article => article.Embedding)))
             .WithRankProfile<Article>("second", profile => profile.Inherits("hybrid-score")
                 .SecondPhase(RankExpression.Call("boost", 2) + 10, rerankCount: 10))
+            .WithRankProfile<Article>("bounded", profile => profile.Inherits("second")
+                .MatchPhase(article => article.Popularity, maxHits: 20, direction: SortDirection.Descending)
+                .KeepRankCount(20))
             .WithRankProfile<Article>("global", profile => profile.Inherits("second")
                 .GlobalPhase(RankExpression.Raw("""
                     if (attribute(popularity_score) > 0,
@@ -44,12 +49,15 @@ public sealed class RankProfileBuilderE2ETests
             .WithRankProfile<Article>("drop-first", profile => profile.Inherits("hybrid-score").RankScoreDropLimits(firstPhase: 100))
             .WithRankProfile<Article>("drop-second", profile => profile.Inherits("second").RankScoreDropLimits(secondPhase: 60))
             .WithRankProfile<Article>("drop-global", profile => profile.Inherits("global").RankScoreDropLimits(globalPhase: 70));
+        if (supportsTotalBudgets)
+            options = options.WithRankProfile<Article>("bounded-total", profile => profile.Inherits("second")
+                .MatchPhase(article => article.Popularity, totalMaxHits: 20).TotalKeepRankCount(20));
         await client.Admin.DeploySchemaAsync<Article>(options, cancellationToken: token);
 
         while (!await client.IsReadyAsync(token))
             await Task.Delay(500, token);
-        if (Environment.GetEnvironmentVariable("VESPA_EXPECTED_VERSION") is { } version)
-            Assert.Equal(version, await client.GetVersionAsync(token));
+        if (expectedVersion is not null)
+            Assert.Equal(expectedVersion, await client.GetVersionAsync(token));
 
         const string term = "ranking";
         const string queryTensor = "query_vector_embedding";
@@ -76,6 +84,9 @@ public sealed class RankProfileBuilderE2ETests
         Assert.True(vectorHit.Relevance > 0);
         Assert.Equal(lexicalHit.Relevance + vectorHit.Relevance, hybridHit.Relevance, precision: 5);
         Assert.Equal(52.0, (await SearchForHitAsync(VectorRequest(hybrid, "second"))).Relevance);
+        Assert.Equal(52.0, (await SearchForHitAsync(VectorRequest(hybrid, "bounded"))).Relevance);
+        if (supportsTotalBudgets)
+            Assert.Equal(52.0, (await SearchForHitAsync(VectorRequest(hybrid, "bounded-total"))).Relevance);
         Assert.Equal(62.0, (await SearchForHitAsync(VectorRequest(hybrid, "global"))).Relevance);
         Assert.Equal(10.5, (await SearchForHitAsync(VectorRequest(vector, "weighted"))).Relevance);
         var overrideWeight = VectorRequest(vector, "weighted").WithParameter("input.query(weight)", 2.0);
@@ -147,7 +158,7 @@ public sealed class RankProfileBuilderE2ETests
         [VespaField(Name = "article_title", IndexingMode = IndexingMode.SummaryIndex, EnableBm25 = true)]
         public string Title { get; init; } = "";
 
-        [VespaField(Name = "popularity_score")]
+        [VespaField(Name = "popularity_score", FastSearch = true)]
         public double Popularity { get; init; }
 
         [VespaField(Name = "vector_embedding")]

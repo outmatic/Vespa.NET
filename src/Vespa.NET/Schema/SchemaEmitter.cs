@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vespa.Models.Schema;
 
 namespace Vespa.Schema;
 
@@ -151,7 +152,19 @@ internal static class SchemaEmitter
 
         EmitRankInputs(w, profile, tensorInputs);
 
-        EmitRankPhase(w, "first-phase", profile.FirstPhase, rankScoreDropLimit: profile.FirstPhaseRankScoreDropLimit);
+        if (profile.MatchPhase is { } matchPhase)
+        {
+            w.Open("match-phase");
+            w.Line($"attribute: {matchPhase.Attribute}");
+            if (matchPhase.Ascending is { } ascending)
+                w.Line($"order: {(ascending ? "ascending" : "descending")}");
+            var countKey = matchPhase.IsTotal ? "total-max-hits" : "max-hits";
+            w.Line(string.Create(CultureInfo.InvariantCulture, $"{countKey}: {matchPhase.MaxHits}"));
+            w.Close();
+        }
+
+        EmitRankPhase(w, "first-phase", profile.FirstPhase, rankScoreDropLimit: profile.FirstPhaseRankScoreDropLimit,
+            keepRankCount: profile.KeepRankCount);
         EmitRankPhase(w, "second-phase", profile.SecondPhase,
             profile.SecondPhaseRerankCount, profile.SecondPhaseTotalRerankCount, profile.SecondPhaseRankScoreDropLimit);
         EmitRankPhase(w, "global-phase", profile.GlobalPhase, profile.GlobalPhaseRerankCount,
@@ -205,9 +218,9 @@ internal static class SchemaEmitter
     }
 
     private static void EmitRankPhase(SchemaWriter w, string phase, string? expression,
-        int rerankCount = 0, int totalRerankCount = 0, double? rankScoreDropLimit = null)
+        int rerankCount = 0, int totalRerankCount = 0, double? rankScoreDropLimit = null, RankKeepCount? keepRankCount = null)
     {
-        if (expression is null && !rankScoreDropLimit.HasValue)
+        if (expression is null && !rankScoreDropLimit.HasValue && keepRankCount is null)
             return;
 
         w.Open(phase);
@@ -217,6 +230,11 @@ internal static class SchemaEmitter
             w.Line($"rerank-count: {rerankCount}");
         if (totalRerankCount > 0)
             w.Line($"total-rerank-count: {totalRerankCount}");
+        if (keepRankCount is { } keepCount)
+        {
+            var countKey = keepCount.IsTotal ? "total-keep-rank-count" : "keep-rank-count";
+            w.Line(string.Create(CultureInfo.InvariantCulture, $"{countKey}: {keepCount.Count}"));
+        }
         if (rankScoreDropLimit is { } limit)
             w.Line($"rank-score-drop-limit: {FormatScoreDropLimit(limit)}");
         w.Close();

@@ -39,6 +39,8 @@ internal sealed class RankProfileModel
     public int GlobalPhaseRerankCount { get; init; }
     public string? MatchFeatures { get; init; }
     public string? SummaryFeatures { get; init; }
+    public RankMatchPhase? MatchPhase { get; init; }
+    public RankKeepCount? KeepRankCount { get; init; }
     public string? DiversityAttribute { get; init; }
     public int DiversityMinGroups { get; init; }
     public List<RankFunctionModel> Functions { get; } = [];

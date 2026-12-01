@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
+using Vespa.Query;
 
 namespace Vespa.Schema;
 
@@ -16,6 +17,8 @@ public sealed class RankProfileBuilder<T> where T : class
     private int _globalPhaseRerankCount;
     private string? _matchFeatures;
     private string? _summaryFeatures;
+    private RankMatchPhase? _matchPhase;
+    private RankKeepCount? _keepRankCount;
     private double? _firstPhaseRankScoreDropLimit;
     private double? _secondPhaseRankScoreDropLimit;
     private double? _globalPhaseRankScoreDropLimit;
@@ -50,6 +53,37 @@ public sealed class RankProfileBuilder<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(expression);
         _firstPhase = expression.ToString();
+
+        return this;
+    }
+
+    /// <summary>Limits the hits exposed to first-phase ranking.</summary>
+    /// <remarks>Select a single-value numeric attribute with fast-search enabled. Specify one positive count.
+    /// Vespa defaults to descending order. A total across content nodes requires Vespa 8.657.27 or later.</remarks>
+    public RankProfileBuilder<T> MatchPhase(Expression<Func<T, object?>> attribute, int? maxHits = null,
+        SortDirection? direction = null, int? totalMaxHits = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxHits ?? 1, nameof(maxHits));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(totalMaxHits ?? 1, nameof(totalMaxHits));
+        if (maxHits.HasValue == totalMaxHits.HasValue)
+            throw new ArgumentException("Specify either a per-node or total hit count.", nameof(totalMaxHits));
+        var field = RankExpression.ValidateIdentifier(VespaDocumentMeta.FieldName(attribute), nameof(attribute));
+        _matchPhase = new(field, totalMaxHits ?? maxHits!.Value, totalMaxHits.HasValue, direction?.IsAscending());
+
+        return this;
+    }
+
+    /// <summary>Sets the number of first-phase scores to keep per content node.</summary>
+    public RankProfileBuilder<T> KeepRankCount(int count) => SetKeepRankCount(count, isTotal: false);
+
+    /// <summary>Sets the number of first-phase scores to keep across the content nodes serving the query.</summary>
+    /// <remarks>Requires Vespa 8.650.16 or later.</remarks>
+    public RankProfileBuilder<T> TotalKeepRankCount(int count) => SetKeepRankCount(count, isTotal: true);
+
+    private RankProfileBuilder<T> SetKeepRankCount(int count, bool isTotal)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        _keepRankCount = new(count, isTotal);
 
         return this;
     }
@@ -188,6 +222,8 @@ public sealed class RankProfileBuilder<T> where T : class
         {
             MatchFeatures = _matchFeatures,
             SummaryFeatures = _summaryFeatures,
+            MatchPhase = _matchPhase,
+            KeepRankCount = _keepRankCount,
             FirstPhaseRankScoreDropLimit = _firstPhaseRankScoreDropLimit,
             SecondPhaseRankScoreDropLimit = _secondPhaseRankScoreDropLimit,
             GlobalPhaseRankScoreDropLimit = _globalPhaseRankScoreDropLimit

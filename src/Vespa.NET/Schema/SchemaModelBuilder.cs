@@ -505,6 +505,8 @@ internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getPropertie
                 GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
                 MatchFeatures = definition.MatchFeatures,
                 SummaryFeatures = definition.SummaryFeatures,
+                MatchPhase = definition.MatchPhase,
+                KeepRankCount = definition.KeepRankCount,
                 QueryInputs = definition.QueryInputs
             };
             profile.Functions.AddRange(definition.Functions);
