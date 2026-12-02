@@ -6,6 +6,14 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    // Fixed word-count deciles keep profiling independent of relevance and measured latency.
+    internal EvaluationQuery[] DiagnosticQueries(params int[] deciles)
+    {
+        var ordered = Queries.OrderBy(q => q.WordCount).ThenBy(q => q.Id, StringComparer.Ordinal).ToArray();
+
+        return deciles.Select(d => ordered[(int)((long)ordered.Length * d / 10)]).DistinctBy(q => q.Id).ToArray();
+    }
+
     internal int Validate()
     {
         if (Documents is not { Length: > 0 } || Queries is not { Length: > 0 })
@@ -16,25 +24,19 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
         if (ids.Count != Documents.Length || ids.Any(string.IsNullOrWhiteSpace) ||
             Queries.Select(q => q.Id).Distinct(StringComparer.Ordinal).Count() != Queries.Length)
             throw new ArgumentException("Document and query IDs must be unique and nonempty.");
-        var dimensions = Documents[0].Vector?.Length ?? 0;
-        var unavailable = Queries.SelectMany(q => q.Relevance.Keys).Where(id => !ids.Contains(id)).ToHashSet(StringComparer.Ordinal);
-        var declaredUnavailable = Metadata.TryGetProperty("unavailableJudgedDocumentIds", out var missing)
-            ? missing.Deserialize<string[]>(Json) ?? [] : [];
-        if (!unavailable.SetEquals(declaredUnavailable))
-            throw new ArgumentException("Unavailable judged IDs must be explicitly recorded; retain all queries and judgments.");
-        var empty = Documents.Where(d => d.Text is not null && string.IsNullOrWhiteSpace(d.Text))
-            .Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        var declaredEmpty = Metadata.TryGetProperty("emptyDocumentIds", out var emptyIds)
-            ? emptyIds.Deserialize<string[]>(Json) ?? [] : [];
-        if (!empty.SetEquals(declaredEmpty))
-            throw new ArgumentException("Empty source documents must be explicitly recorded and retained.");
-        if (dimensions == 0)
+        if (Documents[0].Vector is not { Length: > 0 } firstVector)
             throw new ArgumentException("Supply real, nonempty document and query embeddings.");
+        var dimensions = firstVector.Length;
+        var empty = new HashSet<string>(StringComparer.Ordinal);
         foreach (var document in Documents)
         {
             ArgumentNullException.ThrowIfNull(document.Text);
             ValidateVector(document.Vector);
+            if (string.IsNullOrWhiteSpace(document.Text))
+                empty.Add(document.Id);
         }
+        RequireDeclaredIds(empty, "emptyDocumentIds", "Empty source documents must be explicitly recorded and retained.");
+
         foreach (var query in Queries)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(query.Id);
@@ -48,6 +50,8 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
                 throw new ArgumentException("Only an existing, nonrelevant document with the identical query ID may be excluded.");
             ValidateVector(query.Vector);
         }
+        var unavailable = Queries.SelectMany(q => q.Relevance.Keys).Where(id => !ids.Contains(id)).ToHashSet(StringComparer.Ordinal);
+        RequireDeclaredIds(unavailable, "unavailableJudgedDocumentIds", "Unavailable judged IDs must be explicitly recorded; retain all queries and judgments.");
 
         return dimensions;
 
@@ -57,11 +61,21 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
                 throw new ArgumentException("All embeddings must be finite, nonzero, and have the same dimensions.");
         }
     }
+
+    private void RequireDeclaredIds(HashSet<string> actual, string property, string error)
+    {
+        var declared = Metadata.TryGetProperty(property, out var value) ? value.Deserialize<string[]>(Json) : null;
+        if (!actual.SetEquals(declared ?? []))
+            throw new ArgumentException(error);
+    }
 }
 
 internal sealed record EvaluationDocument(string Id, string Text, float[] Vector, string? Title = null, string? Body = null);
 internal sealed record EvaluationQuery(string Id, string Text, string[] Keywords, float[] Vector, Dictionary<string, int> Relevance,
-    string? ExcludeDocumentId = null);
+    string? ExcludeDocumentId = null)
+{
+    internal int WordCount => Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+}
 
 internal sealed class EvaluationRecord
 {

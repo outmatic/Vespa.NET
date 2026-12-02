@@ -40,6 +40,33 @@ public sealed class EvaluationCorpusTests
         Assert.Throws<ArgumentException>(() => corpus.Validate());
     }
 
+    [Fact]
+    public void MissingJudgments_AreRejectedDuringQueryValidation()
+    {
+        var corpus = Create();
+        corpus.Queries[0] = corpus.Queries[0] with { Relevance = null! };
+        var error = Assert.Throws<ArgumentException>(() => corpus.Validate());
+        Assert.Contains("judgments", error.Message);
+    }
+
+    [Fact]
+    public void DiagnosticQueries_SelectDistinctLengthDecilesBreakingTiesById()
+    {
+        var corpus = Create();
+        var query = corpus.Queries[0];
+        corpus = corpus with
+        {
+            Queries =
+            [
+                query with { Id = "b", Text = "short" },
+                query with { Id = "long", Text = "several words here" },
+                query with { Id = "a", Text = "short" }
+            ]
+        };
+
+        Assert.Equal(["a", "b", "long"], corpus.DiagnosticQueries(1, 2, 5, 9).Select(q => q.Id));
+    }
+
     private static EvaluationCorpus Create() => new(
         [new("empty", "", [1, 0]), new("answer", "Supporting text", [0, 1])],
         [new("question", "Find supporting text", ["supporting"], [1, 0], new() { ["empty"] = 1 })],
