@@ -7,15 +7,15 @@ namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class LoadEvaluation
 {
-    internal static async Task RunAsync(IVespaClient client, MeasurementRun run,
-        RetrievalSettings[] configurations, int[] scopes, int[] concurrencies, string configurationHash,
-        JsonElement configurationSource, CancellationToken ct)
+    internal static async Task RunAsync(IVespaClient client, EvaluationRun run,
+        EvaluationProfiles profiles,
+        CancellationToken ct)
     {
         var options = run.Options;
         var diagnostic = run.Corpus.DiagnosticQueries(5, 9);
         List<object> traces = [];
-        foreach (var configuration in configurations)
-            foreach (var scope in scopes)
+        foreach (var configuration in profiles.Settings)
+            foreach (var scope in options.Scopes)
                 foreach (var query in diagnostic)
                 {
                     var (result, trace) = await SearchAsync(configuration, query, scope, profile: true);
@@ -27,9 +27,9 @@ internal static class LoadEvaluation
         {
             run.DatasetSha256,
             run.SchemaSha256,
-            configurationSha256 = configurationHash,
-            configurations,
-            scopes,
+            configurationSha256 = profiles.Sha256,
+            configurations = profiles.Settings,
+            options.Scopes,
             options.K,
             traces,
             options.ServerLabel
@@ -45,9 +45,9 @@ internal static class LoadEvaluation
             random.Shuffle(queries);
             jobs.AddRange(queries.Select(q => (q, repeat)));
         }
-        var scenarios = (from configuration in configurations
-                         from scope in scopes
-                         from concurrency in concurrencies
+        var scenarios = (from configuration in profiles.Settings
+                         from scope in options.Scopes
+                         from concurrency in options.Concurrencies
                          select (configuration, scope, concurrency)).ToArray();
         new Random(1730).Shuffle(scenarios);
         List<object> results = [];
@@ -105,11 +105,11 @@ internal static class LoadEvaluation
             run.DatasetSha256,
             run.CorpusSha256,
             run.SchemaSha256,
-            configurationSha256 = configurationHash,
-            configurationSource,
-            configurations,
-            scopes,
-            concurrencies,
+            configurationSha256 = profiles.Sha256,
+            configurationSource = profiles.Source,
+            configurations = profiles.Settings,
+            options.Scopes,
+            options.Concurrencies,
             options.K,
             options.Repeats,
             options.Warmup,
@@ -131,8 +131,7 @@ internal static class LoadEvaluation
                 if (response.Root.Errors is { Count: > 0 } errors)
                     return Failed("backend", string.Join("; ", errors.Select(e => e.Message)));
                 var coverage = response.Root.Coverage;
-                if (coverage is not { Full: true } || coverage.Degraded is { } degraded &&
-                    (degraded.Timeout || degraded.AdaptiveTimeout || degraded.AnnTimeout || degraded.MatchPhase || degraded.NonIdealState))
+                if (!EvaluationSearch.HasFullCoverage(coverage))
                     return Failed("coverage", JsonSerializer.Serialize(coverage, EvaluationCorpus.Json));
                 var hits = run.ReadHits(response, query, scope);
 

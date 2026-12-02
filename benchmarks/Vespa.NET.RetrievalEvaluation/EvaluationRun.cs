@@ -5,15 +5,30 @@ using Vespa.Search;
 
 namespace Vespa.NET.RetrievalEvaluation;
 
-internal sealed record MeasurementRun(EvaluationCorpus Corpus, string CorpusSha256, string DatasetSha256,
+internal sealed record EvaluationRun(EvaluationCorpus Corpus, string CorpusSha256, string DatasetSha256,
     string SchemaSha256, EvaluationOptions Options)
 {
-    // Latency uses the full corpus. Only filtered studies need to hash IDs into the 100 buckets.
+    // Quality and latency use the full corpus. Only the filtered studies need bucket hashes.
     private readonly Dictionary<string, int> _buckets = Corpus.Documents.ToDictionary(d => d.Id,
-        d => Options.Study == EvaluationStudy.Latency ? 0 : EvaluationScope.Bucket(d.Id), StringComparer.Ordinal);
+        d => Options.Study is EvaluationStudy.Ann or EvaluationStudy.Load ? EvaluationScope.Bucket(d.Id) : 0, StringComparer.Ordinal);
 
-    internal Task WriteReportAsync(string name, object report, CancellationToken ct) =>
-        File.WriteAllTextAsync(Path.Combine(Options.Output, name), JsonSerializer.Serialize(report, EvaluationCorpus.Json), ct);
+    internal async Task WriteReportAsync(string name, object report, CancellationToken ct)
+    {
+        var path = Path.Combine(Options.Output, name);
+        var temporary = Path.Combine(Options.Output, Path.GetRandomFileName());
+        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+        try
+        {
+            await using (stream)
+                await JsonSerializer.SerializeAsync(stream, report, EvaluationCorpus.Json, ct);
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, path);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
 
     internal int CountDocuments(int scope) => _buckets.Values.Count(bucket => bucket < scope);
 
@@ -41,18 +56,24 @@ internal sealed record MeasurementRun(EvaluationCorpus Corpus, string CorpusSha2
 
     internal List<EvaluationHit> ReadHits(VespaSearchResponse<Dictionary<string, JsonElement>> response, EvaluationQuery query, int scope)
     {
-        List<EvaluationHit> hits = [];
-        foreach (var child in response.Root.Children)
-        {
-            var hit = EvaluationHit.From(child);
-            if (!_buckets.TryGetValue(hit.Id, out var bucket) || bucket >= scope || hit.Id == query.ExcludeDocumentId || !double.IsFinite(hit.Score))
-                throw new InvalidOperationException("A result violated corpus, scope, exclusion or score constraints.");
-            hits.Add(hit);
-        }
-        if (hits.Count > Options.K || hits.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() != hits.Count)
-            throw new InvalidOperationException("Duplicate or excess search results.");
+        var hits = response.Root.Children.Select(EvaluationHit.From).ToList();
+        ValidateHits(hits, query, scope);
 
         return hits;
+    }
+
+    internal void ValidateHits(List<EvaluationHit> hits, EvaluationQuery query, int scope)
+    {
+        if (hits.Count > Options.K)
+            throw new InvalidOperationException("Duplicate or excess search results.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var hit in hits)
+        {
+            if (!_buckets.TryGetValue(hit.Id, out var bucket) || bucket >= scope || hit.Id == query.ExcludeDocumentId || !double.IsFinite(hit.Score))
+                throw new InvalidOperationException("A result violated corpus, scope, exclusion or score constraints.");
+            if (!ids.Add(hit.Id))
+                throw new InvalidOperationException("Duplicate or excess search results.");
+        }
     }
 }
 
@@ -85,9 +106,15 @@ internal static class EvaluationSearch
         var response = await search.SearchAsync<Dictionary<string, JsonElement>>(request, ct);
         if (response.Root.Errors is { Count: > 0 } errors)
             throw new InvalidOperationException(string.Join("; ", errors.Select(e => e.Message)));
-        if (response.Root.Coverage is not { Full: true })
+        if (!HasFullCoverage(response.Root.Coverage))
             throw new InvalidOperationException("Vespa did not report complete search coverage.");
+
+        if (request.TraceLevel > 0 && response.Trace is null)
+            throw new InvalidOperationException("The profiling request returned no trace.");
 
         return response;
     }
+
+    internal static bool HasFullCoverage(Coverage? coverage) => coverage is { Full: true } &&
+        coverage.Degraded is null or { Timeout: false, AdaptiveTimeout: false, AnnTimeout: false, MatchPhase: false, NonIdealState: false };
 }

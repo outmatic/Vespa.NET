@@ -14,22 +14,26 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
         return deciles.Select(d => ordered[(int)((long)ordered.Length * d / 10)]).DistinctBy(q => q.Id).ToArray();
     }
 
-    internal int Validate()
+    internal int Validate(bool native)
     {
         if (Documents is not { Length: > 0 } || Queries is not { Length: > 0 })
             throw new ArgumentException("Supply a nonempty document corpus and judged queries.");
         if (Metadata.ValueKind != JsonValueKind.Object)
             throw new ArgumentException("Supply dataset metadata describing its source and embeddings.");
-        var ids = Documents.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        if (ids.Count != Documents.Length || ids.Any(string.IsNullOrWhiteSpace) ||
-            Queries.Select(q => q.Id).Distinct(StringComparer.Ordinal).Count() != Queries.Length)
-            throw new ArgumentException("Document and query IDs must be unique and nonempty.");
-        if (Documents[0].Vector is not { Length: > 0 } firstVector)
+        if (Documents[0] is not { Vector: { Length: > 0 } firstVector })
             throw new ArgumentException("Supply real, nonempty document and query embeddings.");
+
         var dimensions = firstVector.Length;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         var empty = new HashSet<string>(StringComparer.Ordinal);
         foreach (var document in Documents)
         {
+            ArgumentNullException.ThrowIfNull(document);
+            ArgumentException.ThrowIfNullOrWhiteSpace(document.Id);
+            if (!ids.Add(document.Id))
+                throw new ArgumentException($"Duplicate document ID '{document.Id}'.");
+            if (native && (document.Title is null || document.Body is null))
+                throw new ArgumentException($"Native multi-field evaluation needs separate title and body fields for '{document.Id}'.");
             ArgumentNullException.ThrowIfNull(document.Text);
             ValidateVector(document.Vector);
             if (string.IsNullOrWhiteSpace(document.Text))
@@ -37,14 +41,20 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
         }
         RequireDeclaredIds(empty, "emptyDocumentIds", "Empty source documents must be explicitly recorded and retained.");
 
+        var queryIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var query in Queries)
         {
+            ArgumentNullException.ThrowIfNull(query);
             ArgumentException.ThrowIfNullOrWhiteSpace(query.Id);
+            if (!queryIds.Add(query.Id))
+                throw new ArgumentException($"Duplicate query ID '{query.Id}'.");
             ArgumentException.ThrowIfNullOrWhiteSpace(query.Text);
             if (query.Keywords is not { Length: > 0 } || query.Keywords.Any(string.IsNullOrWhiteSpace) ||
                 query.Relevance is null || !query.Relevance.Values.Any(grade => grade > 0) ||
                 query.Relevance.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value is < 0 or > 3))
                 throw new ArgumentException("Each query needs keywords and judgments (0–3), including a positive judgment.");
+            if (!native && query.ExcludeDocumentId is not null)
+                throw new ArgumentException("Identical-ID exclusion requires the native evaluation backend.");
             if (query.ExcludeDocumentId is { } excluded &&
                 (excluded != query.Id || !ids.Contains(excluded) || query.Relevance.GetValueOrDefault(excluded) > 0))
                 throw new ArgumentException("Only an existing, nonrelevant document with the identical query ID may be excluded.");

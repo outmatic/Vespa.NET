@@ -5,15 +5,16 @@ namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class AnnEvaluation
 {
-    internal static async Task RunAsync(IVespaClient client, MeasurementRun run,
-        RetrievalSettings[] configurations, int[] scopes, int[] explorations, CancellationToken ct)
+    internal static async Task RunAsync(IVespaClient client, EvaluationRun run,
+        EvaluationProfiles profiles,
+        CancellationToken ct)
     {
         var options = run.Options;
-        var selected = configurations.Where(c => c.Mode is "semantic" or "hybrid_normalized").ToArray();
-        var eligibleCounts = scopes.ToDictionary(scope => scope, run.CountDocuments);
+        var selected = profiles.Settings.Where(c => c.Mode is "semantic" or "hybrid_normalized").ToArray();
+        var eligibleCounts = options.Scopes.ToDictionary(scope => scope, run.CountDocuments);
         List<object> baselines = [];
         foreach (var configuration in options.TracesOnly ? [] : selected)
-            foreach (var scope in scopes)
+            foreach (var scope in options.Scopes)
                 foreach (var query in run.Corpus.Queries)
                 {
                     var (hits, _, _) = await SearchAsync(configuration, query, scope, null);
@@ -24,8 +25,8 @@ internal static class AnnEvaluation
         if (!options.TracesOnly)
             Console.WriteLine("Exact baselines ready for all query/filter pairs.");
         var cases = (from configuration in selected
-                     from scope in scopes
-                     from explore in explorations.Select(e => (int?)e).Prepend(null)
+                     from scope in options.Scopes
+                     from explore in options.Explorations.Select(e => (int?)e).Prepend(null)
                      select (configuration, scope, explore)).ToArray();
         new Random(1729).Shuffle(cases);
         List<object> results = [];
@@ -65,8 +66,8 @@ internal static class AnnEvaluation
             run.CorpusSha256,
             completedAtUtc = DateTimeOffset.UtcNow,
             options.K,
-            scopes,
-            explorations,
+            options.Scopes,
+            options.Explorations,
             options.Repeats,
             options.Warmup,
             configurations = selected,

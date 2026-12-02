@@ -184,6 +184,7 @@ public sealed class TypedGroupingTests
         // Existing consumers keep their original model, summaries and double view.
         Assert.Same(source.Hits[0], result.Hits[0]);
         Assert.Same(source.GroupingResults[0].Groups[0].GetHits<Product>()[0], toolHit);
+        Assert.Equal(2, tools.Aggregations["count()"]);
         Assert.Equal(2, source.GroupingResults[0].Groups[0].Aggregations["count()"]);
         Assert.Equal(9007199254740993L, source.GroupingRoots[0].GetAggregation<long>("count()"));
         Assert.Single(handler.Requests);
