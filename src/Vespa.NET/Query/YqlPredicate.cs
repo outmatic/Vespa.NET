@@ -116,11 +116,11 @@ internal abstract class YqlPredicate
         public override string Build()
         {
             var opts = new System.Text.StringBuilder();
-            if (maxEditDistance.HasValue) opts.Append(System.Globalization.CultureInfo.InvariantCulture, $"maxEditDistance:{maxEditDistance}");
+            if (maxEditDistance.HasValue) opts.Append(CultureInfo.InvariantCulture, $"maxEditDistance:{maxEditDistance}");
             if (prefixLength.HasValue)
             {
                 if (opts.Length > 0) opts.Append(',');
-                opts.Append(System.Globalization.CultureInfo.InvariantCulture, $"prefixLength:{prefixLength}");
+                opts.Append(CultureInfo.InvariantCulture, $"prefixLength:{prefixLength}");
             }
             var annotation = opts.Length > 0 ? $"({{{opts}}}fuzzy(\"{QuotedQueryString.EscapeContent(term)}\"))" : $"fuzzy(\"{QuotedQueryString.EscapeContent(term)}\")";
 

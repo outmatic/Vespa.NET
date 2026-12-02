@@ -26,7 +26,7 @@ public sealed class CollectionConfigurationTests
             RequiredDataFields = ["text"]
         });
         VectorStore microsoftStore = store;
-        using var laterArticles = microsoftStore.GetCollection<string, Article>("article", null);
+        using var laterArticles = microsoftStore.GetCollection<string, Article>("article");
 
         Assert.Same(harness.Client, articles.GetService(typeof(IVespaClient)));
         Assert.Same(harness.Client, memories.GetService(typeof(IVespaClient)));

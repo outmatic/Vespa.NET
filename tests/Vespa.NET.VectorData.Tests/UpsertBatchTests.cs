@@ -85,7 +85,7 @@ public sealed class UpsertBatchTests
     {
         using var harness = new TestHarness();
         using var collection = harness.Store.GetCollection<string, BufferedRecord>("article");
-        IEnumerable<BufferedRecord> Records()
+        static IEnumerable<BufferedRecord> Records()
         {
             var record = new BufferedRecord { Tags = [""], Embedding = new float[3] };
             for (var i = 0; i < 3; i++)

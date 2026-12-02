@@ -261,7 +261,7 @@ public sealed class MappingFeatureTests
             return (Tag: body.RootElement.GetProperty("fields").GetProperty("tags")[0].GetString(),
                 Count: body.RootElement.GetProperty("fields").GetProperty("count")[0].GetInt32());
         }).OrderBy(value => value.Count).ToArray();
-        Assert.Equal(new (string?, int)[] { ("first", 1), ("second", 2) }, written);
+        Assert.Equal([("first", 1), ("second", 2)], written);
 
         IEnumerable<DateListRecord> Records()
         {

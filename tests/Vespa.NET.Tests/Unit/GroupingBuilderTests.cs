@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Vespa;
 using Vespa.Models;
 using Vespa.Query;
 using Vespa.Search;
@@ -16,7 +15,6 @@ public class GroupingBuilderTests : IDisposable
 {
     private readonly MockHttpMessageHandler _mockHandler;
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly SearchOperations _searchOps;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -29,8 +27,8 @@ public class GroupingBuilderTests : IDisposable
     {
         _mockHandler = new MockHttpMessageHandler();
         _httpClient = new HttpClient(_mockHandler) { BaseAddress = new Uri("http://localhost:8080") };
-        _options = new VespaClientOptions { Endpoint = "http://localhost:8080", DefaultNamespace = "test" };
-        _searchOps = new SearchOperations(_httpClient, _options);
+        var options = new VespaClientOptions { Endpoint = "http://localhost:8080", DefaultNamespace = "test" };
+        _searchOps = new SearchOperations(_httpClient, options);
     }
 
     public void Dispose() => _httpClient.Dispose();

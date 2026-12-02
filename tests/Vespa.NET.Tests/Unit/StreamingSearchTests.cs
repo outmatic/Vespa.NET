@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Vespa;
 using Vespa.Models;
 using Vespa.Search;
 using Vespa.Tests.Helpers;

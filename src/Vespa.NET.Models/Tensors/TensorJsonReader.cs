@@ -55,12 +55,12 @@ internal static class TensorJsonReader
     private static VespaTensor ReadDenseArray(ref Utf8JsonReader reader, Type valueType, string? tensorType)
     {
         if (valueType == typeof(float))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetSingle()), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetSingle()), tensorType);
 
         if (valueType == typeof(sbyte))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => ToInt8(r.GetDouble())), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => ToInt8(r.GetDouble())), tensorType);
 
-        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetDouble()), tensorType);
+        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetDouble()), tensorType);
     }
 
     /// <summary>

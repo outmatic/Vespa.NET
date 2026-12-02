@@ -143,7 +143,7 @@ public sealed class ApplicationPackageSourcePathTests : IDisposable
         foreach (var source in sources)
             type.SetCustomAttribute(source);
 
-        return type.CreateType()!;
+        return type.CreateType();
     }
 
     private static CustomAttributeBuilder Onnx(string destination, string source)

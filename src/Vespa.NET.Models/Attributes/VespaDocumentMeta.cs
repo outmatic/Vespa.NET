@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
-using Vespa.Models.Schema;
 
 namespace Vespa.Models.Attributes;
 

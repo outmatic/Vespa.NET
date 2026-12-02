@@ -162,7 +162,7 @@ public class SearchE2ETests(VespaFixture fixture)
 
             var result = await fixture.Client.Search.QueryAsync<TestProduct>(yql, hits: 10);
             Assert.NotEmpty(result.Root.Children);
-            Assert.Contains(result.Root.Children, h => h.Fields?.Name?.Contains("Laptop") == true);
+            Assert.Contains(result.Root.Children, h => h.Fields?.Name.Contains("Laptop") == true);
         }
         finally { await CleanupAsync(ids); }
     }
@@ -419,8 +419,8 @@ public class SearchE2ETests(VespaFixture fixture)
             {
                 Assert.NotNull(hit.MatchFeatures);
                 Assert.Equal(hit.Fields?.Price, hit.GetMatchFeature("attribute(price)"));
-                Assert.Equal((double?)hit.Fields?.Quantity, hit.GetMatchFeature("attribute(quantity)"));
-                Assert.Equal((double?)hit.Fields?.Quantity, hit.GetSummaryFeature("attribute(quantity)"));
+                Assert.Equal(hit.Fields?.Quantity, hit.GetMatchFeature("attribute(quantity)"));
+                Assert.Equal(hit.Fields?.Quantity, hit.GetSummaryFeature("attribute(quantity)"));
             });
         }
         finally { await CleanupAsync(ids); }

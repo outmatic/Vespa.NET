@@ -174,7 +174,8 @@ public sealed class TypedStreamingSelectionTests
     public async Task PagedAndHitStreamsSerializeTheFrozenSelectionOnEveryRequest(bool hitStream)
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var search = new SearchOperations(http, new());
         var minimumPrice = 8;
         var request = new VespaSearchRequest { Yql = "select * from inventory where true", Hits = 9, Offset = 2 };

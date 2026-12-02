@@ -1,3 +1,4 @@
+using Vespa.Documents;
 using Vespa.Feed;
 using Vespa.Models;
 using Vespa.Models.Attributes;
@@ -71,7 +72,7 @@ public sealed class FeedOperationTests
             "schema" => FeedOperation.Delete("item", " "),
             "namespace" => FeedOperation.Delete<Item>("item", @namespace: " "),
             "document" => FeedOperation.Put<Item>("item", null!),
-            "configure" => FeedOperation.Update<Item>("item", (Action<Vespa.Documents.TypedFieldUpdateBuilder<Item>>)null!),
+            "configure" => FeedOperation.Update("item", (Action<TypedFieldUpdateBuilder<Item>>)null!),
             _ => FeedOperation.Update("item", null!, "inventory")
         });
     }

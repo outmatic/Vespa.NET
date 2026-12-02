@@ -27,7 +27,8 @@ public sealed class TypedDocumentConditionTests
     public async Task TypedConditions_ForwardMetadataOptionsAndMutationBody(string operation, string method, string path)
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new() { DefaultNamespace = "fallback" });
         handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
@@ -74,7 +75,8 @@ public sealed class TypedDocumentConditionTests
     public async Task FailedCondition_PreservesTheExistingException()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         handler.QueueResponse(new(HttpStatusCode.PreconditionFailed)
         {
@@ -87,7 +89,8 @@ public sealed class TypedDocumentConditionTests
     public async Task CallerCancellation_StopsTheRequest()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         using var source = new CancellationTokenSource();
         source.Cancel();
@@ -99,7 +102,8 @@ public sealed class TypedDocumentConditionTests
     public async Task UnsupportedPredicate_FailsBeforeSendingARequest()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         await Assert.ThrowsAsync<NotSupportedException>(() => documents.DeleteAsync<Inventory>("item", p => Math.Abs(p.Price) > 0));
         Assert.Empty(handler.Requests);
@@ -121,7 +125,8 @@ public sealed class TypedDocumentConditionTests
     public async Task ConflictingConditions_FailBeforeHttpOrBuilderCallbacks(string operation)
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         Expression<Func<Inventory, bool>> condition = p => p.Price > 0;
         var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(1) };
@@ -152,7 +157,8 @@ public sealed class TypedDocumentConditionTests
     public async Task NullDefaultAndOmittedConditions_AreUnconditional()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new() { DefaultNamespace = "fallback" });
         for (var i = 0; i < 6; i++)
             handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
@@ -177,7 +183,8 @@ public sealed class TypedDocumentConditionTests
     public async Task ConcreteAndInterfaceReceivers_DistinguishInferredConditionsFromExplicitTargets(bool useInterface)
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var concrete = new DocumentOperations(http, new() { DefaultNamespace = "fallback" });
         IDocumentOperations documents = concrete;
         for (var i = 0; i < 3; i++)
@@ -208,7 +215,8 @@ public sealed class TypedDocumentConditionTests
     public async Task PredicateRawAndCreationSlots_ForwardToTheNativeOperation()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         for (var i = 0; i < 3; i++)
             handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });

@@ -220,7 +220,7 @@ public sealed class TypedSelectionCopyE2ETests
                            cancellationToken: cancellationToken))
             actual.Add(doc.FullId, Assert.IsType<CopyItem>(doc.Fields));
         var wanted = expected.ToDictionary(item => $"id:{Namespace}:{DocumentType}::{Id(item)}");
-        Assert.Equal(wanted.OrderBy(pair => pair.Key), actual.OrderBy(pair => pair.Key));
+        Assert.Equal(wanted.OrderBy(pair => pair.Key, StringComparer.Ordinal), actual.OrderBy(pair => pair.Key, StringComparer.Ordinal));
     }
 
     private static string Id(CopyItem item) => $"item-{item.Sequence}";

@@ -3,7 +3,6 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Xunit;
 
 namespace Vespa.Tests.Unit;
@@ -75,7 +74,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsRequestsTotal()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.requests");
         await client.GetAsync("/state/v1/health");
@@ -87,7 +87,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsErrors()
     {
         var handler = CreateHandler(HttpStatusCode.InternalServerError);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.request_errors");
         await client.GetAsync("/state/v1/health");
@@ -99,7 +100,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsDuration()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var countBefore = _durations.Count;
         await client.GetAsync("/state/v1/health");
@@ -112,7 +114,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsSearchRequests()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.search_requests");
         await client.GetAsync("/search/?yql=select...");
@@ -124,7 +127,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsDocumentsPut()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.documents_written");
         await client.PostAsync("/document/v1/ns/type/docid/1", null);
@@ -136,7 +140,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_RecordsDocumentsDeleted()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.documents_deleted");
         await client.DeleteAsync("/document/v1/ns/type/docid/1");
@@ -154,7 +159,8 @@ public class VespaMetricsTests : IDisposable
             .ThrowsAsync(new HttpRequestException("boom"));
 
         var handler = new VespaMetricsHandler { InnerHandler = inner.Object };
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         var before = GetCounter("vespa.client.request_errors");
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("/test"));
@@ -189,7 +195,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_TagsMeasurements_WithMethodHostOperationAndStatus()
     {
         var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         await client.PostAsync("/search/", new StringContent("{}"));
 
@@ -204,7 +211,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_TagsErrors_WithStatusCode()
     {
         var handler = CreateHandler(HttpStatusCode.ServiceUnavailable);
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         await client.DeleteAsync("/document/v1/ns/type/docid/1");
 
@@ -223,7 +231,8 @@ public class VespaMetricsTests : IDisposable
             .ThrowsAsync(new HttpRequestException("boom"));
 
         var handler = new VespaMetricsHandler { InnerHandler = inner.Object };
-        using var client = new HttpClient(handler) { BaseAddress = _endpoint };
+        using var client = new HttpClient(handler);
+        client.BaseAddress = _endpoint;
 
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("/test"));
 
@@ -235,10 +244,8 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_CallerCancellation_IsNotCountedAsRequestError()
     {
         using var cts = new CancellationTokenSource();
-        using var unrelatedClient = new HttpClient(CreateHandler(HttpStatusCode.ServiceUnavailable))
-        {
-            BaseAddress = new Uri("http://unrelated-metrics.test:8080")
-        };
+        using var unrelatedClient = new HttpClient(CreateHandler(HttpStatusCode.ServiceUnavailable));
+        unrelatedClient.BaseAddress = new Uri("http://unrelated-metrics.test:8080");
         var inner = new Mock<HttpMessageHandler>();
         inner.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync",

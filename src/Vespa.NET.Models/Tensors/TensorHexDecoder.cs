@@ -29,7 +29,7 @@ internal static class TensorHexDecoder
 
         // bfloat16 is stored in memory as float but hex-encoded as 2 bytes
         // (the upper half of the float32 bit pattern).
-        if (tensorType?.Contains("<bfloat16>", StringComparison.Ordinal) == true)
+        if (tensorType.Contains("<bfloat16>", StringComparison.Ordinal))
         {
             var values = new float[HexCellCount(hex, 4)];
             for (var i = 0; i < values.Length; i++)

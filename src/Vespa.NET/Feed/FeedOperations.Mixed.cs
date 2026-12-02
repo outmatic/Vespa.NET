@@ -45,13 +45,25 @@ public sealed partial class FeedOperations
         var stopwatch = Stopwatch.StartNew();
         var executeOperation = ExecuteMixedOperationAsync;
 
-        async Task ConsumeAsync()
+        var tasks = new List<Task> { ProduceMixedFeedAsync(operations, scheduler, accumulator, pipelineToken) };
+        for (var i = 0; i < options.MaxConcurrency; i++)
+            tasks.Add(ConsumeAsync(scheduler, pipelineCts));
+
+        var result = await CompletePipelineAsync(tasks, accumulator, stopwatch, cancellationToken);
+        activity?.SetTag(VespaActivitySource.TagFeedCount, result.TotalOperations);
+        activity?.SetTag(VespaActivitySource.TagFeedSuccess, result.SuccessCount);
+        if (_logger is not null)
+            LogPipelineComplete(_logger, result.SuccessCount, result.TotalOperations, stopwatch.ElapsedMilliseconds);
+
+        return result;
+
+        async Task ConsumeAsync(MixedFeedScheduler feedScheduler, CancellationTokenSource pipelineCancellation)
         {
             try
             {
-                await foreach (var queue in scheduler.Ready.ReadAllAsync(pipelineToken))
+                await foreach (var queue in feedScheduler.Ready.ReadAllAsync(pipelineToken))
                 {
-                    var item = scheduler.Take(queue);
+                    var item = feedScheduler.Take(queue);
                     var operation = item.Operation;
                     var ns = operation.Namespace ?? _options.DefaultNamespace;
                     if (await ExecuteFeedItemAsync(operation, operation.Id, executeOperation, accumulator, pipelineToken) is { } error)
@@ -70,28 +82,16 @@ public sealed partial class FeedOperations
                         OperationIndex = item.Index
                     });
 
-                    scheduler.CompleteOperation(queue);
+                    feedScheduler.CompleteOperation(queue);
                 }
             }
             catch
             {
-                pipelineCts.Cancel();
+                await pipelineCancellation.CancelAsync();
 
                 throw;
             }
         }
-
-        var tasks = new List<Task> { ProduceMixedFeedAsync(operations, scheduler, accumulator, pipelineToken) };
-        for (var i = 0; i < options.MaxConcurrency; i++)
-            tasks.Add(ConsumeAsync());
-
-        var result = await CompletePipelineAsync(tasks, accumulator, stopwatch, cancellationToken);
-        activity?.SetTag(VespaActivitySource.TagFeedCount, result.TotalOperations);
-        activity?.SetTag(VespaActivitySource.TagFeedSuccess, result.SuccessCount);
-        if (_logger is not null)
-            LogPipelineComplete(_logger, result.SuccessCount, result.TotalOperations, stopwatch.ElapsedMilliseconds);
-
-        return result;
     }
 
     private async Task ProduceMixedFeedAsync(

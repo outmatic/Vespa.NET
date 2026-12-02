@@ -1,7 +1,6 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Logging;
-using Vespa;
 
 namespace Vespa.Testcontainers;
 
@@ -248,8 +247,14 @@ public sealed class VespaContainer : IAsyncDisposable
         using var http = new HttpClient();
         if (deployTimeout is { } requestTimeout)
             http.Timeout = requestTimeout;
-        using (var stream = File.OpenRead(packageZipPath))
-        using (var content = new StreamContent(stream))
+        var fileOptions = new FileStreamOptions
+        {
+            Mode = FileMode.Open,
+            Access = FileAccess.Read,
+            Share = FileShare.Read,
+            Options = FileOptions.Asynchronous
+        };
+        using (var content = new StreamContent(File.Open(packageZipPath, fileOptions)))
         {
             content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
             var url = $"{endpoints.Config}/application/v2/tenant/default/prepareandactivate";
@@ -278,8 +283,7 @@ public sealed class VespaContainer : IAsyncDisposable
         var started = timeProvider.GetTimestamp();
         using var timeout = new CancellationTokenSource(deadline, timeProvider);
         using var probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-
-        bool HasTimeLeft() => !probe.IsCancellationRequested && timeProvider.GetElapsedTime(started) < deadline;
+        var probeToken = probe.Token;
 
         try
         {
@@ -287,7 +291,7 @@ public sealed class VespaContainer : IAsyncDisposable
             {
                 try
                 {
-                    using var health = await http.GetAsync(healthUrl, HttpCompletionOption.ResponseHeadersRead, probe.Token);
+                    using var health = await http.GetAsync(healthUrl, HttpCompletionOption.ResponseHeadersRead, probeToken);
                     if (health.IsSuccessStatusCode && HasTimeLeft())
                         return;
                 }
@@ -295,16 +299,16 @@ public sealed class VespaContainer : IAsyncDisposable
                 {
                     // The application port may not be serving yet.
                 }
-                catch (OperationCanceledException) when (!probe.IsCancellationRequested)
+                catch (OperationCanceledException) when (!probeToken.IsCancellationRequested)
                 {
                     // An individual HttpClient timeout can be retried within the readiness budget.
                 }
 
                 if (HasTimeLeft())
-                    await Task.Delay(pollInterval, timeProvider, probe.Token);
+                    await Task.Delay(pollInterval, timeProvider, probeToken);
             }
         }
-        catch (OperationCanceledException) when (probe.IsCancellationRequested)
+        catch (OperationCanceledException) when (probeToken.IsCancellationRequested)
         {
             // Report whether the caller or the readiness deadline canceled the probe.
         }
@@ -313,5 +317,7 @@ public sealed class VespaContainer : IAsyncDisposable
 
         throw new InvalidOperationException(
             $"Vespa application did not become ready on {endpoint} within {deadline:c} after deployment.");
+
+        bool HasTimeLeft() => !probeToken.IsCancellationRequested && timeProvider.GetElapsedTime(started) < deadline;
     }
 }

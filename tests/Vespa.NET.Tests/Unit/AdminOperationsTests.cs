@@ -1,9 +1,7 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Admin;
 using Vespa.Models;
 using Vespa.Models.Attributes;
@@ -271,6 +269,7 @@ public class AdminOperationsTests : IDisposable
 
         var status = await _adminOps.GetApplicationStatusAsync(tenant: "acme");
 
+        Assert.Equal(1L, status?.Generation);
         VerifyCall(
             HttpMethod.Get,
             "/application/v2/tenant/acme/application/default",

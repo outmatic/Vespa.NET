@@ -279,6 +279,7 @@ public class CrudAdvancedE2ETests(VespaFixture fixture)
             if (iterations > 20) throw new InvalidOperationException("pagination didn't terminate");
         } while (continuation is not null);
 
+        Assert.Equal(ids.Count, total);
         await Task.Delay(2000);
 
         foreach (var id in ids)

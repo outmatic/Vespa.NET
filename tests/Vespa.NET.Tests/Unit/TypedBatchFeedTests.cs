@@ -51,7 +51,7 @@ public sealed class TypedBatchFeedTests : IDisposable
     [Fact]
     public void TypedFactories_RenderAgainstTheInferredOrExplicitSchema()
     {
-        var put = FeedDocument.Create<Inventory>("p", new Inventory(), condition: p => p.Price > 5);
+        var put = FeedDocument.Create("p", new Inventory(), condition: p => p.Price > 5);
         var mapped = BulkFieldUpdate.Create<Inventory>("u", CreateFields(), documentType: "alternate", condition: p => p.Price > 5);
         var poco = BulkFieldUpdate.Create<PlainModel>("b", b => b.Field(p => p.Price, FieldOp.Assign(12)),
             documentType: "legacy", condition: p => p.Price > 5);
@@ -98,9 +98,9 @@ public sealed class TypedBatchFeedTests : IDisposable
         Action<TypedFieldUpdateBuilder<Inventory>> configure = _ => configured = true;
         object Make(Expression<Func<Inventory, bool>> predicate, string? raw) => factory switch
         {
-            "put" => FeedDocument.Create<Inventory>("row", new(), condition: predicate, rawCondition: raw),
-            "dictionary" => BulkFieldUpdate.Create<Inventory>("row", CreateFields(), condition: predicate, rawCondition: raw),
-            "builder" => BulkFieldUpdate.Create<Inventory>("row", configure, condition: predicate, rawCondition: raw),
+            "put" => FeedDocument.Create("row", new(), condition: predicate, rawCondition: raw),
+            "dictionary" => BulkFieldUpdate.Create("row", CreateFields(), condition: predicate, rawCondition: raw),
+            "builder" => BulkFieldUpdate.Create("row", configure, condition: predicate, rawCondition: raw),
             _ => throw new ArgumentOutOfRangeException(nameof(factory))
         };
         Assert.Throws<ArgumentException>(() => Make(p => true, ""));
@@ -160,8 +160,8 @@ public sealed class TypedBatchFeedTests : IDisposable
     public void RecordEqualityDistinguishesBindingsWithoutPrintingInternalMetadata()
     {
         var model = new PlainModel();
-        var put = FeedDocument.Create<PlainModel>("row", model, "first");
-        var otherPut = FeedDocument.Create<PlainModel>("row", model, "second");
+        var put = FeedDocument.Create("row", model, "first");
+        var otherPut = FeedDocument.Create("row", model, "second");
         Assert.Equal(put, put with { Condition = null });
         Assert.NotEqual(put, otherPut);
         Assert.Equal(put.ToString(), otherPut.ToString());

@@ -14,7 +14,7 @@ using Xunit;
 namespace Vespa.IntegrationTests.E2E;
 
 [CollectionDefinition("Package selection", DisableParallelization = true)]
-public sealed class PackageSelectionCollection { }
+public sealed class PackageSelectionCollection;
 
 [Collection("Package selection")]
 [Trait("Category", "E2E")]
@@ -111,6 +111,8 @@ public sealed class TypedPackageSelectionE2ETests
         Assert.Equal(keep, await ReadItem("new-keep", OtherNamespace));
         Assert.Equal(future, await ReadExpiry("old-future"));
 
+        return;
+
         async Task<PackageItem?> ReadItem(string id, string ns = HomeNamespace) =>
             (await documents.GetAsync<PackageItem>(id, ItemType, ns, requestOptions: ReadCluster, cancellationToken: token))?.Fields;
 
@@ -123,10 +125,10 @@ public sealed class TypedPackageSelectionE2ETests
         using var package = new MemoryStream();
         VespaSchemaBuilder.GenerateApplicationPackage(package, Schemas, options);
         package.Position = 0;
-        using (var zip = new ZipArchive(package, ZipArchiveMode.Update, leaveOpen: true))
+        await using (var zip = new ZipArchive(package, ZipArchiveMode.Update, leaveOpen: true))
         {
-            using var entry = zip.GetEntry("services.xml")!.Open();
-            var services = XDocument.Load(entry);
+            await using var entry = await zip.GetEntry("services.xml")!.OpenAsync(token);
+            var services = await XDocument.LoadAsync(entry, LoadOptions.None, token);
             var documents = Assert.Single(services.Descendants("documents"));
             Assert.Equal("true", (string?)documents.Attribute("garbage-collection"));
             if (enabled)
@@ -135,10 +137,10 @@ public sealed class TypedPackageSelectionE2ETests
                 documents.SetAttributeValue("garbage-collection", "false");
             entry.SetLength(0);
             entry.Position = 0;
-            using (var writer = new StreamWriter(entry, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
-                services.Save(writer);
+            await using (var writer = new StreamWriter(entry, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                await services.SaveAsync(writer, SaveOptions.None, token);
             entry.Position = 0;
-            Assert.Equal((int)'<', entry.ReadByte());
+            Assert.Equal('<', entry.ReadByte());
         }
         package.Position = 0;
         await client.Admin.DeployAsync(package, cancellationToken: token);

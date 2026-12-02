@@ -1,8 +1,6 @@
 using Vespa.Documents;
 using Vespa.IntegrationTests.Fixtures;
-using Vespa.Models;
 using Vespa.Query;
-using Vespa.Search;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;

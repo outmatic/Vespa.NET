@@ -3,7 +3,6 @@ using System.Reflection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Admin;
 using Xunit;
 
@@ -58,12 +57,12 @@ public class VespaClientTests : IDisposable
     {
         using var client = new VespaClient(_httpClient, _options);
 
-        var adminLazy = (Lazy<Vespa.Admin.AdminOperations>?)typeof(VespaClient)
+        var adminLazy = (Lazy<AdminOperations>?)typeof(VespaClient)
             .GetField("_admin", BindingFlags.Instance | BindingFlags.NonPublic)
             ?.GetValue(client);
 
         Assert.NotNull(adminLazy);
-        Assert.False(adminLazy!.IsValueCreated);
+        Assert.False(adminLazy.IsValueCreated);
 
         _ = client.Admin;
 
@@ -115,14 +114,14 @@ public class VespaClientTests : IDisposable
             ?.GetValue(client);
 
         Assert.NotNull(underlying);
-        Assert.Equal(new Uri("http://localhost:8080"), underlying!.BaseAddress);
+        Assert.Equal(new Uri("http://localhost:8080"), underlying.BaseAddress);
         Assert.Equal(_options.Timeout, underlying.Timeout);
     }
 
     [Fact]
     public void OptionsOnlyConstructor_WithNullOptions_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => new VespaClient((VespaClientOptions)null!));
+        Assert.Throws<ArgumentNullException>(() => new VespaClient(null!));
     }
 
     [Fact]
@@ -563,7 +562,8 @@ public class VespaClientTests : IDisposable
     [Fact]
     public void Constructor_WithApiKey_SetsAuthorizationHeader()
     {
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var opts = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
@@ -581,7 +581,8 @@ public class VespaClientTests : IDisposable
     {
         // Silently preferring either credential hides misconfiguration — the
         // constructor refuses the ambiguity outright.
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         http.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "existing-token");
 
@@ -598,7 +599,8 @@ public class VespaClientTests : IDisposable
     [Fact]
     public void Constructor_PreexistingAuthorizationWithoutApiKey_IsPreserved()
     {
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         http.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "existing-token");
 
@@ -613,7 +615,8 @@ public class VespaClientTests : IDisposable
     public void Constructor_InvalidDefaultRequestHeaderValue_Throws()
     {
         // Validated header add: a malformed value must fail at configuration time.
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var opts = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
@@ -630,7 +633,8 @@ public class VespaClientTests : IDisposable
     [Fact]
     public void Constructor_WithDefaultRequestHeaders_AddsHeadersToHttpClient()
     {
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var opts = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
@@ -650,7 +654,8 @@ public class VespaClientTests : IDisposable
     [Fact]
     public void Constructor_WithApiKeyAndHeaders_AppliesThemToAdminClient()
     {
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var opts = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
@@ -669,7 +674,7 @@ public class VespaClientTests : IDisposable
             ?.GetValue(adminOps);
 
         Assert.NotNull(adminHttpClient);
-        Assert.Equal("Bearer", adminHttpClient!.DefaultRequestHeaders.Authorization?.Scheme);
+        Assert.Equal("Bearer", adminHttpClient.DefaultRequestHeaders.Authorization?.Scheme);
         Assert.Equal("my-secret-key", adminHttpClient.DefaultRequestHeaders.Authorization?.Parameter);
         Assert.Contains("acme", adminHttpClient.DefaultRequestHeaders.GetValues("X-Tenant-Id"));
     }
@@ -677,7 +682,8 @@ public class VespaClientTests : IDisposable
     [Fact]
     public void Constructor_WithNoCustomHeaders_DoesNotThrow()
     {
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var opts = new VespaClientOptions { Endpoint = "http://localhost:8080" };
 
         // ReSharper disable once AccessToDisposedClosure

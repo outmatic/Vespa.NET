@@ -7,8 +7,6 @@ namespace Vespa.Documents;
 
 internal sealed class DocumentJsonContent<T> : HttpContent where T : class
 {
-    private static readonly ReadOnlyMemory<byte> FieldsPrefix = "{\"fields\":"u8.ToArray();
-    private static readonly ReadOnlyMemory<byte> ObjectEnd = "}"u8.ToArray();
     private readonly T _document;
     private readonly JsonTypeInfo<T> _typeInfo;
 
@@ -25,9 +23,9 @@ internal sealed class DocumentJsonContent<T> : HttpContent where T : class
     protected override async Task SerializeToStreamAsync(
         Stream stream, TransportContext? context, CancellationToken cancellationToken)
     {
-        await stream.WriteAsync(FieldsPrefix, cancellationToken);
+        await stream.WriteAsync(DocumentJsonEnvelope.FieldsPrefix, cancellationToken);
         await JsonSerializer.SerializeAsync(stream, _document, _typeInfo, cancellationToken);
-        await stream.WriteAsync(ObjectEnd, cancellationToken);
+        await stream.WriteAsync(DocumentJsonEnvelope.ObjectEnd, cancellationToken);
     }
 
     protected override bool TryComputeLength(out long length)
@@ -36,4 +34,10 @@ internal sealed class DocumentJsonContent<T> : HttpContent where T : class
 
         return false;
     }
+}
+
+file static class DocumentJsonEnvelope
+{
+    internal static readonly ReadOnlyMemory<byte> FieldsPrefix = "{\"fields\":"u8.ToArray();
+    internal static readonly ReadOnlyMemory<byte> ObjectEnd = "}"u8.ToArray();
 }

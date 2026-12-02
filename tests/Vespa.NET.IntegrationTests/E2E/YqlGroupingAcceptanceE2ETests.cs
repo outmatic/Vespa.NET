@@ -5,7 +5,6 @@ using Vespa.Models;
 using Vespa.Models.Schema;
 using Vespa.Models.Tensors;
 using Vespa.Query;
-using Vespa.Search;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;

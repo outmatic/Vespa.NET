@@ -1,5 +1,4 @@
 using Vespa.Models.Schema;
-using Vespa.Models.Tensors;
 
 namespace Vespa.Models.Attributes;
 

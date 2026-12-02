@@ -1,4 +1,3 @@
-using Vespa;
 using Xunit;
 
 namespace Vespa.Tests.Unit;

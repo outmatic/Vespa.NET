@@ -18,7 +18,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         var ct = timeout.Token;
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
-        using var client = container.CreateClient("test");
+        await using var client = container.CreateClient("test");
         await DeployAsync(client, ct);
         while (!await client.IsReadyAsync(ct))
             await Task.Delay(250, ct);
@@ -207,7 +207,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
             await collection.UpsertAsync(new Dictionary<string, object?>
             {
                 ["Id"] = "tiny",
-                ["Vector"] = new float[] { 1e-17f, 0, 0 }
+                ["Vector"] = new[] { 1e-17f, 0, 0 }
             }, ct);
         foreach (var approximate in new[] { false, true })
             foreach (var metric in new[] { DistanceFunction.EuclideanDistance, DistanceFunction.EuclideanSquaredDistance })
@@ -233,7 +233,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
     private static async Task DeployAsync(VespaClient client, CancellationToken ct)
     {
         using var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
             await WriteAsync(archive, "services.xml", """
                 <services version="1.0"><container id="default" version="1.0"><search/><document-api/></container>
@@ -242,8 +242,8 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                 <document type="tiny_features" mode="index"/>
                 </documents><nodes><node distribution-key="0" hostalias="node1"/></nodes>
                 <tuning><resource-limits><disk>0.95</disk></resource-limits></tuning></content></services>
-                """);
-            await WriteAsync(archive, "hosts.xml", "<hosts><host name=\"localhost\"><alias>node1</alias></host></hosts>");
+                """, ct);
+            await WriteAsync(archive, "hosts.xml", "<hosts><host name=\"localhost\"><alias>node1</alias></host></hosts>", ct);
             await WriteAsync(archive, "schemas/features.sd", """
                 schema features {
                     document features {
@@ -301,7 +301,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                     rank-profile hybrid { inputs { query(primary_query) tensor<float>(x[3]) }
                         first-phase { expression: 10 * bm25(title) + closeness(field, primary) } }
                 }
-                """);
+                """, ct);
             await WriteAsync(archive, "schemas/empty_features.sd", """
                 schema empty_features { document empty_features {
                     field text_embedding type tensor<float>(x[3]) {
@@ -313,7 +313,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                         attribute { distance-metric: angular }
                     }
                 } }
-                """);
+                """, ct);
             await WriteAsync(archive, "schemas/tiny_features.sd", """
                 schema tiny_features {
                     document tiny_features {
@@ -328,17 +328,17 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                         match-features: distance(field, euclidean)
                     }
                 }
-                """);
+                """, ct);
         }
         package.Position = 0;
         await client.Admin.DeployAsync(package, cancellationToken: ct);
     }
 
-    private static async Task WriteAsync(ZipArchive archive, string path, string content)
+    private static async Task WriteAsync(ZipArchive archive, string path, string content, CancellationToken ct)
     {
-        await using var stream = archive.CreateEntry(path).Open();
-        await using var writer = new StreamWriter(stream);
-        await writer.WriteAsync(content);
+        await using var stream = await archive.CreateEntry(path).OpenAsync(ct);
+        await using var writer = new StreamWriter(stream, leaveOpen: true);
+        await writer.WriteAsync(content.AsMemory(), ct);
     }
 
     // This fixture owns and just deployed the complete package above.

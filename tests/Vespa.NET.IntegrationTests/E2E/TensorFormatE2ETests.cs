@@ -3,7 +3,6 @@ using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models;
 using Vespa.Models.Tensors;
 using Vespa.Query;
-using Vespa.Search;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;
@@ -192,9 +191,9 @@ public class TensorFormatE2ETests(VespaFixture fixture)
         var id = NewId();
         var blocks = new List<TensorBlock>();
         var block1 = new TensorBlock { Address = new Dictionary<string, string> { ["a"] = "left", ["b"] = "up" } };
-        block1.SetValues(new float[] { 1.5f, -2.5f });
+        block1.SetValues(new[] { 1.5f, -2.5f });
         var block2 = new TensorBlock { Address = new Dictionary<string, string> { ["a"] = "right", ["b"] = "down" } };
-        block2.SetValues(new float[] { 0.25f, 8f });
+        block2.SetValues(new[] { 0.25f, 8f });
         blocks.Add(block1);
         blocks.Add(block2);
 

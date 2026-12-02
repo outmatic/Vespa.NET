@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vespa.Models;
+using Vespa.Models.Attributes;
 using Vespa.Models.Tensors;
 using Vespa.Tests.Helpers;
 using Xunit;
@@ -162,7 +163,7 @@ public sealed class GeneratedJsonOperationsTests
     }
 
     private static VespaTensor DenseTensor() =>
-        VespaTensor.FromDenseValues<float>([1.5f, 2.5f, 3.5f], "tensor<float>(x[3])");
+        VespaTensor.FromDenseValues([1.5f, 2.5f, 3.5f], "tensor<float>(x[3])");
 
     private static async Task CheckTensorRoundTrip<T>(
         VespaJsonModels? models, T data, Func<T, VespaTensor> embedding, bool nested = false) where T : class
@@ -399,7 +400,7 @@ internal sealed record GeneratedJsonProduct([property: JsonPropertyName("product
 }
 
 internal sealed record GeneratedTensorWithoutConverter(
-    [property: JsonPropertyName("embedding"), Vespa.Models.Attributes.VespaTensor("tensor<float>(x[3])")]
+    [property: JsonPropertyName("embedding"), VespaTensor("tensor<float>(x[3])")]
     VespaTensor Embedding);
 
 internal sealed record GeneratedTensorWithConverter(

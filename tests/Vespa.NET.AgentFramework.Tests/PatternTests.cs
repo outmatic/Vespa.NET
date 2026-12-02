@@ -441,9 +441,10 @@ internal sealed class PatternChatClient(string? toolName = null, Dictionary<stri
     {
         cancellationToken.ThrowIfCancellationRequested();
         LastMessages = messages.ToList();
-        if (toolName is not null && LastMessages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault() is not { } result)
+        var result = LastMessages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault();
+        if (toolName is not null && result is null)
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", toolName, arguments)])));
-        var response = LastMessages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault()?.Result?.ToString() ?? "Acknowledged.";
+        var response = result?.Result?.ToString() ?? "Acknowledged.";
 
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, response)));
     }

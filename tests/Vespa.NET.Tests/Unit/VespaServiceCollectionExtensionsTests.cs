@@ -8,7 +8,6 @@ using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.CircuitBreaker;
-using Vespa;
 using Vespa.Tests.Helpers;
 using Xunit;
 
@@ -393,7 +392,7 @@ public class VespaServiceCollectionExtensionsTests
             RegisterUnnamed();
         }
 
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
         var unnamed = provider.GetRequiredService<IVespaClient>();
         var named = provider.GetRequiredKeyedService<IVespaClient>(namedKey);
         using var unnamedHttp = GetUnderlyingHttpClient(unnamed);
@@ -472,7 +471,7 @@ public class VespaServiceCollectionExtensionsTests
         var options = new VespaClientOptions { Endpoint = "http://replacement:8080" };
         services.AddVespaClientWithResilienceStrategy(options, (_, _) => { })
             .ConfigurePrimaryHttpMessageHandler(() => handler);
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
 
         var httpClient = GetUnderlyingHttpClient(Assert.Single(provider.GetServices<IVespaClient>()));
         using var response = await httpClient.GetAsync("/state/v1/health");
@@ -505,7 +504,7 @@ public class VespaServiceCollectionExtensionsTests
             MaxRetryAttempts = 1,
             EnableCircuitBreaker = false
         }).ConfigurePrimaryHttpMessageHandler(() => handler);
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
 
         var httpClient = GetUnderlyingHttpClient(Assert.Single(provider.GetServices<IVespaClient>()));
         using var response = await httpClient.GetAsync("/state/v1/health");
@@ -532,7 +531,7 @@ public class VespaServiceCollectionExtensionsTests
             FeedRetryBaseDelay = TimeSpan.FromMilliseconds(1),
             EnableCircuitBreaker = false
         }).ConfigurePrimaryHttpMessageHandler(() => handler);
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
         var client = provider.GetRequiredService<IVespaClient>();
 
         var result = await client.Feed.BulkPutAsync(
@@ -547,12 +546,10 @@ public class VespaServiceCollectionExtensionsTests
     [Fact]
     public async Task AddVespaClient_UsesConfiguredCircuitBreakerThroughput()
     {
-        using var configuration = new ConfigurationManager
-        {
-            ["Endpoint"] = "http://localhost:8080",
-            ["EnableRetry"] = "false",
-            ["CircuitBreakerMinimumThroughput"] = "4"
-        };
+        using var configuration = new ConfigurationManager();
+        configuration["Endpoint"] = "http://localhost:8080";
+        configuration["EnableRetry"] = "false";
+        configuration["CircuitBreakerMinimumThroughput"] = "4";
         var options = configuration.Get<VespaClientOptions>(binder => binder.ErrorOnUnknownConfiguration = true)!;
         var handler = new MockHttpMessageHandler();
         HttpStatusCode[] sampledStatuses =
@@ -563,7 +560,7 @@ public class VespaServiceCollectionExtensionsTests
         handler.QueueResponses(sampledStatuses.Select(status => new HttpResponseMessage(status)).ToArray());
         var services = new ServiceCollection();
         var registration = services.AddVespaClient(options).ConfigurePrimaryHttpMessageHandler(() => handler);
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(registration.Name);
 
         foreach (var status in sampledStatuses)
@@ -595,7 +592,7 @@ public class VespaServiceCollectionExtensionsTests
                 Delay = TimeSpan.Zero,
                 UseJitter = false
             })).ConfigurePrimaryHttpMessageHandler(() => handler);
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
 
         var httpClient = GetUnderlyingHttpClient(Assert.Single(provider.GetServices<IVespaClient>()));
         using var response = await httpClient.GetAsync("/state/v1/health");

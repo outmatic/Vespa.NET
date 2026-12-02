@@ -80,10 +80,12 @@ file sealed class EditingReducer(bool mutate) : IChatReducer
     public Task<IEnumerable<ChatMessage>> ReduceAsync(IEnumerable<ChatMessage> messages, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (mutate)
-            messages.First().Contents = [new TextContent("Edited.")];
+        if (!mutate)
+            return Task.FromResult(messages);
+        var edited = messages.ToList();
+        edited[0].Contents = [new TextContent("Edited.")];
 
-        return Task.FromResult(messages);
+        return Task.FromResult<IEnumerable<ChatMessage>>(edited);
     }
 }
 

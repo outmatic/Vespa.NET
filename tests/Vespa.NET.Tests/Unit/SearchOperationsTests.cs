@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Models;
 using Vespa.Models.Attributes;
 using Vespa.Models.Tensors;
@@ -282,7 +281,7 @@ public class SearchOperationsTests : IDisposable
         );
 
         // Assert
-        VerifySearchRequestContainsEmbedding([(double)0.1f, -2.5, 3.75]);
+        VerifySearchRequestContainsEmbedding([0.1f, -2.5, 3.75]);
     }
 
     [Fact]

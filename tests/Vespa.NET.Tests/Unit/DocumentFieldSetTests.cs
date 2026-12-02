@@ -43,7 +43,7 @@ public sealed class DocumentFieldSetTests : IDisposable
     public void OrdinalFieldNamesAreDeduplicatedInFirstSeenOrderAndFrozen()
     {
         Expression<Func<Aliases, object?>>[] fields = [p => p.Lower, p => p.Upper, p => p.SameAsLower];
-        var fieldSet = DocumentFieldSet.ForDocumentType<Aliases>("id", fields);
+        var fieldSet = DocumentFieldSet.ForDocumentType("id", fields);
         fields[0] = p => p.Upper;
         Assert.Equal("id:and,And", fieldSet);
     }
@@ -91,7 +91,7 @@ public sealed class DocumentFieldSetTests : IDisposable
         Expression<Func<UnusableAliases, object?>>[] invalid =
             [p => p.Comma, p => p.Colon, p => p.Dot, p => p.Brackets, p => p.Space];
         foreach (var field in invalid)
-            Assert.ThrowsAny<ArgumentException>(() => DocumentFieldSet.ForDocumentType<UnusableAliases>("inventory", field));
+            Assert.ThrowsAny<ArgumentException>(() => DocumentFieldSet.ForDocumentType("inventory", field));
     }
 
     [Theory]

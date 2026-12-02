@@ -31,7 +31,7 @@ public class SearchAdvancedE2ETests(VespaFixture fixture)
             {
                 new TestProduct { Name = "NN-A", Price = 10, Category = "nn", Embedding = VespaTensor.FromDenseValues(new float[] { 1, 0, 0, 0 }) },
                 new TestProduct { Name = "NN-B", Price = 20, Category = "nn", Embedding = VespaTensor.FromDenseValues(new float[] { 0, 1, 0, 0 }) },
-                new TestProduct { Name = "NN-C", Price = 30, Category = "nn", Embedding = VespaTensor.FromDenseValues(new float[] { 1, 0.1f, 0, 0 }) },
+                new TestProduct { Name = "NN-C", Price = 30, Category = "nn", Embedding = VespaTensor.FromDenseValues(new[] { 1, 0.1f, 0, 0 }) },
             };
 
             foreach (var doc in docs)

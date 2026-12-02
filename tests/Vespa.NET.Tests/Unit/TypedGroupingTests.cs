@@ -146,7 +146,8 @@ public sealed class TypedGroupingTests
                {"id":"group:root:1","fields":{"count()":7}}
               ]}}
             """));
-        using var http = new HttpClient(handler) { BaseAddress = new("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new("http://localhost:8080");
         var search = new SearchOperations(http, new() { Endpoint = "http://localhost:8080" });
 
         var source = await search.GroupByAsync<Product>(new() { Yql = "select * from product where true | all(group(category) each(output(count())))" });
@@ -232,7 +233,8 @@ public sealed class TypedGroupingTests
              {"id":"group:root:0","children":[{"id":"grouplist:category","children":[
               {"id":"group:string:second","value":"second","fields":{"count()":2}}]}]}]}}
             """));
-        using var http = new HttpClient(handler) { BaseAddress = new("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new("http://localhost:8080");
         var search = new SearchOperations(http, new() { Endpoint = "http://localhost:8080" });
         const string yql = "select * from product where true | all(group(category) max(1) each(output(count())))";
         var request = new VespaSearchRequest { Yql = yql };

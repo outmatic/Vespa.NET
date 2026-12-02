@@ -211,11 +211,11 @@ public sealed class TypedFeedOperationTests : IDisposable
         return factory switch
         {
             "put" => FeedOperation.Put("item", model, documentType, @namespace, condition, rawCondition, create, options),
-            "dictionary" => FeedOperation.Update<T>("item", new Dictionary<string, FieldOperation> { ["unit_price"] = FieldOp.Assign(model.Price) },
+            "dictionary" => FeedOperation.Update("item", new Dictionary<string, FieldOperation> { ["unit_price"] = FieldOp.Assign(model.Price) },
                 documentType, @namespace, condition, rawCondition, create, options),
-            "builder" => FeedOperation.Update<T>("item", configure ?? (builder => builder.Field(p => p.Price, FieldOp.Assign(model.Price))),
+            "builder" => FeedOperation.Update("item", configure ?? (builder => builder.Field(p => p.Price, FieldOp.Assign(model.Price))),
                 documentType, @namespace, condition, rawCondition, create, options),
-            "delete" => FeedOperation.Delete<T>("item", documentType, @namespace, condition, rawCondition, options),
+            "delete" => FeedOperation.Delete("item", documentType, @namespace, condition, rawCondition, options),
             _ => throw new ArgumentOutOfRangeException(nameof(factory))
         };
     }

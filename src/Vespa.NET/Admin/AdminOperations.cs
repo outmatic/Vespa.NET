@@ -76,7 +76,7 @@ public sealed partial class AdminOperations(
             await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920))
                 generatePackage(fs);
 
-            await using var readFs = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920);
+            await using var readFs = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
             await DeployAsync(readFs, tenant, cancellationToken);
         }
         finally

@@ -272,11 +272,11 @@ internal sealed class BatchEmbeddingGenerator(string? failure = null) : IEmbeddi
         BatchSizes.Add(batch.Length);
         Inputs.AddRange(batch);
         GeneratedEmbeddings<Embedding<float>> result = [];
-        foreach (var value in batch)
+        for (var index = 0; index < batch.Length; index++)
             result.Add(new Embedding<float>(failure switch
             {
                 "dimensions" => new float[] { 1, 0 },
-                "nonfinite" => new float[] { float.NaN, 0, 0 },
+                "nonfinite" => new[] { float.NaN, 0, 0 },
                 _ => new float[] { 1, 0, 0 }
             }));
         if (failure == "count")

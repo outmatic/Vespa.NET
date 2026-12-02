@@ -1,4 +1,3 @@
-using Vespa.Documents;
 using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models;
 using Xunit;

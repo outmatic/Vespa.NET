@@ -49,7 +49,7 @@ if (onDemand && !historyMemory && pattern != "text-search")
 if (pattern is not null && (historyMemory || args.Contains("--memory", StringComparer.Ordinal)))
     throw new ArgumentException("Choose --pattern, --history-memory or --memory for this run.");
 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-using var vespa = new VespaClient(new VespaClientOptions
+await using var vespa = new VespaClient(new VespaClientOptions
 {
     Endpoint = vespaEndpoint,
     ConfigServerEndpoint = configEndpoint,
@@ -59,12 +59,12 @@ using var vespa = new VespaClient(new VespaClientOptions
 if (args.Contains("--deploy", StringComparer.Ordinal) || args.Contains("--deploy-only", StringComparer.Ordinal))
 {
     Console.WriteLine($"Deploying the sample application to {configEndpoint}. This replaces the active application on that instance.");
-    using var config = new VespaClient(new VespaClientOptions { Endpoint = configEndpoint, Timeout = TimeSpan.FromSeconds(5) });
+    await using var config = new VespaClient(new VespaClientOptions { Endpoint = configEndpoint, Timeout = TimeSpan.FromSeconds(5) });
     while (!await config.IsReadyAsync(cancellation.Token))
         await Task.Delay(500, cancellation.Token);
 
     using var package = new MemoryStream();
-    ZipFile.CreateFromDirectory(Path.Combine(AppContext.BaseDirectory, "app"), package);
+    await ZipFile.CreateFromDirectoryAsync(Path.Combine(AppContext.BaseDirectory, "app"), package, cancellation.Token);
     package.Position = 0;
     await vespa.Admin.DeployAsync(package, cancellationToken: cancellation.Token);
     while (!await vespa.IsReadyAsync(cancellation.Token))

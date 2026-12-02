@@ -246,7 +246,7 @@ public sealed class ApplicationPackageSelectionTests
         Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.Unsigned == p.Timestamp));
         Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.Timestamp == p.OtherTimestamp));
         Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.DoubleStoredAsLong == p.OtherDoubleStoredAsLong));
-        Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => (double)p.LongOverride == p.DoubleStoredAsLong));
+        Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.LongOverride == p.DoubleStoredAsLong));
         Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.DecimalStoredAsLong == 9007199254740993m));
         Assert.Throws<NotSupportedException>(() => options.WithDocumentSelection<Product>(p => p.WideLevel == WideLevel.High));
         var level = WideLevel.High;
@@ -329,10 +329,11 @@ public sealed class ApplicationPackageSelectionTests
         Assert.Equal("(special_fields.string_stored_as_int == \"17\")", DocumentCondition.For<SpecialFields>(p => p.StringStoredAsInt == "17"));
     }
 
-    [Fact]
-    public void PackageRendering_LeavesLegacyCapturedHasValueRejectionUnchanged()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public void PackageRendering_LeavesLegacyCapturedHasValueRejectionUnchanged(int? captured)
     {
-        int? captured = 1;
         Assert.Throws<NotSupportedException>(() => DocumentCondition.For<Product>(p => captured.HasValue));
         Assert.Throws<NotSupportedException>(() => DocumentSelection.For<Product>(p => captured.HasValue));
     }

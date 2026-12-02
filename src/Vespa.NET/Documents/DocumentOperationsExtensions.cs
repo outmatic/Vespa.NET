@@ -74,22 +74,25 @@ public static partial class DocumentOperationsExtensions
             return [];
 
         using var semaphore = new SemaphoreSlim(maxConcurrency, maxConcurrency);
-        var tasks = documentIds.Select(async id =>
+        var tasks = new Task<VespaDocument<T>?>[documentIds.Count];
+        for (var index = 0; index < tasks.Length; index++)
+            tasks[index] = ReadDocumentAsync(documentIds[index], semaphore);
+        var results = await Task.WhenAll(tasks);
+
+        return results.Where(r => r is not null).ToList()!;
+
+        async Task<VespaDocument<T>?> ReadDocumentAsync(string id, SemaphoreSlim concurrency)
         {
-            await semaphore.WaitAsync(cancellationToken);
+            await concurrency.WaitAsync(cancellationToken);
             try
             {
                 return await ops.GetAsync<T>(id, documentType, @namespace, fieldSet, requestOptions, cancellationToken);
             }
             finally
             {
-                semaphore.Release();
+                concurrency.Release();
             }
-        });
-
-        var results = await Task.WhenAll(tasks);
-
-        return results.Where(r => r is not null).ToList()!;
+        }
     }
 
     /// <summary>

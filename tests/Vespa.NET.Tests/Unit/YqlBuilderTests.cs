@@ -380,7 +380,7 @@ public class YqlBuilderTests
     {
         var yql = YqlBuilder.Select().From("music")
             .OrderBy("relevance", SortDirection.Descending)
-            .OrderBy("year", SortDirection.Ascending)
+            .OrderBy("year")
             .Build();
 
         Assert.Contains("order by relevance desc, year asc", yql);
@@ -391,7 +391,7 @@ public class YqlBuilderTests
     {
         var yql = YqlBuilder.Select().From("music")
             .OrderBy("relevance", SortDirection.Descending)
-            .OrderBy("year", SortDirection.Ascending)
+            .OrderBy("year")
             .OrderBy("title", SortDirection.Descending)
             .Build();
 

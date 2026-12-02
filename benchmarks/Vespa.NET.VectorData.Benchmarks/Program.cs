@@ -52,7 +52,7 @@ const string documentNamespace = "vector_benchmark";
 using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 var token = cancellation.Token;
-using var client = new VespaClient(new VespaClientOptions
+await using var client = new VespaClient(new VespaClientOptions
 {
     Endpoint = settings.Endpoint,
     ConfigServerEndpoint = settings.ConfigEndpoint,
@@ -82,7 +82,7 @@ await File.WriteAllTextAsync(Path.Combine(settings.Output, "schema.sd"), schemaT
 if (settings.Deploy)
 {
     Console.WriteLine($"Replacing application at {settings.ConfigEndpoint} with the dedicated benchmark application.");
-    using var config = new VespaClient(new VespaClientOptions { Endpoint = settings.ConfigEndpoint!, Timeout = TimeSpan.FromSeconds(5) });
+    await using var config = new VespaClient(new VespaClientOptions { Endpoint = settings.ConfigEndpoint!, Timeout = TimeSpan.FromSeconds(5) });
     await WaitUntilAsync(() => config.IsReadyAsync(token), "config server", token);
     using var package = BenchmarkApplication.Package(schemaText);
     await client.Admin.DeployAsync(package, cancellationToken: token);
@@ -185,7 +185,7 @@ var aggregates = measurements.GroupBy(m => new { m.Mode, m.Explore, m.Summary, m
     P95Milliseconds = Metrics.Percentile(group.Select(m => m.Milliseconds), 0.95),
     MeanProcessAllocatedBytes = group.Average(m => m.ProcessAllocatedBytes),
     MeanReturnedHits = group.Average(m => m.Hits)
-}).OrderBy(g => g.Selectivity).ThenBy(g => g.Summary).ThenBy(g => g.Mode).ThenBy(g => g.Explore).ToArray();
+}).OrderBy(g => g.Selectivity).ThenBy(g => g.Summary, StringComparer.Ordinal).ThenBy(g => g.Mode, StringComparer.Ordinal).ThenBy(g => g.Explore).ToArray();
 var report = new
 {
     CompletedAtUtc = DateTimeOffset.UtcNow,
@@ -193,7 +193,7 @@ var report = new
     DatasetKind = settings.Dataset is null ? "synthetic clustered Gaussian; not semantic relevance evidence" : "external precomputed embeddings",
     DatasetSha256 = runId,
     Documents = corpus.Documents.Length,
-    Dimensions = corpus.Dimensions,
+    corpus.Dimensions,
     Queries = corpus.Queries.Length,
     Runtime = RuntimeInformation.FrameworkDescription,
     OS = RuntimeInformation.OSDescription,

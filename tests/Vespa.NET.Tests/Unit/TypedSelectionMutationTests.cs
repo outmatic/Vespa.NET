@@ -281,10 +281,10 @@ public sealed class TypedSelectionMutationTests : IDisposable
         {
             var result = await (operation switch
             {
-                "dictionary" => documents.UpdateBySelectionPageAsync<Inventory>(fields, cluster, selection, rawSelection, continuation, options, cancellationToken),
-                "builder" => documents.UpdateBySelectionPageAsync<Inventory>(configure, cluster, selection, rawSelection, continuation, options, cancellationToken),
-                "delete" => documents.DeleteBySelectionPageAsync<Inventory>(cluster, selection, rawSelection, continuation, options, cancellationToken),
-                "copy" => documents.CopyBySelectionPageAsync<Inventory>(cluster, DestinationCluster, selection, rawSelection, continuation, options, cancellationToken),
+                "dictionary" => documents.UpdateBySelectionPageAsync(fields, cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "builder" => documents.UpdateBySelectionPageAsync(configure, cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "delete" => documents.DeleteBySelectionPageAsync(cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "copy" => documents.CopyBySelectionPageAsync(cluster, DestinationCluster, selection, rawSelection, continuation, options, cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(operation))
             });
 
@@ -293,10 +293,10 @@ public sealed class TypedSelectionMutationTests : IDisposable
 
         var complete = await (operation switch
         {
-            "dictionary" => documents.UpdateBySelectionAsync<Inventory>(fields, cluster, selection, rawSelection, options, cancellationToken),
-            "builder" => documents.UpdateBySelectionAsync<Inventory>(configure, cluster, selection, rawSelection, options, cancellationToken),
-            "delete" => documents.DeleteBySelectionAsync<Inventory>(cluster, selection, rawSelection, options, cancellationToken),
-            "copy" => documents.CopyBySelectionAsync<Inventory>(cluster, DestinationCluster, selection, rawSelection, options, cancellationToken),
+            "dictionary" => documents.UpdateBySelectionAsync(fields, cluster, selection, rawSelection, options, cancellationToken),
+            "builder" => documents.UpdateBySelectionAsync(configure, cluster, selection, rawSelection, options, cancellationToken),
+            "delete" => documents.DeleteBySelectionAsync(cluster, selection, rawSelection, options, cancellationToken),
+            "copy" => documents.CopyBySelectionAsync(cluster, DestinationCluster, selection, rawSelection, options, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         });
 

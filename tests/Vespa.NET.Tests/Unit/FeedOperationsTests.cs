@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Moq;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Feed;
 using Vespa.Models;
@@ -16,18 +15,17 @@ namespace Vespa.Tests.Unit;
 public class FeedOperationsTests
 {
     private readonly Mock<IDocumentOperations> _mockDocOps;
-    private readonly VespaClientOptions _options;
     private readonly FeedOperations _feedOps;
 
     public FeedOperationsTests()
     {
         _mockDocOps = new Mock<IDocumentOperations>();
-        _options = new VespaClientOptions
+        var options = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
             DefaultNamespace = "test"
         };
-        _feedOps = new FeedOperations(_mockDocOps.Object, _options);
+        _feedOps = new FeedOperations(_mockDocOps.Object, options);
     }
 
     #region BulkPutAsync Basic Tests (7 tests)

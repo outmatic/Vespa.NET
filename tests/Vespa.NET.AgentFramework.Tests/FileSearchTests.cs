@@ -75,8 +75,8 @@ public sealed class FileSearchTests
         var expected = await reference.SearchAsync("notes", "^target$", glob, recursive);
         var actual = await files.SearchAsync("NOTES/", "^target$", glob, recursive);
 
-        Assert.Equal(JsonSerializer.Serialize(expected.OrderBy(r => r.FileName)),
-            JsonSerializer.Serialize(actual.OrderBy(r => r.FileName)));
+        Assert.Equal(JsonSerializer.Serialize(expected.OrderBy(r => r.FileName, StringComparer.Ordinal)),
+            JsonSerializer.Serialize(actual.OrderBy(r => r.FileName, StringComparer.Ordinal)));
         foreach (var match in actual)
         {
             var content = await files.ReadAsync("notes/" + match.FileName);

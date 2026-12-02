@@ -287,7 +287,7 @@ public sealed partial class DocumentOperations
             throw new VespaException("Invalid JSONL visit continuation token.");
         }
 
-        if (percentFinished == 100)
+        if (percentFinished is 100)
             return new(null, percentFinished);
 
         throw new VespaException("JSONL visit continuation has no resume token and does not report 100 percent completion.");

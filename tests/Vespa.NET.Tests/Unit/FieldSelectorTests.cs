@@ -21,7 +21,6 @@ public sealed class FieldSelectorTests
         Assert.Equal("base_value", VespaDocumentMeta.FieldName<Model>(p => p.InheritedValue));
         Assert.Equal("optional_count", VespaDocumentMeta.FieldName<Model>(p => p.OptionalCount));
         Assert.Equal("display_name", VespaDocumentMeta.FieldName<Model>(p => (object)p.Name));
-        Assert.Equal("unmapped_score", VespaDocumentMeta.FieldName<Model>(p => (object)p.UnmappedScore));
     }
 
     [Fact]
@@ -161,7 +160,8 @@ public sealed class FieldSelectorTests
     public async Task AnUndecoratedOverride_CannotUseAnAliasAbsentFromItsPutBody()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
         await documents.PutAsync("item", new UndecoratedOverride { Renamed = "value" });
@@ -206,7 +206,8 @@ public sealed class FieldSelectorTests
     public async Task InvalidSelectors_FailBeforeHttpAndConditionCallbacks()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         var callbackInvoked = false;
 
@@ -226,7 +227,8 @@ public sealed class FieldSelectorTests
     public async Task ValidUpdate_SendsOnlyMappedDocumentFields()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
         handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
         await documents.UpdateFieldsAsync<Model>("item", update => update

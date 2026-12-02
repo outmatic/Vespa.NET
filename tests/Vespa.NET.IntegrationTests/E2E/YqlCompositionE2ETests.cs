@@ -3,7 +3,6 @@ using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models;
 using Vespa.Models.Tensors;
 using Vespa.Query;
-using Vespa.Search;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;
@@ -51,7 +50,7 @@ public class YqlCompositionE2ETests(VespaFixture fixture)
         {
             var id = NewId();
             ids.Add(id);
-            await fixture.Client.Documents.PutAsync<TestProduct>(id, p);
+            await fixture.Client.Documents.PutAsync(id, p);
         }
         await Task.Delay(2000);
 

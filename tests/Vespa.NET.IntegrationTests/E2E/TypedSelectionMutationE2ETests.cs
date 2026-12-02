@@ -43,6 +43,7 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
                         selection: p => p.Category == tag && p.Price < threshold, cluster: "content")
                     : await documents.UpdateBySelectionPageAsync<MutationProduct>(fields,
                         selection: p => p.Category == tag && p.Price < threshold, cluster: "content");
+                Assert.Equal(builder ? 100 : 25, threshold);
                 count = page.DocumentCount;
                 threshold = 0;
                 while (!page.IsComplete)
@@ -68,9 +69,9 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
 
             Assert.Equal(2L, count);
             // Vespa can finish the selection visit before the individual updates are visible to GET.
-            await AssertFieldChangedAsync<double?>(async token =>
+            await AssertFieldChangedAsync(async token =>
                 (await documents.GetAsync<MutationProduct>(ids[0], cancellationToken: token))?.Fields?.Price, original: 10, expected: 110);
-            await AssertFieldChangedAsync<double?>(async token =>
+            await AssertFieldChangedAsync(async token =>
                 (await documents.GetAsync<MutationProduct>(ids[1], cancellationToken: token))?.Fields?.Price, original: 20, expected: 120);
             Assert.Equal(30, (await documents.GetAsync<MutationProduct>(ids[2]))?.Fields?.Price);
         }
@@ -160,7 +161,7 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
             var update = await documents.UpdateBySelectionAsync<MutationBase>(
                 fields => fields.Field(p => p.BaseScore, FieldOp.Assign(99)), selection: p => true, cluster: "content");
             Assert.Equal(1L, update.DocumentCount);
-            await AssertFieldChangedAsync<long?>(async token =>
+            await AssertFieldChangedAsync(async token =>
                 (await documents.GetAsync<MutationBase>(id, cancellationToken: token))?.Fields?.BaseScore, original: 10, expected: 99);
             Assert.Equal(20L, (await documents.GetAsync<MutationChild>(id))?.Fields?.BaseScore);
             var delete = await documents.DeleteBySelectionAsync<MutationBase>(selection: p => true, cluster: "content");

@@ -1,5 +1,5 @@
+using System.Globalization;
 using Spectre.Console;
-using Vespa.Feed;
 using Vespa.Models;
 
 namespace Vespa.Samples;
@@ -124,7 +124,7 @@ public static class OutputFormatter
 
             foreach (var group in groupList.Groups)
             {
-                var count = group.Aggregations.TryGetValue("count()", out var c) ? c.ToString("N0") : "-";
+                var count = group.Aggregations.TryGetValue("count()", out var c) ? c.ToString("N0", CultureInfo.CurrentCulture) : "-";
                 table.AddRow($"[cyan]{group.Value}[/]", $"[bold]{count}[/]");
             }
 

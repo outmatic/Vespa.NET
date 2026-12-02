@@ -122,7 +122,7 @@ public static partial class VespaServiceCollectionExtensions
         Action<HttpClient>? configureHttpClient,
         Action<ResiliencePipelineBuilder<HttpResponseMessage>, ResilienceHandlerContext>? configureResilience)
     {
-        var registrationKey = name is null ? DefaultRegistrationKey : (object)name;
+        var registrationKey = name is null ? DefaultRegistrationKey : name;
         var previous = services.FirstOrDefault(d => d.IsKeyedService &&
             d.ServiceType == typeof(VespaClientRegistration) && Equals(d.ServiceKey, registrationKey))
             ?.KeyedImplementationInstance as VespaClientRegistration;
@@ -171,7 +171,7 @@ public static partial class VespaServiceCollectionExtensions
         builder.ConfigureHttpClient((sp, httpClient) =>
             {
                 var registration = sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
-                ConfigureHttpClient(httpClient, registration.Options, registration.ConfigureHttpClient);
+                ApplyHttpClientConfiguration(httpClient, registration.Options, registration.ConfigureHttpClient);
             })
             .ConfigurePrimaryHttpMessageHandler(sp =>
                 BuildSocketsHttpHandler(sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey).Options))
@@ -192,7 +192,7 @@ public static partial class VespaServiceCollectionExtensions
         Action<ResiliencePipelineBuilder<HttpResponseMessage>, ResilienceHandlerContext>? ConfigureResilience,
         ServiceDescriptor? OptionsDescriptor);
 
-    private static void ConfigureHttpClient(
+    private static void ApplyHttpClientConfiguration(
         HttpClient httpClient,
         VespaClientOptions options,
         Action<HttpClient>? configureHttpClient)
@@ -284,13 +284,13 @@ public static partial class VespaServiceCollectionExtensions
                 FailureRatio = 0.5,
                 MinimumThroughput = options.CircuitBreakerMinimumThroughput,
                 BreakDuration = options.CircuitBreakerDuration,
-                OnOpened = args =>
+                OnOpened = _ =>
                 {
                     if (logger != null) LogCircuitBreakerOpened(logger);
 
                     return ValueTask.CompletedTask;
                 },
-                OnClosed = args =>
+                OnClosed = _ =>
                 {
                     if (logger != null) LogCircuitBreakerClosed(logger);
 

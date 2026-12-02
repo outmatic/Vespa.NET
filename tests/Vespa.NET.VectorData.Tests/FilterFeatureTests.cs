@@ -19,7 +19,7 @@ public sealed class FilterFeatureTests
         Assert.Contains($"category contains ({{stem:false,normalizeCase:false,accentDrop:false}}{JsonSerializer.Serialize(allowed[1])})", yql);
         Assert.Contains(" or ", yql);
         Assert.DoesNotContain("category in", yql);
-        Assert.Equal(1, yql.Split(JsonSerializer.Serialize("Engineering"), StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, yql.Split(JsonSerializer.Serialize("Engineering")).Length - 1);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class FilterFeatureTests
         long[] allowed = [1, (long)int.MaxValue + 1];
         Assert.Contains("number in (1L, 2147483648L)", await Translate(r => allowed.Contains(r.Number)));
         await AssertRejected(r => new[] { 1, 2 }.Contains((int)r.LongNumber));
-        await AssertRejected(r => new[] { 1f, 2f }.Contains((float)r.Number));
+        await AssertRejected(r => new[] { 1f, 2f }.Contains(r.Number));
     }
 
     [Fact]

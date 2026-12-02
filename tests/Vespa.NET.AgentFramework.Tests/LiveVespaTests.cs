@@ -27,11 +27,11 @@ public sealed class LiveVespaTests
         var ct = timeout.Token;
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
-        using var client = container.CreateClient("knowledge");
-        using var configClient = new VespaClient(new VespaClientOptions { Endpoint = container.ConfigEndpoint });
+        await using var client = container.CreateClient("knowledge");
+        await using var configClient = new VespaClient(new VespaClientOptions { Endpoint = container.ConfigEndpoint });
         Assert.True(Version.TryParse(await configClient.GetVersionAsync(ct), out var serverVersion));
         using var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "app"), "*", SearchOption.AllDirectories))
             {
@@ -83,7 +83,7 @@ public sealed class LiveVespaTests
         var key = new AgentSessionStoreKey("conversation");
         await sessions.SaveSessionAsync(agent, key, session, ct);
 
-        using var newClient = container.CreateClient("knowledge");
+        await using var newClient = container.CreateClient("knowledge");
         var newStore = new VespaAgentStateStore(newClient, new() { Namespace = "knowledge", Scope = "alice" });
         var newHistory = new VespaChatHistoryProvider(newStore);
         var newAgent = model.AsAIAgent(new ChatClientAgentOptions { Name = "persisted", ChatHistoryProvider = newHistory });

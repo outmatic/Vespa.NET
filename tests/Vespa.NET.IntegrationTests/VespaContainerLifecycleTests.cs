@@ -9,7 +9,7 @@ using Xunit;
 namespace Vespa.IntegrationTests;
 
 [CollectionDefinition("Container lifecycle", DisableParallelization = true)]
-public sealed class ContainerLifecycleCollection { }
+public sealed class ContainerLifecycleCollection;
 
 [Collection("Container lifecycle")]
 public sealed class VespaContainerLifecycleTests

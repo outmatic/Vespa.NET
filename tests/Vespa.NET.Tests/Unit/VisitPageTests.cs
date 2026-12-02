@@ -68,7 +68,7 @@ public sealed class VisitPageTests : IDisposable
         Assert.False(initialQuery.ContainsKey("continuation"));
         Assert.Equal(first.Continuation, resumedQuery["continuation"]);
         resumedQuery.Remove("continuation");
-        Assert.Equal(initialQuery.OrderBy(pair => pair.Key), resumedQuery.OrderBy(pair => pair.Key));
+        Assert.Equal(initialQuery.OrderBy(pair => pair.Key, StringComparer.Ordinal), resumedQuery.OrderBy(pair => pair.Key, StringComparer.Ordinal));
         Assert.Equal("5", initialQuery["wantedDocumentCount"]);
         Assert.Equal("2", initialQuery["slices"]);
         Assert.Equal("1", initialQuery["sliceId"]);

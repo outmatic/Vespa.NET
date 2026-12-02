@@ -1,6 +1,5 @@
 using Vespa.Documents;
 using Vespa.Feed;
-using Vespa.Models;
 using Vespa.Tests.Helpers;
 using Xunit;
 

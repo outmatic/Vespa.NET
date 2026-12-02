@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
 using Xunit;
@@ -137,7 +136,7 @@ public class FieldOperationsTests : IDisposable
     public void FieldOperation_Match_SerializesElementInsideMatch()
     {
         // Vespa document JSON format: {"match":{"element":"...","increment":1}}
-        var op = FieldOp.Match("Lay Lady Lay", FieldOp.Increment(1));
+        var op = FieldOp.Match("Lay Lady Lay", FieldOp.Increment());
         var json = JsonSerializer.Serialize(op, JsonOpts);
         Assert.Equal("""{"match":{"element":"Lay Lady Lay","increment":1}}""", json);
     }
@@ -607,7 +606,8 @@ public class FieldOperationsTests : IDisposable
                 Content = new StringContent("""{"documentCount": 50}""")
             }
         ]));
-        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var httpClient = new HttpClient(handler);
+        httpClient.BaseAddress = new Uri("http://localhost:8080");
         var documentOps = new DocumentOperations(httpClient, _options);
 
         var result = await documentOps.UpdateBySelectionAsync(

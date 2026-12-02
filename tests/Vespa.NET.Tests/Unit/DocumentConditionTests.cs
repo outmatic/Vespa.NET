@@ -79,7 +79,7 @@ public sealed class DocumentConditionTests
     public void IntegerFields_AreNotSilentlyPromotedToDecimal()
     {
         Assert.Throws<NotSupportedException>(() => DocumentCondition.For<Inventory>(p => p.Quantity == 1.0000000000000000000000000001m));
-        Assert.Throws<NotSupportedException>(() => DocumentCondition.For<Inventory>(p => (decimal)p.Revision == 9007199254740992.1m));
+        Assert.Throws<NotSupportedException>(() => DocumentCondition.For<Inventory>(p => p.Revision == 9007199254740992.1m));
         Assert.Throws<NotSupportedException>(() => DocumentCondition.For<Inventory>(p => (decimal)(long)p.Quantity > 0));
         var quantity = 1;
         Assert.Equal("(inventory.unit_price > 1)", DocumentCondition.For<Inventory>(p => p.Price > quantity));

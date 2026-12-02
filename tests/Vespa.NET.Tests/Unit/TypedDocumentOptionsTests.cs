@@ -31,7 +31,8 @@ public sealed class TypedDocumentOptionsTests
     public async Task TypedOperations_ForwardRequestOptionsAndModelMetadata(string operation, string method, string path)
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new() { DefaultNamespace = "fallback" });
         handler.QueueResponse(new(HttpStatusCode.OK)
         {
@@ -139,7 +140,8 @@ public sealed class TypedDocumentOptionsTests
     public async Task CanonicalWritesAndReads_AcceptNamedCancellationTokens()
     {
         var handler = new MockHttpMessageHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new() { DefaultNamespace = "fallback" });
         for (var i = 0; i < 13; i++)
             handler.QueueResponse(new(HttpStatusCode.OK) { Content = new StringContent("{}") });
@@ -170,7 +172,8 @@ public sealed class TypedDocumentOptionsTests
     {
         using var source = new CancellationTokenSource();
         source.Cancel();
-        using var http = new HttpClient(new MockHttpMessageHandler()) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(new MockHttpMessageHandler());
+        http.BaseAddress = new Uri("http://localhost:8080");
         IDocumentOperations documents = new DocumentOperations(http, new());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>

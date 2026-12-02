@@ -266,7 +266,7 @@ public class DocumentV1AdvancedE2ETests(VespaFixture fixture)
             Assert.True(response.IsSuccess);
 
             var stored = Assert.IsType<TestProduct>((await documents.GetAsync<TestProduct>(id))?.Fields);
-            Assert.Equal(new double[] { 2, 9.5, 4 }, stored.DenseDouble?.GetDenseValues<double>());
+            Assert.Equal(new[] { 2, 9.5, 4 }, stored.DenseDouble?.GetDenseValues<double>());
         }
         finally
         {

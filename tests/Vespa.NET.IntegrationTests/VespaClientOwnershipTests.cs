@@ -54,7 +54,7 @@ public sealed class VespaClientOwnershipTests
         var ownedAdmin = owned.Admin;
         var (client, http) = container.CreateClientWithHttp();
         using (http)
-        using (client)
+        await using (client)
         {
             var admin = client.Admin;
 

@@ -262,7 +262,7 @@ public class SearchRequestE2ETests(VespaFixture fixture)
         {
             var request = new VespaSearchRequest
             {
-                Yql = YqlBuilder.Select("*").From("sources *").Where(w => w.True()).Build(),
+                Yql = YqlBuilder.Select().From("sources *").Where(w => w.True()).Build(),
                 Hits = 10,
                 ModelRestrict = "product"
             };

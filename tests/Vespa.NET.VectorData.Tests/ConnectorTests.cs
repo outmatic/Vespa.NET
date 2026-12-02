@@ -154,8 +154,10 @@ public sealed class ConnectorTests
     public async Task NullFilter_FailsExplicitly()
     {
         using var harness = new TestHarness();
-        await Assert.ThrowsAsync<NotSupportedException>(() => harness.Collection.SearchAsync(
-            new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Title == null }).Collect());
+        using var collection = harness.Store.GetCollection<string, NullableRecord>("article");
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => collection.SearchAsync(
+            new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Count == null }).Collect());
+        Assert.Contains("null/missing-field", exception.Message);
         Assert.Empty(harness.Handler.Requests);
     }
 
@@ -173,7 +175,7 @@ public sealed class ConnectorTests
     public async Task ZeroAndNonfiniteVectors_AreRejected()
     {
         using var harness = new TestHarness();
-        foreach (var vector in new[] { new float[] { 0, 0, 0 }, new float[] { float.NaN, 0, 1 }, new float[] { float.PositiveInfinity, 0, 1 } })
+        foreach (var vector in new[] { new float[] { 0, 0, 0 }, new[] { float.NaN, 0, 1 }, new[] { float.PositiveInfinity, 0, 1 } })
             await Assert.ThrowsAsync<ArgumentException>(() => harness.Collection.SearchAsync(vector, 1).Collect());
         Assert.Empty(harness.Handler.Requests);
     }

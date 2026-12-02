@@ -111,7 +111,7 @@ public sealed class DocumentApiImprovementsE2ETests(VespaFixture fixture)
             {
                 // Recreate the client between pages: the continuation is the only
                 // progress state carried over, as when resuming in another process.
-                using var reader = new VespaClient(new VespaClientOptions
+                await using var reader = new VespaClient(new VespaClientOptions
                 {
                     Endpoint = endpoint,
                     DefaultNamespace = "fallback",

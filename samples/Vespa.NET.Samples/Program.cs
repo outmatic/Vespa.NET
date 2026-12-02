@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Feed;
 using Vespa.Models;
@@ -16,7 +15,7 @@ internal static class Program
 {
     private static readonly string[] Categories = ["groceries", "fuel", "restaurant", "pharmacy", "electronics"];
 
-    private static async Task Main(string[] args)
+    private static async Task Main()
     {
         OutputFormatter.PrintHeader();
 
@@ -33,11 +32,9 @@ internal static class Program
             MaxRetryAttempts = 2
         };
 
-        using var httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(options.Endpoint)
-        };
-        var client = new VespaClient(httpClient, options, logger);
+        using var httpClient = new HttpClient();
+        httpClient.BaseAddress = new Uri(options.Endpoint);
+        await using var client = new VespaClient(httpClient, options, logger);
 
         if (!await DeployAndWaitAsync(client, options))
             return;

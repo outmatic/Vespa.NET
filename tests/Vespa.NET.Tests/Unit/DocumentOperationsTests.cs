@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
 using Vespa.Models.Attributes;
@@ -17,7 +16,6 @@ public class DocumentOperationsTests : IDisposable
 {
     private readonly Mock<HttpMessageHandler> _mockHandler;
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly DocumentOperations _documentOps;
 
     public DocumentOperationsTests()
@@ -27,12 +25,12 @@ public class DocumentOperationsTests : IDisposable
         {
             BaseAddress = new Uri("http://localhost:8080")
         };
-        _options = new VespaClientOptions
+        var options = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
             DefaultNamespace = "test"
         };
-        _documentOps = new DocumentOperations(_httpClient, _options);
+        _documentOps = new DocumentOperations(_httpClient, options);
     }
 
     public void Dispose()
@@ -371,7 +369,7 @@ public class DocumentOperationsTests : IDisposable
     public async Task UpdateFieldsAsync_WithNullFieldOperations_ThrowsArgumentNullException()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            _documentOps.UpdateFieldsAsync("doc-1", (Dictionary<string, FieldOperation>)null!, "testdoc"));
+            _documentOps.UpdateFieldsAsync("doc-1", null!, "testdoc"));
     }
 
     [Fact]
@@ -651,7 +649,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByGroupAsync("g1", "lid-1",
-            new Dictionary<string, FieldOperation> { ["quantity"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["quantity"] = FieldOp.Increment() },
             "testdoc", createIfMissing: true);
 
         _mockHandler.Protected().Verify(
@@ -669,7 +667,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByGroupAsync("g1", "lid-1",
-            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment() },
             "testdoc");
 
         VerifyHttpCall(HttpMethod.Put, "/document/v1/test/testdoc/group/g1/lid-1");
@@ -681,7 +679,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByNumberAsync(7L, "lid-1",
-            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment() },
             "testdoc");
 
         VerifyHttpCall(HttpMethod.Put, "/document/v1/test/testdoc/number/7/lid-1");
