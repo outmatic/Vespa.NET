@@ -312,19 +312,47 @@ public class SearchRequestE2ETests(VespaFixture fixture)
         if (version >= new Version(8, 687, 75))
             await AssertRejectedAsync(RankingBuilder.Create().Matching(numThreadsPerSearch: 0), "numthreadspersearch", "> 0");
 
-        var ranking = RankingBuilder.Create().MatchPhase("quantity", maxHits: 1);
-        var response = await fixture.Client.Search.SearchAsync<TestProduct>(request.WithRanking(ranking));
-        Assert.Empty(response.Root.Errors ?? []);
-        var coverage = Assert.IsType<Coverage>(response.Root.Coverage);
-        if (coverage.Degraded is { } degraded)
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = deadline.Token;
+        var tag = Guid.NewGuid().ToString("N");
+        // Give Vespa more than its minimum sample of 128 hits before it applies the limiter.
+        var products = Enumerable.Range(1, 1024).Select(quantity => Feed.FeedDocument.Create(
+            $"{tag}-{quantity}", new TestProduct { Tag = tag, Quantity = quantity })).ToArray();
+        try
         {
+            var feed = await fixture.Client.Feed.BulkPutAsync(products, "product", @namespace: "test", cancellationToken: token);
+            Assert.Equal(products.Length, feed.SuccessCount);
+
+            var query = new VespaSearchRequest { Yql = $"select * from product where tag contains \"{tag}\"", Hits = 20 };
+            SearchRoot<TestProduct> control;
+            while (true)
+            {
+                control = (await fixture.Client.Search.SearchAsync<TestProduct>(query, token)).Root;
+                Assert.Empty(control.Errors ?? []);
+                if (Assert.IsType<SearchFields>(control.Fields).TotalCount == products.Length)
+                    break;
+
+                await Task.Delay(250, token);
+            }
+
+            var fullCoverage = Assert.IsType<Coverage>(control.Coverage);
+            Assert.True(fullCoverage.Full);
+            Assert.Null(fullCoverage.Degraded);
+
+            var limited = query.WithRanking(RankingBuilder.Create().MatchPhase("quantity", maxHits: 1));
+            var result = await fixture.Client.Search.SearchAsync<TestProduct>(limited, token);
+            Assert.Empty(result.Root.Errors ?? []);
+            var coverage = Assert.IsType<Coverage>(result.Root.Coverage);
+            var degraded = Assert.IsType<CoverageDegraded>(coverage.Degraded);
             Assert.True(degraded.MatchPhase);
             Assert.False(degraded.Timeout);
             Assert.False(degraded.AdaptiveTimeout);
             Assert.False(degraded.NonIdealState);
         }
-        else
-            Assert.True(coverage.Full);
+        finally
+        {
+            await CleanupAsync(products.Select(product => product.Id).ToList());
+        }
 
         async Task AssertRejectedAsync(RankingBuilder invalidRanking, string parameter, string constraint)
         {
