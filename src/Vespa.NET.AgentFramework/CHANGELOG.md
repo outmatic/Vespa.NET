@@ -1,5 +1,9 @@
 # Vespa.NET.AgentFramework changelog
 
+## Unreleased
+
+- Require Vespa.NET 4.0 and support generated JSON metadata for trimmed and Native AOT applications.
+
 ## 1.1.0
 
 - Writing unchanged file content avoids a snapshot PUT and revision change.

@@ -68,8 +68,10 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
 
             Assert.Equal(2L, count);
             // Vespa can finish the selection visit before the individual updates are visible to GET.
-            await AssertUpdatedPriceAsync(documents, ids[0], original: 10, expected: 110);
-            await AssertUpdatedPriceAsync(documents, ids[1], original: 20, expected: 120);
+            await AssertFieldChangedAsync<double?>(async token =>
+                (await documents.GetAsync<MutationProduct>(ids[0], cancellationToken: token))?.Fields?.Price, original: 10, expected: 110);
+            await AssertFieldChangedAsync<double?>(async token =>
+                (await documents.GetAsync<MutationProduct>(ids[1], cancellationToken: token))?.Fields?.Price, original: 20, expected: 120);
             Assert.Equal(30, (await documents.GetAsync<MutationProduct>(ids[2]))?.Fields?.Price);
         }
         finally
@@ -158,11 +160,13 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
             var update = await documents.UpdateBySelectionAsync<MutationBase>(
                 fields => fields.Field(p => p.BaseScore, FieldOp.Assign(99)), selection: p => true, cluster: "content");
             Assert.Equal(1L, update.DocumentCount);
-            Assert.Equal(99L, (await documents.GetAsync<MutationBase>(id))?.Fields?.BaseScore);
+            await AssertFieldChangedAsync<long?>(async token =>
+                (await documents.GetAsync<MutationBase>(id, cancellationToken: token))?.Fields?.BaseScore, original: 10, expected: 99);
             Assert.Equal(20L, (await documents.GetAsync<MutationChild>(id))?.Fields?.BaseScore);
             var delete = await documents.DeleteBySelectionAsync<MutationBase>(selection: p => true, cluster: "content");
             Assert.Equal(1L, delete.DocumentCount);
-            Assert.Null(await documents.GetAsync<MutationBase>(id));
+            await AssertFieldChangedAsync(async token => await documents.GetAsync<MutationBase>(id, cancellationToken: token) is not null,
+                original: true, expected: false);
             Assert.NotNull(await documents.GetAsync<MutationChild>(id));
         }
         finally
@@ -172,16 +176,16 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
         }
     }
 
-    private static async Task AssertUpdatedPriceAsync(IDocumentOperations documents, string id, double original, double expected)
+    private static async Task AssertFieldChangedAsync<T>(Func<CancellationToken, Task<T>> read, T original, T expected)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        double? price = null;
+        var actual = original;
         try
         {
             do
             {
-                price = (await documents.GetAsync<MutationProduct>(id, cancellationToken: deadline.Token))?.Fields?.Price;
-                if (price != original)
+                actual = await read(deadline.Token);
+                if (!EqualityComparer<T>.Default.Equals(actual, original))
                     break;
                 await Task.Delay(20, deadline.Token);
             }
@@ -189,10 +193,10 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            // Report the last observed price through the assertion below.
+            // Report the last observed value through the assertion below.
         }
 
-        Assert.Equal(expected, price);
+        Assert.Equal(expected, actual);
     }
 
     private static async Task SeedProducts(IDocumentOperations documents, string[] ids, string tag)

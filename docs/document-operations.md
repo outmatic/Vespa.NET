@@ -305,7 +305,7 @@ await client.Documents.CopyBySelectionAsync(
     destinationCluster: "archive");
 ```
 
-Pass `cluster` explicitly to identify the source content cluster. Vespa uses these cluster parameters to route the resulting writes. `CopyBySelectionAsync` also takes `destinationCluster` as a dedicated argument.
+Supply a nonblank `cluster` for every selection mutation, including on an application with a single content cluster. The client validates it before sending the request. `CopyBySelectionAsync` also requires `destinationCluster`.
 
 ### Group, number and root addressing
 

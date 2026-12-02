@@ -50,7 +50,7 @@ public sealed class DocumentTypeValidationTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => _documents.GetAsync<Product>("row", documentType));
         await Assert.ThrowsAsync<ArgumentException>(() => _documents.GetByGroupAsync<Product>("team", "row", documentType));
         await Assert.ThrowsAsync<ArgumentException>(() => _documents.GetByNumberAsync<Product>(42, "row", documentType));
-        await Assert.ThrowsAsync<ArgumentException>(() => _documents.DeleteBySelectionAsync("true", documentType));
+        await Assert.ThrowsAsync<ArgumentException>(() => _documents.DeleteBySelectionAsync("true", documentType, cluster: "content"));
         Assert.Empty(_handler.Requests);
     }
 

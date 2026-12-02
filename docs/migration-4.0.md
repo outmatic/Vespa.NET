@@ -1,6 +1,6 @@
 # Migrating to Vespa.NET 4.0
 
-Update `Vespa.NET` and any direct references to `Vespa.NET.Models` and `Vespa.NET.Testcontainers` together. VectorData and Agent Framework use their own package versions. Choose releases of those packages that depend on the 4.0 core.
+Update `Vespa.NET` and any direct references to `Vespa.NET.Models` and `Vespa.NET.Testcontainers` together to 4.0.0. Use VectorData 3.0.0 and Agent Framework 2.0.0 with the 4.0 core.
 
 Rebuild applications and libraries that call changed methods, even if they relied on optional arguments and their source needs no edits. Model-aware calls that infer the document type require `[VespaDocument]`. Calls with an explicit document type can use an undecorated model.
 
@@ -135,7 +135,7 @@ For feed conditions that vary per entry, use `DocumentCondition.FormatLiteral(va
 
 ## Selection mutations
 
-Model-aware updates now take the field operations or callback first, followed by `selection`, `rawSelection`, cluster, continuation for a single page, request options and cancellation token:
+Model-aware updates take the field operations or callback first, followed by the required `cluster`, then the selection and other options:
 
 ```csharp
 // 3.x
@@ -150,8 +150,8 @@ In 4.0, use a typed selection:
 ```csharp
 await client.Documents.UpdateBySelectionAsync<Product>(
     update => update.Field(p => p.Price, FieldOp.Multiply(0.9)),
-    selection: p => p.Price > 100,
-    cluster: "content");
+    cluster: "content",
+    selection: p => p.Price > 100);
 ```
 
 To keep the native selector, use this call instead:
@@ -159,15 +159,15 @@ To keep the native selector, use this call instead:
 ```csharp
 await client.Documents.UpdateBySelectionAsync<Product>(
     update => update.Field(p => p.Price, FieldOp.Multiply(0.9)),
-    rawSelection: "product.price > 100",
-    cluster: "content");
+    cluster: "content",
+    rawSelection: "product.price > 100");
 ```
 
-This applies to dictionary and builder updates, both automatic and single-page. New model-aware delete and copy methods follow the same selection convention. Copies take `cluster` and `destinationCluster` first; use their names when calling them. Keep `<Product>` on raw and dictionary calls so the client can resolve the model's document type and namespace.
+This applies to dictionary and builder updates, both automatic and single-page. Model-aware deletes take `cluster` first. Copies take `cluster` and `destinationCluster` first. Keep `<Product>` on raw and dictionary calls so the client can resolve the model's document type and namespace.
 
 These mutations require exactly one selection. Omitting it, passing null for both alternatives, supplying both non-null alternatives or passing a blank native string throws before the update callback or HTTP. Use `selection: p => true` to select every document of the model's exact type in its resolved namespace. Passing `rawSelection: "true"` sends native `true` to the addressed operation without adding an exact-type guard. Nonblank native strings are forwarded unchanged.
 
-Typed selections are frozen before an update callback and remain fixed during automatic continuation. For manual pages, render and save `DocumentSelection.For<Product>(...)` with the token, then pass that string as `rawSelection:`. Existing native, non-generic selection methods retain their signatures. See [Selection-based operations](document-operations.md#selection-based-operations) for examples and count semantics.
+Typed selections are frozen before an update callback and remain fixed during automatic continuation. For manual pages, render and save `DocumentSelection.For<Product>(...)` with the token, then pass that string as `rawSelection:`. Pass a nonblank `cluster:` to the native, non-generic update and delete methods as well. See [Selection-based operations](document-operations.md#selection-based-operations) for examples and count semantics.
 
 Set `SelectionRequestOptions.Group` or `Number` to address a group on a streaming or store-only document type. Use `DeleteAllBySelectionAsync` or `CopyAllBySelectionAsync` to address the cluster root across namespaces. Custom `IDocumentOperations` implementations can implement the new root methods when their callers use them. The default interface methods throw `NotSupportedException`. [Group, number and root addressing](document-operations.md#group-number-and-root-addressing)
 

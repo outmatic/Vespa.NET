@@ -133,6 +133,21 @@ public class RankProfileBuilderTests
             new ApplicationPackageOptions().WithRankProfile<RankedArticle>("invalid", p => p.WeakAnd(adjustTarget: double.NaN)));
     }
 
+    [Theory]
+    [InlineData(0, 0.000001, "0.0", "0.000001")]
+    [InlineData(1, 0.00000005, "1.0", "0.00000005")]
+    public void RankProfileNumbers_UsePlainDecimalLiterals(double limit, double target, string limitLiteral, string targetLiteral)
+    {
+        var options = new ApplicationPackageOptions().WithRankProfile<RankedArticle>("pruned", p => p
+            .WeakAnd(stopwordLimit: limit, adjustTarget: target)
+            .QueryInput("weight", -target));
+        var schema = VespaSchemaBuilder.GenerateSchema<RankedArticle>(options);
+
+        Assert.Contains($"stopword-limit: {limitLiteral}\n", schema);
+        Assert.Contains($"adjust-target: {targetLiteral}\n", schema);
+        Assert.Contains($"query(weight) double: -{targetLiteral}\n", schema);
+    }
+
     [Fact]
     public void MatchPhaseAndTotalKeepRankCount_PersistBudgetsAndMappedAttribute()
     {

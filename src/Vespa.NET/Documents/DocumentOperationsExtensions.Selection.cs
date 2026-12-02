@@ -13,13 +13,14 @@ public static partial class DocumentOperationsExtensions
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
         Dictionary<string, FieldOperation> fieldOperations,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(fieldOperations);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
 
@@ -32,13 +33,14 @@ public static partial class DocumentOperationsExtensions
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
         Action<TypedFieldUpdateBuilder<T>> configure,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(configure);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
         var builder = new TypedFieldUpdateBuilder<T>();
@@ -53,14 +55,15 @@ public static partial class DocumentOperationsExtensions
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
         Dictionary<string, FieldOperation> fieldOperations,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         string? continuation = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(fieldOperations);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
 
@@ -73,14 +76,15 @@ public static partial class DocumentOperationsExtensions
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
         Action<TypedFieldUpdateBuilder<T>> configure,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         string? continuation = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(configure);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
         var builder = new TypedFieldUpdateBuilder<T>();
@@ -94,12 +98,13 @@ public static partial class DocumentOperationsExtensions
     public static Task<VespaResponse> DeleteBySelectionAsync<
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
 
@@ -111,13 +116,14 @@ public static partial class DocumentOperationsExtensions
     public static Task<SelectionPageResult> DeleteBySelectionPageAsync<
         [DynamicallyAccessedMembers(DocumentFieldSelector.ModelMembers)] T>(
         this IDocumentOperations ops,
+        string cluster,
         Expression<Func<T, bool>>? selection = null,
         string? rawSelection = null,
-        string? cluster = null,
         string? continuation = null,
         SelectionRequestOptions? requestOptions = null,
         CancellationToken cancellationToken = default) where T : class
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         var (documentType, ns) = VespaDocumentMeta.For<T>();
         var selector = RequireSelection(documentType, selection, rawSelection);
 

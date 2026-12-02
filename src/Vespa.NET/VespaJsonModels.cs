@@ -87,7 +87,7 @@ public sealed class VespaJsonModels
         void VisitType(Type type, JsonSerializerOptions options, string path)
         {
             if (type == typeof(object) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type) ||
-                type.IsInterface || type.IsAbstract || visited.Contains(type))
+                visited.Contains(type))
                 return;
 
             if (options.TryGetTypeInfo(type, out var metadata))
@@ -120,7 +120,9 @@ public sealed class VespaJsonModels
         if (type.IsGenericType)
         {
             var definition = type.GetGenericTypeDefinition();
-            if (definition == typeof(Memory<>) || definition == typeof(ReadOnlyMemory<>))
+            if (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>))
+                return type.GetGenericArguments()[1];
+            if (definition == typeof(IEnumerable<>) || definition == typeof(Memory<>) || definition == typeof(ReadOnlyMemory<>))
                 return type.GetGenericArguments()[0];
         }
 

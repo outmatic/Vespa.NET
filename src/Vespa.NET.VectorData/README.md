@@ -48,7 +48,7 @@ The connector also targets `net8.0`; the Agent Framework sample below requires .
 dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages
 ```
 
-For development, use the project reference above or install the locally packed connector. The client dependency (`Vespa.NET >= 3.1.1`) and other dependencies are available from nuget.org.
+VectorData 3.0 requires Vespa.NET 4.0 or later. To install from a local feed before the core is available on NuGet.org, pack `Vespa.NET` and `Vespa.NET.Models` into the same directory as the connector.
 
 ## Deploy the schema first
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Vespa.Models;
 using Vespa.Query;
 using Xunit;
@@ -591,6 +592,36 @@ public class SearchRequestSerializationTests
         Assert.False(root.TryGetProperty("custom_parameters", out _));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SearchRequest_RoundTripsCustomParametersWithoutSharingMutableState(bool useSourceGeneration)
+    {
+        const string json = """
+            {"yql":"select * from music where userInput(@text)","hits":5,"text":"caffè","nested":{"value":7},"optional":null}
+            """;
+        var metadata = TestSearchRequestJson.Default.VespaSearchRequest;
+        var request = useSourceGeneration
+            ? JsonSerializer.Deserialize(json, metadata)!
+            : JsonSerializer.Deserialize<VespaSearchRequest>(json, JsonOpts)!;
+        var parameters = request.CustomParameters!;
+
+        Assert.Equal(5, request.Hits);
+        Assert.Equal("caffè", Assert.IsType<JsonElement>(parameters["text"]).GetString());
+        Assert.Equal(7, Assert.IsType<JsonElement>(parameters["nested"]).GetProperty("value").GetInt32());
+        Assert.Null(parameters["optional"]);
+        var updated = request.WithParameter("text", "replacement");
+        Assert.Equal("caffè", Assert.IsType<JsonElement>(parameters["text"]).GetString());
+
+        var outbound = useSourceGeneration
+            ? JsonSerializer.SerializeToElement(updated, metadata)
+            : JsonSerializer.SerializeToElement(updated, JsonOpts);
+        Assert.Equal("replacement", outbound.GetProperty("text").GetString());
+        Assert.Equal(7, outbound.GetProperty("nested").GetProperty("value").GetInt32());
+        Assert.Equal(JsonValueKind.Null, outbound.GetProperty("optional").ValueKind);
+        Assert.Throws<InvalidOperationException>(() => request.ExtensionData = new Dictionary<string, object?>());
+    }
+
     private static (VespaSearchRequest Fluent, VespaSearchRequest Initializer) EquivalentSearchRequests()
     {
         var builder = YqlBuilder.Select().From("music").Limit(3).Offset(1);
@@ -620,3 +651,7 @@ public class SearchRequestSerializationTests
         return (fluent, initializer);
     }
 }
+
+[JsonSerializable(typeof(VespaSearchRequest))]
+[JsonSerializable(typeof(JsonElement))]
+internal sealed partial class TestSearchRequestJson : JsonSerializerContext;

@@ -156,9 +156,9 @@ internal static class SchemaEmitter
         {
             w.Open("weakand");
             if (weakAnd.StopwordLimit is { } stopwordLimit)
-                w.Line(string.Create(CultureInfo.InvariantCulture, $"stopword-limit: {stopwordLimit:R}"));
+                w.Line($"stopword-limit: {FormatSchemaDouble(stopwordLimit)}");
             if (weakAnd.AdjustTarget is { } adjustTarget)
-                w.Line(string.Create(CultureInfo.InvariantCulture, $"adjust-target: {adjustTarget:R}"));
+                w.Line($"adjust-target: {FormatSchemaDouble(adjustTarget)}");
             if (weakAnd.AllowDropAll is { } allowDropAll)
                 w.Line($"allow-drop-all: {(allowDropAll ? "true" : "false")}");
             w.Close();
@@ -222,7 +222,7 @@ internal static class SchemaEmitter
             {
                 var declaration = $"query({name}) {type}";
                 if (defaultValue is { } value)
-                    declaration += string.Create(CultureInfo.InvariantCulture, $": {value:R}");
+                    declaration += $": {FormatSchemaDouble(value)}";
                 w.Line(declaration);
             }
             w.Close();
@@ -248,11 +248,11 @@ internal static class SchemaEmitter
             w.Line(string.Create(CultureInfo.InvariantCulture, $"{countKey}: {keepCount.Count}"));
         }
         if (rankScoreDropLimit is { } limit)
-            w.Line($"rank-score-drop-limit: {FormatScoreDropLimit(limit)}");
+            w.Line($"rank-score-drop-limit: {FormatSchemaDouble(limit)}");
         w.Close();
     }
 
-    private static string FormatScoreDropLimit(double value)
+    private static string FormatSchemaDouble(double value)
     {
         // The schema grammar requires a decimal point and does not accept an exponent here.
         var literal = value.ToString("R", CultureInfo.InvariantCulture);

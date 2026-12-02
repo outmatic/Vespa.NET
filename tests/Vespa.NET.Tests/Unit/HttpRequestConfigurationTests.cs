@@ -28,7 +28,7 @@ public sealed class HttpRequestConfigurationTests
             case "selection":
                 handler.Enqueue("""{"documentCount":1,"continuation":"next"}""");
                 handler.Enqueue("""{"documentCount":2}""");
-                var result = await client.Documents.DeleteBySelectionAsync("music", "music");
+                var result = await client.Documents.DeleteBySelectionAsync("music", "music", cluster: "content");
                 Assert.Equal(3, result.DocumentCount);
                 Assert.Equal(2, handler.Requests.Count);
                 break;

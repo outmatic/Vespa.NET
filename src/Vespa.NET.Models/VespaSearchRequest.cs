@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 namespace Vespa.Models;
@@ -6,10 +7,12 @@ namespace Vespa.Models;
 /// <summary>
 /// Represents a Vespa search request
 /// </summary>
-public sealed record VespaSearchRequest
+public sealed record VespaSearchRequest : IJsonOnDeserializing, IJsonOnDeserialized
 {
     private readonly ImmutableDictionary<string, object?>? _input;
-    private readonly ImmutableDictionary<string, object?>? _customParameters;
+    private ImmutableDictionary<string, object?>? _customParameters;
+    private IDictionary<string, object?>? _readingCustomParameters;
+    private bool _readingJson;
 
     /// <summary>
     /// YQL query string
@@ -299,10 +302,29 @@ public sealed record VespaSearchRequest
         init => _customParameters = SearchParameterMap.Freeze(value);
     }
 
-    // Source-generated metadata requires extension data outside the constructor contract.
-    [JsonInclude]
+    /// <summary>Top-level extension data for System.Text.Json. Use <see cref="CustomParameters"/> in application code.</summary>
+    // The setter must be public and outside the constructor contract for consumer-generated metadata.
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [JsonExtensionData]
-    internal ImmutableDictionary<string, object?>? ExtensionData => _customParameters;
+    public IDictionary<string, object?>? ExtensionData
+    {
+        get => _readingCustomParameters ?? _customParameters;
+        set
+        {
+            if (!_readingJson)
+                throw new InvalidOperationException("Set custom search parameters with CustomParameters or WithParameter.");
+            _readingCustomParameters = value;
+        }
+    }
+
+    void IJsonOnDeserializing.OnDeserializing() => _readingJson = true;
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        _customParameters = _readingCustomParameters?.ToImmutableDictionary(StringComparer.Ordinal);
+        _readingCustomParameters = null;
+        _readingJson = false;
+    }
 
     // ── Fluent helpers ─────────────────────────────────────────────────────────
 

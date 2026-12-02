@@ -107,6 +107,34 @@ public sealed class GeneratedJsonOperationsTests
         var dictionaryError = Assert.Throws<InvalidOperationException>(() =>
             models.With(TestModelJson.Default.GeneratedTensorDictionary));
         Assert.Contains("tensors[]", dictionaryError.Message);
+
+        var listError = Assert.Throws<InvalidOperationException>(() =>
+            models.With(TestModelJson.Default.GeneratedTensorList));
+        Assert.Contains("tensors[]", listError.Message);
+
+        var lookupError = Assert.Throws<InvalidOperationException>(() =>
+            models.With(TestModelJson.Default.GeneratedTensorLookup));
+        Assert.Contains("tensors[]", lookupError.Message);
+
+        Assert.Throws<InvalidOperationException>(() => models.With(TestModelJson.Default.IEnumerableVespaTensor));
+    }
+
+    [Fact]
+    public async Task RegisteredTensorList_WritesTheTensorValues()
+    {
+        var context = new TestModelJson(new JsonSerializerOptions { Converters = { new VespaTensorConverter() } });
+        var models = new VespaJsonModels().With(context.GeneratedTensorList);
+        using var handler = new MockHttpMessageHandler();
+        handler.QueueResponses(Json("{}"));
+        using var http = new HttpClient(handler);
+        using var client = new VespaClient(http, new VespaClientOptions { Endpoint = "http://vespa.test", JsonModels = models });
+        var tensor = DenseTensor();
+
+        await client.Documents.PutAsync("one", new GeneratedTensorList([tensor]), "product");
+
+        using var body = JsonDocument.Parse(await Assert.Single(handler.Requests).Content!.ReadAsStringAsync());
+        var payload = Assert.Single(body.RootElement.GetProperty("fields").GetProperty("tensors").EnumerateArray());
+        Assert.Equal(tensor.GetDenseValues<float>(), payload.EnumerateArray().Select(cell => cell.GetSingle()));
     }
 
     [Fact]
@@ -314,7 +342,7 @@ public sealed class GeneratedJsonOperationsTests
         };
 
         await client.Documents.UpdateFieldsAsync("one", fields, "product");
-        var page = await client.Documents.UpdateBySelectionPageAsync("product.price > 0", fields, "product");
+        var page = await client.Documents.UpdateBySelectionPageAsync("product.price > 0", fields, "product", cluster: "content");
         Assert.Equal(1, page.DocumentCount);
         Assert.Equal("update:t", page.Continuation);
 
@@ -390,6 +418,12 @@ internal sealed record GeneratedNestedTensorCollection(
 internal sealed record GeneratedTensorDictionary(
     [property: JsonPropertyName("tensors")] Dictionary<string, VespaTensor> Tensors);
 
+internal sealed record GeneratedTensorList(
+    [property: JsonPropertyName("tensors")] IReadOnlyList<VespaTensor> Tensors);
+
+internal sealed record GeneratedTensorLookup(
+    [property: JsonPropertyName("tensors")] IReadOnlyDictionary<string, VespaTensor> Tensors);
+
 internal sealed class GeneratedRecursiveNode
 {
     [JsonPropertyName("child")]
@@ -406,6 +440,9 @@ internal sealed record GeneratedRuntimePayload(
 [JsonSerializable(typeof(GeneratedNestedTensorWithConverter))]
 [JsonSerializable(typeof(GeneratedNestedTensorCollection))]
 [JsonSerializable(typeof(GeneratedTensorDictionary))]
+[JsonSerializable(typeof(GeneratedTensorList))]
+[JsonSerializable(typeof(GeneratedTensorLookup))]
+[JsonSerializable(typeof(IEnumerable<VespaTensor>))]
 [JsonSerializable(typeof(GeneratedRecursiveNode))]
 [JsonSerializable(typeof(GeneratedRuntimePayload))]
 [JsonSerializable(typeof(GeneratedJsonProduct))]

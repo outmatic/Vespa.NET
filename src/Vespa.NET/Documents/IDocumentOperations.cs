@@ -202,6 +202,7 @@ public interface IDocumentOperations
     /// <summary>
     /// Update all documents matching a selection expression (no docId required).
     /// Maps to <c>PUT /document/v1/{namespace}/{type}/docid/?selection=expr&amp;cluster=…</c>.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Vespa processes selection ops in time-bounded chunks and returns a <c>continuation</c>
     /// token; this method automatically loops until all chunks are processed, summing
     /// <c>documentCount</c> into <see cref="VespaResponse.DocumentCount"/>.
@@ -219,6 +220,7 @@ public interface IDocumentOperations
     /// <summary>
     /// Delete all documents matching a selection expression (no docId required).
     /// Maps to <c>DELETE /document/v1/{namespace}/{type}/docid/?selection=expr&amp;cluster=…</c>.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Loops internally on <c>continuation</c> tokens until all chunks are processed.
     /// </summary>
     Task<VespaResponse> DeleteBySelectionAsync(
@@ -255,6 +257,7 @@ public interface IDocumentOperations
 
     /// <summary>
     /// Single-chunk variant of <see cref="UpdateBySelectionAsync"/> for crash-safe manual pagination.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Performs one HTTP call and returns <see cref="SelectionPageResult"/>; pass
     /// <see cref="SelectionPageResult.Continuation"/> back in the next call to resume.
     /// </summary>
@@ -271,6 +274,7 @@ public interface IDocumentOperations
 
     /// <summary>
     /// Single-chunk variant of <see cref="DeleteBySelectionAsync"/> for crash-safe manual pagination.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// </summary>
     Task<SelectionPageResult> DeleteBySelectionPageAsync(
         string selection,

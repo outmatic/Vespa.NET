@@ -461,7 +461,7 @@ public class FieldOperationsTests : IDisposable
             ["status"] = FieldOp.Assign("archived")
         };
 
-        await _documentOps.UpdateBySelectionAsync("music.year < 2000", ops, "music");
+        await _documentOps.UpdateBySelectionAsync("music.year < 2000", ops, "music", cluster: "content");
 
         _mockHandler.Protected().Verify(
             "SendAsync", Times.Once(),
@@ -497,7 +497,7 @@ public class FieldOperationsTests : IDisposable
     {
         SetupSuccessResponse(selection: true);
 
-        await _documentOps.DeleteBySelectionAsync("music.year < 1980", "music");
+        await _documentOps.DeleteBySelectionAsync("music.year < 1980", "music", cluster: "content");
 
         _mockHandler.Protected().Verify(
             "SendAsync", Times.Once(),

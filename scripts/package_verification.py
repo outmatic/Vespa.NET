@@ -38,6 +38,16 @@ def read_feed(feed, package_id, candidate):
             require(name in packages, f"Candidate feed is missing {name}.")
         versions = {packages[name][1].findtext("version") for name in CORE_PACKAGES}
         require(len(versions) == 1, "Core candidate packages must share a version.")
+        core_version = versions.pop()
+        for name, dependency in (("Vespa.NET", "Vespa.NET.Models"),
+                                 ("Vespa.NET.Testcontainers", "Vespa.NET"),
+                                 (package_id, "Vespa.NET")):
+            groups = packages[name][1].findall("dependencies/group")
+            require(len(groups) == len(FRAMEWORKS), f"Expected both target frameworks in {name}.")
+            for group in groups:
+                declared = group.find(f"dependency[@id='{dependency}']")
+                require(declared is not None and declared.get("version") == core_version,
+                        f"{name} must depend on {dependency} {core_version} for {group.get('targetFramework')}.")
     return packages
 
 

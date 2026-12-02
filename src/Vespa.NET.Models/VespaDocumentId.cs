@@ -56,7 +56,7 @@ public static class VespaDocumentId
         var keyValue = segments[3];
         if (keyValue.Length > 0)
         {
-            if (keyValue.StartsWith("g=", StringComparison.Ordinal) && keyValue.Length > 2)
+            if (keyValue.StartsWith("g=", StringComparison.Ordinal) && keyValue.Length > 2 && !keyValue.Contains(','))
                 group = keyValue[2..];
             else if (keyValue.StartsWith("n=", StringComparison.Ordinal) &&
                 long.TryParse(keyValue.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var n))

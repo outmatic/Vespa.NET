@@ -21,6 +21,7 @@ public sealed class RankProfileBuilderE2ETests
 
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
+        var queryTimeout = TimeSpan.FromSeconds(10);
         await using var container = new VespaContainer(VespaFixture.Image);
         await container.StartAsync(token);
         var client = container.CreateClient("test");
@@ -47,6 +48,8 @@ public sealed class RankProfileBuilderE2ETests
                     """), rerankCount: 10))
             .WithRankProfile<Article>("weighted", profile => profile.Inherits("default")
                 .QueryInput("weight", 0.5)
+                .QueryInput("small_weight", 1e-6)
+                .WeakAnd(stopwordLimit: 1, adjustTarget: 1e-6)
                 .FirstPhase(RankExpression.Query("weight") * profile.Attribute(article => article.Popularity)))
             .WithRankProfile<Article>("drop-first", profile => profile.Inherits("hybrid-score").RankScoreDropLimits(firstPhase: 100))
             .WithRankProfile<Article>("drop-second", profile => profile.Inherits("second").RankScoreDropLimits(secondPhase: 60))
@@ -96,7 +99,7 @@ public sealed class RankProfileBuilderE2ETests
         Assert.Equal(42.0, (await SearchForHitAsync(overrideWeight)).Relevance);
         foreach (var profile in new[] { "drop-first", "drop-second", "drop-global" })
         {
-            var result = await client.Search.SearchAsync<Article>(VectorRequest(hybrid, profile), cancellationToken: token);
+            var result = await client.Search.SearchAsync<Article>(VectorRequest(hybrid, profile).WithTimeout(queryTimeout), cancellationToken: token);
             Assert.Empty(result.Root.Errors ?? []);
             Assert.True(result.Root.Coverage?.Full);
             Assert.Empty(result.Root.Children);
@@ -107,7 +110,7 @@ public sealed class RankProfileBuilderE2ETests
             Title = term + " " + commonTerm,
             Embedding = VespaTensor.FromDenseValues([9f, 10f])
         }, cancellationToken: token)).IsSuccess);
-        var visibility = YqlBuilder<Article>.Select().Limit(0).ToSearchRequest();
+        var visibility = YqlBuilder<Article>.Select().Limit(0).ToSearchRequest().WithTimeout(queryTimeout);
         while ((await client.Search.SearchAsync<Article>(visibility, cancellationToken: token)).Root.Fields?.TotalCount != 2)
             await Task.Delay(250, token);
 
@@ -161,7 +164,7 @@ public sealed class RankProfileBuilderE2ETests
 
         async Task AssertWeakAndHitsAsync(VespaSearchRequest request, int expected)
         {
-            var result = await client.Search.SearchAsync<Article>(request.WithTimeout(TimeSpan.FromSeconds(10)),
+            var result = await client.Search.SearchAsync<Article>(request.WithTimeout(queryTimeout),
                 cancellationToken: token);
             Assert.Empty(result.Root.Errors ?? []);
             Assert.True(result.Root.Coverage?.Full);
@@ -173,7 +176,7 @@ public sealed class RankProfileBuilderE2ETests
 
         async Task<SearchHit<Article>> SearchForHitAsync(VespaSearchRequest request)
         {
-            var timedRequest = request.WithTimeout(TimeSpan.FromSeconds(10));
+            var timedRequest = request.WithTimeout(queryTimeout);
             while (true)
             {
                 var result = await client.Search.SearchAsync<Article>(timedRequest, cancellationToken: token);

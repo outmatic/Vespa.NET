@@ -245,6 +245,7 @@ public class DocumentOperationsTests : IDisposable
     [InlineData("id:test:testdoc:n=9223372036854775808:doc-1")]
     [InlineData("id:test:testdoc:n=-1:doc-1")]
     [InlineData("id:test:testdoc:g=:doc-1")]
+    [InlineData("id:test:testdoc:g=blue,n=1:doc-1")]
     [InlineData("id::testdoc::doc-1")]
     public async Task Crud_WithMalformedFullId_SendsNoRequest(string id)
     {
@@ -262,7 +263,7 @@ public class DocumentOperationsTests : IDisposable
     {
         Assert.Throws<ArgumentOutOfRangeException>("number", () => { _ = _documentOps.GetByNumberAsync<TestDocument>(-1, "doc-1", "testdoc"); });
         Assert.Throws<ArgumentOutOfRangeException>("options", () => _documentOps.VisitAsync<TestDocument>("testdoc", options: new() { Number = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>("requestOptions", () => { _ = _documentOps.DeleteBySelectionAsync("true", "testdoc", requestOptions: new() { Number = -1 }); });
+        Assert.Throws<ArgumentOutOfRangeException>("requestOptions", () => { _ = _documentOps.DeleteBySelectionAsync("true", "testdoc", cluster: "content", requestOptions: new() { Number = -1 }); });
         Assert.Empty(_mockHandler.Invocations);
     }
 

@@ -23,6 +23,7 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         ArgumentNullException.ThrowIfNull(fieldOperations);
 
         // The factory must build a fresh content per chunk: each HttpRequestMessage
@@ -45,6 +46,7 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
 
         return ExecuteSelectionOperationAsync(
             HttpMethod.Delete, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
@@ -189,6 +191,7 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         ArgumentNullException.ThrowIfNull(fieldOperations);
 
         return ExecuteSelectionChunkAsync(
@@ -211,6 +214,7 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
 
         return ExecuteSelectionChunkAsync(
             HttpMethod.Delete, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,

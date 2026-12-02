@@ -84,18 +84,40 @@ public sealed class TypedSelectionMutationTests : IDisposable
             Assert.ThrowsAnyAsync<ArgumentException>(() => Invoke(operation, page, selection, raw, configure: configure));
     }
 
+    [Theory]
+    [MemberData(nameof(MutationForms))]
+    public async Task BlankCluster_FailsBeforeCallbackOrHttp(string operation, bool page)
+    {
+        var configureCalled = false;
+        await Assert.ThrowsAsync<ArgumentException>("cluster", () => Invoke(operation, page, p => true,
+            configure: _ => configureCalled = true, cluster: " \t"));
+        Assert.False(configureCalled);
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task NativeMutations_RejectMissingClusterBeforeHttp()
+    {
+        var fields = new Dictionary<string, FieldOperation> { ["unit_price"] = FieldOp.Assign(42) };
+        await Assert.ThrowsAsync<ArgumentNullException>("cluster", () => _concrete.UpdateBySelectionAsync("true", fields, "inventory"));
+        await Assert.ThrowsAsync<ArgumentNullException>("cluster", () => _concrete.DeleteBySelectionAsync("true", "inventory"));
+        await Assert.ThrowsAsync<ArgumentNullException>("cluster", () => _concrete.UpdateBySelectionPageAsync("true", fields, "inventory"));
+        await Assert.ThrowsAsync<ArgumentNullException>("cluster", () => _concrete.DeleteBySelectionPageAsync("true", "inventory"));
+        Assert.Empty(_handler.Requests);
+    }
+
     [Fact]
     public async Task OmittedAndDefaultSelectors_RequireExplicitSelectionEvenOnConcreteReceiver()
     {
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => _concrete.DeleteBySelectionAsync<Inventory>());
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => _concrete.DeleteBySelectionAsync<Inventory>(SourceCluster));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => _concrete.CopyBySelectionPageAsync<Inventory>(
             SourceCluster, DestinationCluster, selection: default, rawSelection: null));
         Assert.Empty(_handler.Requests);
 
         Queue(3);
-        await _concrete.DeleteBySelectionAsync<Inventory>(selection: p => true);
+        await _concrete.DeleteBySelectionAsync<Inventory>(SourceCluster, selection: p => true);
         Queue(2);
-        await _concrete.DeleteBySelectionPageAsync<Inventory>(rawSelection: "true");
+        await _concrete.DeleteBySelectionPageAsync<Inventory>(SourceCluster, rawSelection: "true");
         Assert.Collection(_handler.Requests,
             request => Assert.Equal("(inventory and (true))", Query(request)["selection"]),
             request => Assert.Equal("true", Query(request)["selection"]));
@@ -170,9 +192,9 @@ public sealed class TypedSelectionMutationTests : IDisposable
     public async Task SelectionAddressing_RejectsAmbiguousTargetsBeforeHttp()
     {
         await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteBySelectionAsync<Inventory>(
-            selection: p => true, requestOptions: new() { Group = "north", Number = 1 }));
+            SourceCluster, selection: p => true, requestOptions: new() { Group = "north", Number = 1 }));
         await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteBySelectionAsync<Inventory>(
-            selection: p => true, requestOptions: new() { Group = " " }));
+            SourceCluster, selection: p => true, requestOptions: new() { Group = " " }));
         await Assert.ThrowsAsync<ArgumentException>("requestOptions", () => _concrete.DeleteAllBySelectionAsync(
             "true", SourceCluster, requestOptions: new() { Number = 1 }));
         await Assert.ThrowsAsync<ArgumentException>("cluster", () => _concrete.DeleteAllBySelectionAsync("true", " "));
@@ -250,7 +272,7 @@ public sealed class TypedSelectionMutationTests : IDisposable
     private async Task<(long? Count, string? Continuation)> Invoke(string operation, bool page,
         Expression<Func<Inventory, bool>>? selection = null, string? rawSelection = null, string? continuation = null,
         SelectionRequestOptions? options = null, Action<TypedFieldUpdateBuilder<Inventory>>? configure = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string cluster = SourceCluster)
     {
         IDocumentOperations documents = _concrete;
         var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(42) };
@@ -259,10 +281,10 @@ public sealed class TypedSelectionMutationTests : IDisposable
         {
             var result = await (operation switch
             {
-                "dictionary" => documents.UpdateBySelectionPageAsync<Inventory>(fields, selection, rawSelection, SourceCluster, continuation, options, cancellationToken),
-                "builder" => documents.UpdateBySelectionPageAsync<Inventory>(configure, selection, rawSelection, SourceCluster, continuation, options, cancellationToken),
-                "delete" => documents.DeleteBySelectionPageAsync<Inventory>(selection, rawSelection, SourceCluster, continuation, options, cancellationToken),
-                "copy" => documents.CopyBySelectionPageAsync<Inventory>(SourceCluster, DestinationCluster, selection, rawSelection, continuation, options, cancellationToken),
+                "dictionary" => documents.UpdateBySelectionPageAsync<Inventory>(fields, cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "builder" => documents.UpdateBySelectionPageAsync<Inventory>(configure, cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "delete" => documents.DeleteBySelectionPageAsync<Inventory>(cluster, selection, rawSelection, continuation, options, cancellationToken),
+                "copy" => documents.CopyBySelectionPageAsync<Inventory>(cluster, DestinationCluster, selection, rawSelection, continuation, options, cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(operation))
             });
 
@@ -271,10 +293,10 @@ public sealed class TypedSelectionMutationTests : IDisposable
 
         var complete = await (operation switch
         {
-            "dictionary" => documents.UpdateBySelectionAsync<Inventory>(fields, selection, rawSelection, SourceCluster, options, cancellationToken),
-            "builder" => documents.UpdateBySelectionAsync<Inventory>(configure, selection, rawSelection, SourceCluster, options, cancellationToken),
-            "delete" => documents.DeleteBySelectionAsync<Inventory>(selection, rawSelection, SourceCluster, options, cancellationToken),
-            "copy" => documents.CopyBySelectionAsync<Inventory>(SourceCluster, DestinationCluster, selection, rawSelection, options, cancellationToken),
+            "dictionary" => documents.UpdateBySelectionAsync<Inventory>(fields, cluster, selection, rawSelection, options, cancellationToken),
+            "builder" => documents.UpdateBySelectionAsync<Inventory>(configure, cluster, selection, rawSelection, options, cancellationToken),
+            "delete" => documents.DeleteBySelectionAsync<Inventory>(cluster, selection, rawSelection, options, cancellationToken),
+            "copy" => documents.CopyBySelectionAsync<Inventory>(cluster, DestinationCluster, selection, rawSelection, options, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         });
 
