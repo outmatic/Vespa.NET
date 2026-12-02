@@ -175,7 +175,7 @@ public sealed record TestProduct
     [VespaField(Name = "in_stock", IndexingMode = IndexingMode.AttributeSummary)]
     public bool InStock { get; init; } = true;
 
-    [VespaField(Name = "quantity", IndexingMode = IndexingMode.AttributeSummary)]
+    [VespaField(Name = "quantity", IndexingMode = IndexingMode.AttributeSummary, FastSearch = true)]
     public int Quantity { get; init; }
 
     [VespaField(Name = "tag", IndexingMode = IndexingMode.AttributeSummary)]

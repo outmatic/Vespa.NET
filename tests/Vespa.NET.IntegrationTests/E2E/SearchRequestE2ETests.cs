@@ -299,6 +299,44 @@ public class SearchRequestE2ETests(VespaFixture fixture)
     }
 
     [Fact]
+    public async Task SearchAsync_ResolvesMatchingLimitsAndReportsMatchPhaseDegradation()
+    {
+        if (!Enabled) return;
+
+        var request = new VespaSearchRequest { Yql = "select * from product where product_name contains \"widget\"" };
+        await AssertRejectedAsync(RankingBuilder.Create().Matching(termwiseLimit: 5.0), "termwiseLimit", "[0.0, 1.0]");
+
+        // Vespa added query validation for numThreadsPerSearch in 8.687.75 (vespa-engine/vespa#36813).
+        var reportedVersion = await fixture.Client.GetVersionAsync();
+        Assert.True(Version.TryParse(reportedVersion, out var version), $"Unexpected Vespa version: '{reportedVersion}'.");
+        if (version >= new Version(8, 687, 75))
+            await AssertRejectedAsync(RankingBuilder.Create().Matching(numThreadsPerSearch: 0), "numthreadspersearch", "> 0");
+
+        var ranking = RankingBuilder.Create().MatchPhase("quantity", maxHits: 1);
+        var response = await fixture.Client.Search.SearchAsync<TestProduct>(request.WithRanking(ranking));
+        Assert.Empty(response.Root.Errors ?? []);
+        var coverage = Assert.IsType<Coverage>(response.Root.Coverage);
+        if (coverage.Degraded is { } degraded)
+        {
+            Assert.True(degraded.MatchPhase);
+            Assert.False(degraded.Timeout);
+            Assert.False(degraded.AdaptiveTimeout);
+            Assert.False(degraded.NonIdealState);
+        }
+        else
+            Assert.True(coverage.Full);
+
+        async Task AssertRejectedAsync(RankingBuilder invalidRanking, string parameter, string constraint)
+        {
+            var error = await Assert.ThrowsAsync<VespaException>(() =>
+                fixture.Client.Search.SearchAsync<TestProduct>(request.WithRanking(invalidRanking)));
+            Assert.Equal(400, error.StatusCode);
+            Assert.Contains(parameter, error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(constraint, error.Message);
+        }
+    }
+
+    [Fact]
     public async Task SortingBuilder_SortsAttributesAndRelevanceAndYqlOrderTakesPrecedence()
     {
         if (!Enabled) return;
