@@ -142,11 +142,7 @@ public sealed class TypedVisitE2ETests(VespaFixture fixture)
         }
     }
 
-    private sealed class RootProjection
-    {
-        public string Title { get; init; } = "";
-        public long BaseScore { get; init; }
-    }
+    private sealed record RootProjection(string Title, long BaseScore);
 
     private sealed class ExplicitProduct
     {

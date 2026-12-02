@@ -13,12 +13,10 @@ public class YqlBuilderBenchmarks
     // ── Model ─────────────────────────────────────────────────────────────────
 
     [VespaDocument("product", Namespace = "shop")]
-    private sealed record Product
-    {
-        [VespaField(Name = "product_name")] public string Name { get; } = "";
-        [VespaField(Name = "price")] public decimal Price { get; }
-        public string Category { get; } = "";
-    }
+    private sealed record Product(
+        [property: VespaField(Name = "product_name")] string Name,
+        [property: VespaField(Name = "price")] decimal Price,
+        string Category);
 
     // ── Simple queries ────────────────────────────────────────────────────────
 

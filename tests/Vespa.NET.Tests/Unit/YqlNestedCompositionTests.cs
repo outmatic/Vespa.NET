@@ -70,12 +70,7 @@ public sealed class YqlNestedCompositionTests
     }
 
     [VespaDocument("catalog")]
-    private sealed record CatalogItem
-    {
-        [VespaField(Name = "category_name")]
-        public string Category { get; } = "";
-
-        [VespaField(Name = "price")]
-        public double Price { get; }
-    }
+    private sealed record CatalogItem(
+        [property: VespaField(Name = "category_name")] string Category,
+        [property: VespaField(Name = "price")] double Price);
 }

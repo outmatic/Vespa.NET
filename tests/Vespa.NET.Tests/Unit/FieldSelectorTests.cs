@@ -27,10 +27,10 @@ public sealed class FieldSelectorTests
     public void NestedCapturedAndStaticMembers_AreRejected()
     {
         var captured = 3;
-        var another = new Model();
+        var another = new Model { InheritedValue = 3 };
         Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => p.Address.City));
         Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => captured));
-        Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => another.Name));
+        Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => another.InheritedValue));
         Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => Model.StaticValue));
         Assert.Throws<ArgumentException>(() => VespaDocumentMeta.FieldName<Model>(p => p.PublicField));
         Assert.Throws<ArgumentNullException>(() => VespaDocumentMeta.FieldName<Model>(null!));
@@ -247,7 +247,7 @@ public sealed class FieldSelectorTests
     private class BaseModel
     {
         [VespaField(Name = "base_value")]
-        public int InheritedValue { get; }
+        public int InheritedValue { get; init; }
     }
 
     [VespaDocument("selector_model", Namespace = "test")]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Vespa.Models;
 using Xunit;
 
@@ -133,22 +134,13 @@ public class ResponseModelTests
 
     // ── Match/summary features ───────────────────────────────────────────────
 
-    private sealed record FeatureFields
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("title")]
-        public string? Title { get; init; }
-    }
+    private sealed record FeatureFields([property: JsonPropertyName("title")] string? Title);
 
     // Mirrors consumer workarounds that declare the pseudo-field on T directly;
     // extracting features at hit level must not break them.
-    private sealed record WorkaroundFields
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("title")]
-        public string? Title { get; init; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("matchfeatures")]
-        public Dictionary<string, JsonElement>? MatchFeatures { get; init; }
-    }
+    private sealed record WorkaroundFields(
+        [property: JsonPropertyName("title")] string? Title,
+        [property: JsonPropertyName("matchfeatures")] Dictionary<string, JsonElement>? MatchFeatures);
 
     [Fact]
     public void SearchHit_MatchFeatures_InsideFields_DefaultRenderer_ArePopulated()
@@ -291,7 +283,7 @@ public class ResponseModelTests
         {
             FullId = "id:ns:music::doc1",
             Relevance = 0.7,
-            Fields = new FeatureFields { Title = "hello" },
+            Fields = new FeatureFields("hello"),
             MatchFeatures = new Dictionary<string, JsonElement>
             {
                 ["bm25(title)"] = JsonDocument.Parse("1.5").RootElement

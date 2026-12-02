@@ -408,18 +408,10 @@ public class RankProfileBuilderTests
     }
 
     [VespaDocument("ranked_article")]
-    private sealed record RankedArticle
-    {
-        [VespaField(Name = "article_title", IndexingMode = IndexingMode.SummaryIndex, EnableBm25 = true)]
-        public string Headline { get; init; } = "";
-
-        [VespaField(Name = "popularity_score")]
-        public double Popularity { get; }
-
-        [VespaField(Name = "vector_embedding")]
-        [VespaTensor("tensor<float>(x[2])")]
-        public float[]? Embedding { get; }
-    }
+    private sealed record RankedArticle(
+        [property: VespaField(Name = "article_title", IndexingMode = IndexingMode.SummaryIndex, EnableBm25 = true)] string Headline,
+        [property: VespaField(Name = "popularity_score")] double Popularity,
+        [property: VespaField(Name = "vector_embedding"), VespaTensor("tensor<float>(x[2])")] float[]? Embedding);
 
     [VespaDocument("other_article")]
     [VespaRankProfile("original", FirstPhase = "original_score")]
@@ -427,11 +419,7 @@ public class RankProfileBuilderTests
     private sealed record OtherArticle;
 
     [VespaDocument("child_article", Inherits = "parent_article")]
-    private sealed record ChildArticle
-    {
-        [VespaTensor("tensor<float>(x[2])")]
-        public float[]? Embedding { get; }
-    }
+    private sealed record ChildArticle([property: VespaTensor("tensor<float>(x[2])")] float[]? Embedding);
 
     [VespaDocument("invalid_bm25_article")]
     private sealed record InvalidBm25Article

@@ -1471,13 +1471,7 @@ public class YqlBuilderTests
     // --- Helpers ---
 
     [VespaDocument("music")]
-    private record MusicModel
-    {
-        [VespaField(Name = "artist_name")]
-        public string ArtistName { get; init; } = "";
-
-        public int Year { get; }
-    }
+    private sealed record MusicModel([property: VespaField(Name = "artist_name")] string ArtistName, int Year);
 
     [VespaDocument("venue")]
     private record VenueModel

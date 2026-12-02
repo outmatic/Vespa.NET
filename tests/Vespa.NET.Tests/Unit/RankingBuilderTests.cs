@@ -408,11 +408,7 @@ public class RankingBuilderTests
         Assert.Equal("+price", sorting.Build());
     }
 
-    private sealed record SortProduct
-    {
-        [VespaField(Name = "unit_price")]
-        public double Price { get; }
-    }
+    private sealed record SortProduct([property: VespaField(Name = "unit_price")] double Price);
 
     [Fact]
     public void SoftTimeout_SetsEnableAndFactor()

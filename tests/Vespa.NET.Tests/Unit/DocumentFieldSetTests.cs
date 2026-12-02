@@ -213,30 +213,23 @@ public sealed class DocumentFieldSetTests : IDisposable
     private sealed class Inventory : Plain
     {
         public int StockCount { get; init; }
-        public Dimensions Details { get; init; } = new();
+        public Dimensions Details { get; init; } = new(0);
         [VespaId] public string? Id { get; init; }
         [JsonIgnore] public string? Ignored { get; init; }
         [JsonPropertyName("other")] public string? JsonOnlyAlias { get; init; }
     }
 
-    private sealed class Dimensions
-    {
-        public int Size { get; }
-    }
+    private sealed record Dimensions(int Size);
 
-    private sealed class Aliases
-    {
-        [VespaField(Name = "and")] public int Lower { get; }
-        [VespaField(Name = "And")] public int Upper { get; }
-        [VespaField(Name = "and")] public int SameAsLower { get; }
-    }
+    private sealed record Aliases(
+        [property: VespaField(Name = "and")] int Lower,
+        [property: VespaField(Name = "And")] int Upper,
+        [property: VespaField(Name = "and")] int SameAsLower);
 
-    private sealed class UnusableAliases
-    {
-        [VespaField(Name = "a,b")] public int Comma { get; }
-        [VespaField(Name = "a:b")] public int Colon { get; }
-        [VespaField(Name = "a.b")] public int Dot { get; }
-        [VespaField(Name = "[all]")] public int Brackets { get; }
-        [VespaField(Name = "a b")] public int Space { get; }
-    }
+    private sealed record UnusableAliases(
+        [property: VespaField(Name = "a,b")] int Comma,
+        [property: VespaField(Name = "a:b")] int Colon,
+        [property: VespaField(Name = "a.b")] int Dot,
+        [property: VespaField(Name = "[all]")] int Brackets,
+        [property: VespaField(Name = "a b")] int Space);
 }
