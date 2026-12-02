@@ -212,6 +212,8 @@ This produces `streaming.selection` as `id.group == "tenant-a" or id.group == "t
 
 `WithStreamingGroups` freezes the names, escapes each literal and removes ordinal duplicates. Names that differ in case remain distinct. It rejects empty input, blank names, malformed Unicode and invalid Vespa text characters. A group ending in a backslash is placed last to avoid a Vespa selector-parser limitation; combining more than one distinct name ending in a backslash throws `NotSupportedException`. Use separate requests for those groups.
 
+When selected groups share a stored bucket, Vespa can return the same document more than once. If a multi-group query returns duplicates, query the groups individually with `StreamingGroupName`.
+
 For a document-field selector, use a typed predicate:
 
 ```csharp

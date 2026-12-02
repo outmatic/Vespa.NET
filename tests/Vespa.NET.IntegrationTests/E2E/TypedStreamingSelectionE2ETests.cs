@@ -16,9 +16,11 @@ public sealed class TypedStreamingSelectionE2ETests(VespaFixture fixture)
         if (!VespaFixture.IntegrationEnabled) return;
         var tag = Guid.NewGuid().ToString("N");
         var marker = "marker" + tag;
-        var groupA = "a-" + tag;
-        var groupB = "b-é\"\\inside-" + tag;
-        var groupC = "c-" + tag + "\\";
+        // These group names hash to distinct bucket prefixes. An OR selection over a shared
+        // stored bucket can return duplicate hits in Vespa. The document IDs stay unique per run.
+        const string groupA = "typed-stream-a";
+        const string groupB = "typed-stream-b-é\"\\inside";
+        const string groupC = "typed-stream-c3-\\";
         var trailingPayload = "keep\\";
         (string Group, string LocalId, string Name, string Payload)[] rows =
         [
@@ -33,7 +35,7 @@ public sealed class TypedStreamingSelectionE2ETests(VespaFixture fixture)
         {
             foreach (var row in rows)
             {
-                var put = await documents.PutByGroupAsync(row.Group, row.LocalId,
+                var put = await documents.PutByGroupAsync(row.Group, $"{tag}-{row.LocalId}",
                     new TestEvent { EventName = row.Name, Payload = row.Payload }, "event", @namespace: "test");
                 Assert.True(put.IsSuccess);
             }
@@ -72,14 +74,14 @@ public sealed class TypedStreamingSelectionE2ETests(VespaFixture fixture)
         finally
         {
             foreach (var row in rows)
-                await documents.DeleteByGroupAsync(row.Group, row.LocalId, "event", @namespace: "test");
+                await documents.DeleteByGroupAsync(row.Group, $"{tag}-{row.LocalId}", "event", @namespace: "test");
         }
 
         async Task AssertHits(VespaSearchRequest request, params string[] expected)
         {
             var result = await fixture.Client.Search.SearchAsync<EventSummary>(request);
             Assert.Empty(result.Root.Errors ?? []);
-            Assert.Equal(expected.Order(StringComparer.Ordinal),
+            Assert.Equal(expected.Select(id => $"{tag}-{id}").Order(StringComparer.Ordinal),
                 result.Root.Children.Select(hit => hit.Id).Order(StringComparer.Ordinal));
             Assert.All(result.Root.Children, hit => Assert.Equal(marker, hit.Fields?.EventName));
         }
