@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Vespa;
+using Vespa.Benchmarks;
 using Vespa.Feed;
 using Vespa.Models;
 using Vespa.NET.VectorData.Benchmarks;
@@ -49,9 +50,8 @@ corpus.Validate();
 var runId = corpus.Fingerprint;
 const string schema = "vector_benchmark";
 const string documentNamespace = "vector_benchmark";
-using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-var token = cancellation.Token;
+using var benchmark = new BenchmarkRun(TimeSpan.FromHours(1));
+var token = benchmark.Token;
 await using var client = new VespaClient(new VespaClientOptions
 {
     Endpoint = settings.Endpoint,
@@ -83,11 +83,11 @@ if (settings.Deploy)
 {
     Console.WriteLine($"Replacing application at {settings.ConfigEndpoint} with the dedicated benchmark application.");
     await using var config = new VespaClient(new VespaClientOptions { Endpoint = settings.ConfigEndpoint!, Timeout = TimeSpan.FromSeconds(5) });
-    await WaitUntilAsync(() => config.IsReadyAsync(token), "config server", token);
+    await benchmark.WaitUntilAsync(() => config.IsReadyAsync(token), "config server");
     using var package = BenchmarkApplication.Package(schemaText);
     await client.Admin.DeployAsync(package, cancellationToken: token);
 }
-await WaitUntilAsync(() => client.IsReadyAsync(token), "query endpoint", token);
+await benchmark.WaitUntilAsync(() => client.IsReadyAsync(token), "query endpoint");
 if (settings.Feed)
 {
     Console.WriteLine($"Feeding {corpus.Documents.Length} documents; corpus {runId}.");
@@ -108,7 +108,7 @@ if (settings.Feed)
     Console.WriteLine($"Corpus preparation: {result.SuccessCount} writes in {result.Duration.TotalSeconds:F2}s (not a feed benchmark).");
 }
 
-await WaitUntilAsync(async () =>
+await benchmark.WaitUntilAsync(async () =>
 {
     var response = await client.Search.SearchAsync<Dictionary<string, JsonElement>>(new VespaSearchRequest
     {
@@ -120,7 +120,7 @@ await WaitUntilAsync(async () =>
         throw new InvalidOperationException(string.Join("; ", errors.Select(e => e.Message)));
 
     return response.Root.Coverage is { Full: true } && response.Root.Fields?.TotalCount == corpus.Documents.Length;
-}, "complete corpus visibility (use --feed for a new dataset)", token);
+}, "complete corpus visibility (use --feed for a new dataset)");
 
 var activeSelectivity = settings.Selectivity.Where(p => corpus.Documents.Any(d => d.Bucket < p)).ToArray();
 if (activeSelectivity.Length == 0)
@@ -247,17 +247,6 @@ async Task<string[]> SearchAsync(VectorStoreCollection<string, BenchmarkRecord> 
         result.Add(hit.Record.Id);
 
     return result.ToArray();
-}
-
-static async Task WaitUntilAsync(Func<Task<bool>> probe, string description, CancellationToken token)
-{
-    var start = Stopwatch.GetTimestamp();
-    while (!await probe())
-    {
-        if (Stopwatch.GetElapsedTime(start) > TimeSpan.FromMinutes(5))
-            throw new TimeoutException($"Timed out waiting for {description}.");
-        await Task.Delay(500, token);
-    }
 }
 
 namespace Vespa.NET.VectorData.Benchmarks

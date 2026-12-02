@@ -56,9 +56,9 @@ public class SearchPagedAsyncTests : IDisposable
             _searchOps.SearchPagedAsync<Doc>(new VespaSearchRequest { Yql = "select * from docs;" }, pageSize: 2));
 
         Assert.Equal(3, pages.Count);
-        Assert.Equal(2, pages[0].Root.Children.Count);
-        Assert.Equal(2, pages[1].Root.Children.Count);
-        Assert.Single(pages[2].Root.Children);
+        Assert.Equal(["a", "b"], pages[0].Root.Children.Select(h => h.Fields?.Title));
+        Assert.Equal(["c", "d"], pages[1].Root.Children.Select(h => h.Fields?.Title));
+        Assert.Equal("e", Assert.Single(pages[2].Root.Children).Fields?.Title);
         Assert.Equal(3, _mockHandler.Requests.Count);
     }
 

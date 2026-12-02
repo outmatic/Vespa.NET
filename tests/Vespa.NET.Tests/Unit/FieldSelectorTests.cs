@@ -247,7 +247,7 @@ public sealed class FieldSelectorTests
     private class BaseModel
     {
         [VespaField(Name = "base_value")]
-        public int InheritedValue { get; init; }
+        public int InheritedValue { get; }
     }
 
     [VespaDocument("selector_model", Namespace = "test")]

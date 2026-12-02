@@ -1476,7 +1476,7 @@ public class YqlBuilderTests
         [VespaField(Name = "artist_name")]
         public string ArtistName { get; init; } = "";
 
-        public int Year { get; init; }
+        public int Year { get; }
     }
 
     [VespaDocument("venue")]

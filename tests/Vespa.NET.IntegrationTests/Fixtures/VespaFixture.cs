@@ -38,7 +38,9 @@ public sealed class VespaFixture : IAsyncLifetime
     private VespaContainer? _vespa;
     private HttpClient? _http;
 
-    public VespaClient Client { get; private set; } = null!;
+    private VespaClient? _client;
+
+    public VespaClient Client => _client ?? throw new InvalidOperationException("The Vespa fixture has not been initialized.");
 
     public async Task InitializeAsync()
     {
@@ -72,13 +74,13 @@ public sealed class VespaFixture : IAsyncLifetime
             };
             var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options);
             _http = new HttpClient(handler, disposeHandler: true);
-            Client = new VespaClient(_http, options);
+            _client = new VespaClient(_http, options);
         }
         else
         {
             _vespa = new VespaContainer(Image);
             await _vespa.StartAsync();
-            (Client, _http) = _vespa.CreateClientWithHttp("test");
+            (_client, _http) = _vespa.CreateClientWithHttp("test");
         }
 
         // One application package with every document type — a single deploy validates
@@ -92,7 +94,8 @@ public sealed class VespaFixture : IAsyncLifetime
     {
         try
         {
-            Client?.Dispose();
+            if (_client is not null)
+                await _client.DisposeAsync();
         }
         finally
         {

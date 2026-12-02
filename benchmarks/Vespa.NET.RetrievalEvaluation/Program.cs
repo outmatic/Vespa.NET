@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Vespa;
+using Vespa.Benchmarks;
 using Vespa.Feed;
 using Vespa.Models;
 using Vespa.NET.AgentFramework;
@@ -58,9 +59,8 @@ if (options.Study == EvaluationStudy.Ann && (configurations.Count(c => c.Mode ==
 if (options.Native && corpus.Documents.Any(d => d.Title is null || d.Body is null))
     throw new ArgumentException("Native multi-field evaluation needs separate title and body fields.");
 const string schema = EvaluationHit.DocumentType;
-using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(options.TimeoutMinutes));
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-var ct = cancellation.Token;
+using var benchmark = new BenchmarkRun(TimeSpan.FromMinutes(options.TimeoutMinutes));
+var ct = benchmark.Token;
 await using var client = new VespaClient(new VespaClientOptions
 {
     Endpoint = options.Endpoint,
@@ -76,11 +76,11 @@ if (options.ConfigEndpoint is { } configEndpoint)
 {
     Console.WriteLine($"Replacing the WHOLE dedicated application at {configEndpoint}.");
     await using var config = new VespaClient(new VespaClientOptions { Endpoint = configEndpoint, Timeout = TimeSpan.FromSeconds(5) });
-    await WaitUntilAsync(() => config.IsReadyAsync(ct), "config server");
+    await benchmark.WaitUntilAsync(() => config.IsReadyAsync(ct), "config server");
     using var package = EvaluationApplication.Package(schemaText);
     await client.Admin.DeployAsync(package, cancellationToken: ct);
 }
-await WaitUntilAsync(() => client.IsReadyAsync(ct), "query service");
+await benchmark.WaitUntilAsync(() => client.IsReadyAsync(ct), "query service");
 if (options.Feed)
 {
     var fed = await client.Feed.BulkPutAsync(corpus.Documents.Select(d => new FeedDocument<Dictionary<string, object>>
@@ -91,7 +91,7 @@ if (options.Feed)
     if (!fed.IsSuccess || fed.HadIgnoredFields)
         throw new InvalidOperationException("Corpus feed was not fully acknowledged: " + string.Join("; ", fed.Errors.Take(3).Select(e => e.Message)));
 }
-await WaitUntilAsync(async () =>
+await benchmark.WaitUntilAsync(async () =>
 {
     var response = await client.Search.SearchWithFullCoverageAsync(new VespaSearchRequest
     {
@@ -154,17 +154,17 @@ foreach (var query in corpus.Queries)
             var configuration = configurations.Single(c => c.Name == mode);
             var filter = EvaluationScope.Filter(runId, 100, query);
             var request = NativeRetrieval.CreateRequest(query.Text, query.Vector, schema, filter, configuration, k, approximate: false);
-            hits = await SearchHitsAsync(request);
+            hits = await client.Search.SearchHitsAsync(request, ct);
         }
         else if (mode == "lexical")
         {
             var terms = string.Join(", ", query.Keywords.Select(term => "text contains " + JsonSerializer.Serialize(term)));
-            hits = await SearchHitsAsync(new VespaSearchRequest
+            hits = await client.Search.SearchHitsAsync(new VespaSearchRequest
             {
                 Yql = $"select documentid from sources {schema} where (run_id contains \"{runId}\") and ({{totalTargetHits:{candidates}}}weakAnd({terms}))",
                 Hits = k,
                 Ranking = new() { Profile = "lexical" }
-            }.WithTimeout(TimeSpan.FromSeconds(60)));
+            }.WithTimeout(TimeSpan.FromSeconds(60)), ct);
         }
         else
         {
@@ -236,21 +236,3 @@ VespaVectorStore CreateStore(string hybridProfile) => new(client, new()
     SummaryClass = "evaluation_data",
     SearchTimeout = TimeSpan.FromSeconds(60)
 });
-
-async Task WaitUntilAsync(Func<Task<bool>> ready, string description)
-{
-    var deadline = DateTimeOffset.UtcNow.AddMinutes(5);
-    while (!await ready())
-    {
-        if (DateTimeOffset.UtcNow >= deadline)
-            throw new TimeoutException("Waiting for " + description);
-        await Task.Delay(500, ct);
-    }
-}
-
-async Task<List<EvaluationHit>> SearchHitsAsync(VespaSearchRequest request)
-{
-    var response = await client.Search.SearchWithFullCoverageAsync(request, ct);
-
-    return response.Root.Children.Select(EvaluationHit.From).ToList();
-}

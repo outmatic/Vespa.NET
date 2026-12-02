@@ -414,11 +414,11 @@ public class RankProfileBuilderTests
         public string Headline { get; init; } = "";
 
         [VespaField(Name = "popularity_score")]
-        public double Popularity { get; init; }
+        public double Popularity { get; }
 
         [VespaField(Name = "vector_embedding")]
         [VespaTensor("tensor<float>(x[2])")]
-        public float[]? Embedding { get; init; }
+        public float[]? Embedding { get; }
     }
 
     [VespaDocument("other_article")]
@@ -430,7 +430,7 @@ public class RankProfileBuilderTests
     private sealed record ChildArticle
     {
         [VespaTensor("tensor<float>(x[2])")]
-        public float[]? Embedding { get; init; }
+        public float[]? Embedding { get; }
     }
 
     [VespaDocument("invalid_bm25_article")]

@@ -221,22 +221,22 @@ public sealed class DocumentFieldSetTests : IDisposable
 
     private sealed class Dimensions
     {
-        public int Size { get; init; }
+        public int Size { get; }
     }
 
     private sealed class Aliases
     {
-        [VespaField(Name = "and")] public int Lower { get; init; }
-        [VespaField(Name = "And")] public int Upper { get; init; }
-        [VespaField(Name = "and")] public int SameAsLower { get; init; }
+        [VespaField(Name = "and")] public int Lower { get; }
+        [VespaField(Name = "And")] public int Upper { get; }
+        [VespaField(Name = "and")] public int SameAsLower { get; }
     }
 
     private sealed class UnusableAliases
     {
-        [VespaField(Name = "a,b")] public int Comma { get; init; }
-        [VespaField(Name = "a:b")] public int Colon { get; init; }
-        [VespaField(Name = "a.b")] public int Dot { get; init; }
-        [VespaField(Name = "[all]")] public int Brackets { get; init; }
-        [VespaField(Name = "a b")] public int Space { get; init; }
+        [VespaField(Name = "a,b")] public int Comma { get; }
+        [VespaField(Name = "a:b")] public int Colon { get; }
+        [VespaField(Name = "a.b")] public int Dot { get; }
+        [VespaField(Name = "[all]")] public int Brackets { get; }
+        [VespaField(Name = "a b")] public int Space { get; }
     }
 }

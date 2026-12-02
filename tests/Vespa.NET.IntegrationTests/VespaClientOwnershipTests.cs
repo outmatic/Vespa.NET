@@ -19,10 +19,11 @@ public sealed class VespaClientOwnershipTests
             await external.StartAsync();
 
         var fixture = new VespaFixture();
+        VespaClient? client = null;
         try
         {
             await fixture.InitializeAsync(external?.Endpoint, external?.ConfigEndpoint);
-            var client = fixture.Client;
+            client = fixture.Client;
             var admin = client.Admin;
 
             await fixture.DisposeAsync();
@@ -38,7 +39,7 @@ public sealed class VespaClientOwnershipTests
         finally
         {
             // Keep the regression test self-cleaning even with the old fixture.
-            fixture.Client?.Dispose();
+            client?.Dispose();
             await fixture.DisposeAsync();
         }
     }

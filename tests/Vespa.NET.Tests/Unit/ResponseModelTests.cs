@@ -279,6 +279,7 @@ public class ResponseModelTests
         // Hit-level accessor works…
         Assert.Equal(1.5, hit.GetMatchFeature("bm25(title)"));
         // …and the consumer's own property keeps receiving the pseudo-field.
+        Assert.Equal("hello", hit.Fields?.Title);
         Assert.NotNull(hit.Fields?.MatchFeatures);
         Assert.Equal(1.5, hit.Fields.MatchFeatures["bm25(title)"].GetDouble());
     }

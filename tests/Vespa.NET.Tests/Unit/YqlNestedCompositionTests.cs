@@ -73,9 +73,9 @@ public sealed class YqlNestedCompositionTests
     private sealed record CatalogItem
     {
         [VespaField(Name = "category_name")]
-        public string Category { get; init; } = "";
+        public string Category { get; } = "";
 
         [VespaField(Name = "price")]
-        public double Price { get; init; }
+        public double Price { get; }
     }
 }

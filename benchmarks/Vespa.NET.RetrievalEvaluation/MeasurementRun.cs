@@ -71,6 +71,14 @@ internal sealed record EvaluationHit(string Id, double Score)
 
 internal static class EvaluationSearch
 {
+    internal static async Task<List<EvaluationHit>> SearchHitsAsync(
+        this ISearchOperations search, VespaSearchRequest request, CancellationToken ct)
+    {
+        var response = await search.SearchWithFullCoverageAsync(request, ct);
+
+        return response.Root.Children.Select(EvaluationHit.From).ToList();
+    }
+
     internal static async Task<VespaSearchResponse<Dictionary<string, JsonElement>>> SearchWithFullCoverageAsync(
         this ISearchOperations search, VespaSearchRequest request, CancellationToken ct)
     {

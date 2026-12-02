@@ -411,7 +411,7 @@ public class RankingBuilderTests
     private sealed record SortProduct
     {
         [VespaField(Name = "unit_price")]
-        public double Price { get; init; }
+        public double Price { get; }
     }
 
     [Fact]

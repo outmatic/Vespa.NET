@@ -106,6 +106,8 @@ public sealed class TypedVisitE2ETests(VespaFixture fixture)
             var seeded = found.Where(p => ids.Contains(p.Id)).ToArray();
             Assert.Equal(ids.Take(2).Order(), seeded.Select(p => p.Id).Order());
             Assert.All(seeded, p => Assert.Equal(tag, p.Fields!.Title));
+            Assert.Equal(20L, seeded.Single(p => p.Id == ids[0]).Fields!.BaseScore);
+            Assert.Equal(30L, seeded.Single(p => p.Id == ids[1]).Fields!.BaseScore);
             Assert.Contains(seeded, p => p.FullId.StartsWith("id:other:base_item:", StringComparison.Ordinal));
         }
         finally

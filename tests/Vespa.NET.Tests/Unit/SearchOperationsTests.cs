@@ -593,7 +593,6 @@ public class SearchOperationsTests : IDisposable
         [VespaId]
         public string? Id { get; init; }
         public string Title { get; set; } = string.Empty;
-        public string Content { get; set; } = string.Empty;
     }
 
     #endregion

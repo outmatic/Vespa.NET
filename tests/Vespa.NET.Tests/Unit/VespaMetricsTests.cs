@@ -73,12 +73,8 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsRequestsTotal()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var before = GetCounter("vespa.client.requests");
-        await client.GetAsync("/state/v1/health");
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Get, "/state/v1/health");
 
         Assert.True(GetCounter("vespa.client.requests") > before);
     }
@@ -86,12 +82,8 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsErrors()
     {
-        var handler = CreateHandler(HttpStatusCode.InternalServerError);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var before = GetCounter("vespa.client.request_errors");
-        await client.GetAsync("/state/v1/health");
+        await SendAsync(HttpStatusCode.InternalServerError, HttpMethod.Get, "/state/v1/health");
 
         Assert.True(GetCounter("vespa.client.request_errors") > before);
     }
@@ -99,12 +91,8 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsDuration()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var countBefore = _durations.Count;
-        await client.GetAsync("/state/v1/health");
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Get, "/state/v1/health");
 
         Assert.True(_durations.Count > countBefore);
         Assert.True(_durations.Last() >= 0);
@@ -113,12 +101,8 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsSearchRequests()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var before = GetCounter("vespa.client.search_requests");
-        await client.GetAsync("/search/?yql=select...");
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Get, "/search/?yql=select...");
 
         Assert.True(GetCounter("vespa.client.search_requests") > before);
     }
@@ -126,12 +110,8 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsDocumentsPut()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var before = GetCounter("vespa.client.documents_written");
-        await client.PostAsync("/document/v1/ns/type/docid/1", null);
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Post, "/document/v1/ns/type/docid/1");
 
         Assert.True(GetCounter("vespa.client.documents_written") > before);
     }
@@ -139,33 +119,10 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_RecordsDocumentsDeleted()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
         var before = GetCounter("vespa.client.documents_deleted");
-        await client.DeleteAsync("/document/v1/ns/type/docid/1");
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Delete, "/document/v1/ns/type/docid/1");
 
         Assert.True(GetCounter("vespa.client.documents_deleted") > before);
-    }
-
-    [Fact]
-    public async Task MetricsHandler_OnException_RecordsError()
-    {
-        var inner = new Mock<HttpMessageHandler>();
-        inner.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("boom"));
-
-        var handler = new VespaMetricsHandler { InnerHandler = inner.Object };
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
-        var before = GetCounter("vespa.client.request_errors");
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("/test"));
-
-        Assert.True(GetCounter("vespa.client.request_errors") > before);
     }
 
     // --- Connection pool tuning options ---
@@ -194,11 +151,7 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_TagsMeasurements_WithMethodHostOperationAndStatus()
     {
-        var handler = CreateHandler(HttpStatusCode.OK);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
-        await client.PostAsync("/search/", new StringContent("{}"));
+        await SendAsync(HttpStatusCode.OK, HttpMethod.Post, "/search/");
 
         var tags = _lastTags["vespa.client.requests"];
         Assert.Equal("POST", tags["http.request.method"]);
@@ -210,11 +163,7 @@ public class VespaMetricsTests : IDisposable
     [Fact]
     public async Task MetricsHandler_TagsErrors_WithStatusCode()
     {
-        var handler = CreateHandler(HttpStatusCode.ServiceUnavailable);
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
-
-        await client.DeleteAsync("/document/v1/ns/type/docid/1");
+        await SendAsync(HttpStatusCode.ServiceUnavailable, HttpMethod.Delete, "/document/v1/ns/type/docid/1");
 
         var tags = _lastTags["vespa.client.request_errors"];
         Assert.Equal(503, tags["http.response.status_code"]);
@@ -231,11 +180,11 @@ public class VespaMetricsTests : IDisposable
             .ThrowsAsync(new HttpRequestException("boom"));
 
         var handler = new VespaMetricsHandler { InnerHandler = inner.Object };
-        using var client = new HttpClient(handler);
-        client.BaseAddress = _endpoint;
+        var before = GetCounter("vespa.client.request_errors");
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            SendAsync(handler, HttpMethod.Get, new Uri(_endpoint, "/test")));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("/test"));
-
+        Assert.Equal(before + 1, GetCounter("vespa.client.request_errors"));
         var tags = _lastTags["vespa.client.request_errors"];
         Assert.Equal(nameof(HttpRequestException), tags["error.type"]);
     }
@@ -244,15 +193,14 @@ public class VespaMetricsTests : IDisposable
     public async Task MetricsHandler_CallerCancellation_IsNotCountedAsRequestError()
     {
         using var cts = new CancellationTokenSource();
-        using var unrelatedClient = new HttpClient(CreateHandler(HttpStatusCode.ServiceUnavailable));
-        unrelatedClient.BaseAddress = new Uri("http://unrelated-metrics.test:8080");
         var inner = new Mock<HttpMessageHandler>();
         inner.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync",
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .Returns(async (HttpRequestMessage _, CancellationToken ct) =>
             {
-                using var unrelatedResponse = await unrelatedClient.GetAsync("/search/", ct);
+                await SendAsync(CreateHandler(HttpStatusCode.ServiceUnavailable), HttpMethod.Get,
+                    new Uri("http://unrelated-metrics.test:8080/search/"), ct);
                 cts.Cancel();
                 await Task.Delay(Timeout.Infinite, ct);
 
@@ -273,6 +221,16 @@ public class VespaMetricsTests : IDisposable
         Assert.Equal(errorsBefore, GetCounter("vespa.client.request_errors"));
         Assert.Equal(totalBefore + 1, GetCounter("vespa.client.requests"));
         Assert.Equal("cancelled", _lastTags["vespa.client.requests"]["error.type"]);
+    }
+
+    private Task SendAsync(HttpStatusCode status, HttpMethod method, string path) =>
+        SendAsync(CreateHandler(status), method, new Uri(_endpoint, path));
+
+    private static async Task SendAsync(HttpMessageHandler handler, HttpMethod method, Uri uri, CancellationToken token = default)
+    {
+        using var invoker = new HttpMessageInvoker(handler);
+        using var request = new HttpRequestMessage(method, uri);
+        using var response = await invoker.SendAsync(request, token);
     }
 
     private static VespaMetricsHandler CreateHandler(HttpStatusCode statusCode)

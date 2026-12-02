@@ -14,13 +14,22 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
 
     internal void Validate()
     {
-        if (Documents is null || Queries is null || Documents.Length == 0 || Queries.Length == 0)
+        if (Documents is not { Length: > 0 } || Queries is not { Length: > 0 })
             throw new ArgumentException("The corpus must contain documents and separate query vectors.");
-        if (Documents.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || d.Vector is null || d.Text is null || d.Bucket is < 0 or > 99) ||
-            Documents.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() != Documents.Length)
-            throw new ArgumentException("Documents require unique nonempty IDs, vectors, text and buckets in [0,99].");
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var document in Documents)
+        {
+            ArgumentNullException.ThrowIfNull(document);
+            ArgumentNullException.ThrowIfNull(document.Text);
+            if (string.IsNullOrWhiteSpace(document.Id) || !ids.Add(document.Id) || document.Bucket is < 0 or > 99)
+                throw new ArgumentException("Documents require unique nonempty IDs, text and buckets in [0,99].");
+        }
+
+        if (Documents[0].Vector is not { Length: > 0 } first)
+            throw new ArgumentException("The first document needs a nonempty vector.");
         foreach (var vector in Documents.Select(d => d.Vector).Concat(Queries))
-            if (vector is null || vector.Length != Dimensions || Dimensions == 0 ||
+            if (vector is not { Length: > 0 } || vector.Length != first.Length ||
                 vector.Any(v => !float.IsFinite(v)) || !vector.Any(v => v != 0))
                 throw new ArgumentException("All vectors must be finite, nonzero, and have the same dimensions.");
     }

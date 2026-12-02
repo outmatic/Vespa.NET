@@ -146,8 +146,5 @@ public class ActivityRedactionTests : IDisposable
         Assert.Equal("user-42", tag.Value);
     }
 
-    private sealed class TestDoc
-    {
-        public string? Title { get; set; }
-    }
+    private sealed class TestDoc;
 }
