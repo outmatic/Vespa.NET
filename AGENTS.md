@@ -1,5 +1,7 @@
 # AGENTS.md
 
+This is the only agent guidance file in this repository.
+
 This file provides guidance for working with code in this repository.
 
 ## Project Overview
