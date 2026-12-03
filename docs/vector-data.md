@@ -6,7 +6,7 @@ This guide and the package README describe version `3.0.0-preview.1`, including 
 
 ## Release process
 
-The CI workflow builds and tests pull requests, runs the connector's live Vespa tests, and verifies its packed artifact against published dependencies on .NET 8 and .NET 10. After merge, a push to `main` that increases the connector's project version publishes that verified artifact to NuGet once all checks pass. Unchanged versions do not trigger automatic publication. Manual publishing remains available through the CI workflow dispatch input for recovery.
+The CI workflow runs the live connector tests and checks the packed candidate on .NET 8 and .NET 10. A VectorData release uses `vectordata-v<PackageVersion>` and publishes only `Vespa.NET.VectorData` after verification against the published core. [Release process](release-process.md)
 
 ## Package boundary
 
@@ -93,22 +93,4 @@ python3 scripts/verify-vector-data-package.py artifacts/candidate-feed --candida
 
 The verifier checks the package metadata, both target frameworks and the embedded README. It then runs the existing non-Docker tests against the actual package on .NET 8 and .NET 10, restoring the local connector, client and models into an isolated cache. It requires Python 3, both .NET runtimes, the .NET 10 SDK and network access.
 
-The manual **Package VectorData** workflow (`package-vectordata.yml`) performs these checks and uploads only the connector's `.nupkg` as a downloadable artifact. It contains no NuGet publication step and is not triggered by a push or tag. The existing `CI` workflow still builds/tests on a push to `main`; its `v*` tags publish the three base SDK packages, so do not create such a tag for the connector.
-
-## Publish the connector
-
-The **CI** workflow (`ci.yml`) also supports a manual run. It builds and tests the solution, packs only the connector, verifies the actual package against the published client on .NET 8 and .NET 10, and uploads it as an artifact:
-
-```sh
-gh workflow run ci.yml --ref main -f publish_vector_data=false
-```
-
-After reviewing the release changes, publish with:
-
-```sh
-gh workflow run ci.yml --ref main -f publish_vector_data=true
-```
-
-Publishing is allowed only from `main`, after both build/test and package verification jobs pass. The publish job downloads the verified artifact and pushes that same package to nuget.org without rebuilding it. It uses the existing `ci.yml` trusted-publishing policy and the organization `NUGET_USER` secret; the NuGet policy must allow a new `Vespa.NET.VectorData` package, not only new versions of the base SDK packages. Automatic publication requires both a connector version increase on `main` and an available core dependency. If the merge precedes publication of the core preview, use the manual release after the core is available.
-
-Use `connector-v<version>` if tagging a reviewed connector release. Do not use a tag starting with lowercase `v`: the existing `v*` trigger publishes the three base SDK packages.
+The manual **Package VectorData** workflow verifies the connector against published dependencies and uploads its archive for inspection.

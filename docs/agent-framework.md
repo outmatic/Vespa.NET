@@ -351,10 +351,4 @@ python3 scripts/verify-agent-framework-package.py artifacts/agent-framework
 
 Each verifier installs the package in a fresh consumer and runs tests on .NET 8 and .NET 10. For the 4.0 candidate, use the local candidate feed produced from the same checkout and run both verifiers with `--candidate`. The 4.0 pull request builds and tests that feed in CI. The Agent Framework package checks cover history, compaction, file memory and the Harness tool loop. The repository suite also covers the sample, retrieval benchmark fixtures and live Vespa.
 
-A manual CI run verifies and uploads both artifacts without publishing:
-
-```sh
-gh workflow run ci.yml --ref main -f publish_vector_data=false -f publish_agent_framework=false
-```
-
-To publish Agent Framework, dispatch CI from `main` with `publish_agent_framework=true` after reviewing the release. For VectorData, a version bump merged to `main` can also publish after the checks pass. Each publish job uses the verified artifact and the NuGet trusted publishing identity configured for its package. Tags beginning with `v` are reserved for the three core SDK packages. [VectorData release process](vector-data.md#release-process)
+To release only Agent Framework, push `agentframework-v<PackageVersion>` at the reviewed commit once its core dependency is available on NuGet. CI also verifies the selected archive against the published core before releasing it. [Release process](release-process.md)
