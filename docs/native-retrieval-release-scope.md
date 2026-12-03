@@ -53,12 +53,4 @@ CI checks all five evaluation scripts offline and runs the MAF integration test 
 
 The review diff includes modified files and new source files. Downloaded corpora, model caches, raw rankings, build outputs and local review exports stay under ignored directories. The repository includes the summarized results and commands to reproduce them.
 
-The existing workflow has three ways to publish packages:
-
-| Trigger | Publication |
-|---|---|
-| A `v*` tag | Models, client and Testcontainers, using the versions in their project configuration |
-| A VectorData version change on `main`, or its manual publishing option | Vespa.NET.VectorData |
-| The Agent Framework manual publishing option on `main` | Vespa.NET.AgentFramework |
-
-A normal merge with the current versions runs CI and may upload a VectorData package for inspection. It does not publish a new NuGet version for this update. The MAF live test is an independent job, rather than a dependency of the existing publishing jobs. Creating a `v*` tag would invoke the SDK publication workflow; the workflow does not take its package version from the tag text.
+This retrieval update ships as a source change. For 3.x package hotfixes, use the SDK tag in the [release process](release-process.md).

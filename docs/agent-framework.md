@@ -572,15 +572,4 @@ Each verifier requires both .NET runtimes and tests the actual package against t
 published Vespa.NET client in a fresh consumer project. Sample-only tests run in
 the repository suite; package verification exercises the reusable library.
 
-A manual CI run verifies and uploads both artifacts without publishing:
-
-```sh
-gh workflow run ci.yml --ref main -f publish_vector_data=false -f publish_agent_framework=false
-```
-
-Publication requires a separate manual run from `main`, setting the corresponding
-flag to `true` after reviewing the release. Each publish job downloads the same
-verified artifact, depends on successful tests and uses the existing NuGet trusted
-publishing identity. Its policy must permit the relevant package ID. Normal pushes
-and pull requests do not publish these integrations. Connector tags must not start
-with `v`, which is reserved for publishing the three base SDK packages.
+3.x releases cover Models, the client and Testcontainers. Release Agent Framework from the 4.x line with its own package tag. [Release process](release-process.md)

@@ -3,21 +3,10 @@ name: CI
 on:
   push:
     branches: [main, 'release/**']
-    tags: ['v*']
+    tags: ['sdk-v*']
   pull_request:
     branches: [main, 'release/**']
   workflow_dispatch:
-    inputs:
-      publish_vector_data:
-        description: Publish the verified VectorData package to nuget.org (main only)
-        required: true
-        default: false
-        type: boolean
-      publish_agent_framework:
-        description: Publish the verified Agent Framework package to nuget.org (main only)
-        required: true
-        default: false
-        type: boolean
 
 jobs:
   build-and-test:
@@ -71,7 +60,6 @@ jobs:
           python scripts/prepare-e5.py --help
 
   test-vector-data-live:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -93,7 +81,6 @@ jobs:
           --filter 'FullyQualifiedName~LiveVespaTests|FullyQualifiedName~LiveFeatureTests'
 
   test-agent-framework-live:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -112,20 +99,16 @@ jobs:
           dotnet test tests/Vespa.NET.AgentFramework.Tests -c Release --verbosity normal
           --filter 'FullyQualifiedName~LiveVespaTests'
 
-  package-agent-framework:
-    if: github.event_name == 'workflow_dispatch'
+  verify-candidate-packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v5
-
-      - name: Validate publishing branch
-        if: inputs.publish_agent_framework && github.ref != 'refs/heads/main'
-        run: |
-          echo "Publish Agent Framework from main after merging the reviewed changes."
-          exit 1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -133,24 +116,42 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Pack integration
-        run: dotnet pack src/Vespa.NET.AgentFramework -c Release -o artifacts/agent-framework
+      - name: Check connector version
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag || "$BASE_REF" =~ ^0+$ ]]; then
+            BASE_REF=""
+          fi
+          python3 scripts/vector-data-release-version.py --previous-ref "$BASE_REF"
 
-      - name: Verify package against published dependencies
-        run: python3 scripts/verify-agent-framework-package.py artifacts/agent-framework
+      - name: Pack the local candidate feed
+        run: |
+          for package in Vespa.NET.Models Vespa.NET Vespa.NET.Testcontainers Vespa.NET.VectorData Vespa.NET.AgentFramework; do
+            dotnet pack "src/$package/$package.csproj" -c Release -o "$RUNNER_TEMP/vespa-candidate-feed"
+          done
 
-      - uses: actions/upload-artifact@v7
+      - name: Verify both adapters against the local candidate
+        run: |
+          python3 scripts/verify-vector-data-package.py "$RUNNER_TEMP/vespa-candidate-feed" --candidate
+          python3 scripts/verify-agent-framework-package.py "$RUNNER_TEMP/vespa-candidate-feed" --candidate
+
+      - name: Stage the tagged release and check its dependencies
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+        run: python3 scripts/stage-release-packages.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/vespa-candidate-feed" "$RUNNER_TEMP/release-package"
+
+      - name: Upload the verified release
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+        uses: actions/upload-artifact@v7
         with:
-          name: Vespa.NET.AgentFramework
-          path: artifacts/agent-framework/Vespa.NET.AgentFramework.*.nupkg
+          name: release-package
+          path: ${{ runner.temp }}/release-package/
           if-no-files-found: error
-          retention-days: 14
 
-  publish-agent-framework:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_agent_framework && github.ref == 'refs/heads/main'
-    needs: [build-and-test, package-agent-framework]
+  publish:
+    needs: [build-and-test, test-retrieval-evaluators, test-vector-data-live, test-agent-framework-live, verify-candidate-packages]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
@@ -161,8 +162,12 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: Vespa.NET.AgentFramework
-          path: artifacts/agent-framework
+          name: release-package
+          path: artifacts/release
+
+      - name: Verify the downloaded archives
+        working-directory: artifacts/release
+        run: sha256sum --check --strict SHA256SUMS
 
       - name: NuGet login (trusted publishing)
         uses: NuGet/login@v1
@@ -170,124 +175,11 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      - name: Publish verified integration to NuGet
+      - name: Publish the verified packages in dependency order
+        working-directory: artifacts/release
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push artifacts/agent-framework/Vespa.NET.AgentFramework.*.nupkg --source https://api.nuget.org/v3/index.json
-
-  package-vector-data:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      version_changed: ${{ steps.version.outputs.version_changed }}
-
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Check connector release version
-        id: version
-        env:
-          BASE_REF: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: python3 scripts/vector-data-release-version.py --previous-ref "$BASE_REF"
-
-      - name: Validate publishing branch
-        if: inputs.publish_vector_data && github.ref != 'refs/heads/main'
         run: |
-          echo "Publish VectorData from main after merging the reviewed release changes."
-          exit 1
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-
-      - name: Pack connector
-        run: dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages
-
-      - name: Verify package against published dependencies
-        run: python3 scripts/verify-vector-data-package.py artifacts/packages
-
-      - name: Upload verified package
-        uses: actions/upload-artifact@v7
-        with:
-          name: Vespa.NET.VectorData
-          path: artifacts/packages/Vespa.NET.VectorData.*.nupkg
-          if-no-files-found: error
-          retention-days: 14
-
-  publish-vector-data:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.package-vector-data.outputs.version_changed == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_vector_data))
-    needs: [build-and-test, package-vector-data, test-vector-data-live]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: vector-data-publish-${{ needs.package-vector-data.outputs.version }}
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Download verified package
-        uses: actions/download-artifact@v8
-        with:
-          name: Vespa.NET.VectorData
-          path: artifacts/packages
-
-      - name: NuGet login (trusted publishing)
-        uses: NuGet/login@v1
-        id: nuget-login
-        with:
-          user: ${{ secrets.NUGET_USER }}
-
-      - name: Publish verified connector to NuGet
-        env:
-          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push artifacts/packages/Vespa.NET.VectorData.*.nupkg --source https://api.nuget.org/v3/index.json --skip-duplicate
-
-  publish:
-    runs-on: ubuntu-latest
-    needs: build-and-test
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      id-token: write
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-
-      - name: Pack
-        run: |
-          dotnet pack src/Vespa.NET.Models/Vespa.NET.Models.csproj -c Release -o ./artifacts
-          dotnet pack src/Vespa.NET/Vespa.NET.csproj -c Release -o ./artifacts
-          dotnet pack src/Vespa.NET.Testcontainers/Vespa.NET.Testcontainers.csproj -c Release -o ./artifacts
-
-      - name: NuGet login (trusted publishing)
-        uses: NuGet/login@v1
-        id: nuget-login
-        with:
-          user: ${{ secrets.NUGET_USER }}
-
-      - name: Publish to NuGet
-        run: dotnet nuget push ./artifacts/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          while read -r _ file; do
+            dotnet nuget push "$file" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done < SHA256SUMS

@@ -1,4 +1,4 @@
-"""Verify the Agent Framework integration against published dependencies; never publish it."""
+"""Verify the Agent Framework integration against published or local candidate dependencies."""
 
 import argparse
 from pathlib import Path
@@ -8,28 +8,22 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
+from package_verification import read_feed, require, restore_consumer, verify_candidate_restore
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packages", type=Path)
-    packages = parser.parse_args().packages.resolve()
+    parser.add_argument("--candidate", action="store_true", help="Use the local feed for the core dependencies too")
+    args = parser.parse_args()
+    packages = args.packages.resolve()
     root = Path(__file__).resolve().parents[1]
     project = root / "src/Vespa.NET.AgentFramework"
     version = ET.parse(project / "Vespa.NET.AgentFramework.csproj").findtext(".//Version")
-    archives = list(packages.glob("*.nupkg"))
-    require(len(archives) == 1, "Expected only the Agent Framework integration package in a clean directory.")
-    with zipfile.ZipFile(archives[0]) as archive:
-        manifests = [name for name in archive.namelist() if name.endswith(".nuspec")]
-        require(len(manifests) == 1, "Expected one package manifest.")
-        manifest = ET.fromstring(archive.read(manifests[0]))
-        for element in manifest.iter():
-            element.tag = element.tag.rsplit("}", 1)[-1]
-        metadata = manifest.find("metadata")
+    package_id = "Vespa.NET.AgentFramework"
+    feed = read_feed(packages, package_id, args.candidate)
+    path, metadata = feed[package_id]
+    with zipfile.ZipFile(path) as archive:
         require(metadata.findtext("id") == "Vespa.NET.AgentFramework", "Unexpected package ID.")
         require(metadata.findtext("version") == version, "Unexpected package version.")
         require(metadata.findtext("license") == "MIT", "Expected the MIT license.")
@@ -62,25 +56,27 @@ def main():
             for item in list(group):
                 if item.tag in ("ProjectReference", "None"):
                     group.remove(item)
-        ET.SubElement(tree.find("ItemGroup"), "PackageReference", Include="Vespa.NET.AgentFramework")
+                elif item.tag == "Compile" and "Include" in item.attrib:
+                    item.set("Include", str((tests / item.get("Include")).resolve()))
+        references = tree.find("ItemGroup")
+        ET.SubElement(references, "PackageReference", Include=package_id)
+        ET.SubElement(references, "PackageReference", Include="Microsoft.Extensions.VectorData.Abstractions")
         tree.write(consumer / "PackageTests.csproj")
         central = ET.parse(root / "Directory.Packages.props")
-        ET.SubElement(central.find("ItemGroup"), "PackageVersion", Include="Vespa.NET.AgentFramework", Version=version)
+        ET.SubElement(central.find("ItemGroup"), "PackageVersion", Include=package_id, Version=f"[{version}]")
         central.write(consumer / "Directory.Packages.props")
         for source in tests.glob("*.cs"):
             if source.name not in ("LiveVespaTests.cs", "SamplePatternTests.cs"):
                 shutil.copyfile(source, consumer / source.name)
-        config = ET.Element("configuration")
-        sources = ET.SubElement(config, "packageSources")
-        ET.SubElement(sources, "clear")
-        ET.SubElement(sources, "add", key="integration", value=str(packages))
-        ET.SubElement(sources, "add", key="nuget.org", value="https://api.nuget.org/v3/index.json")
-        mapping = ET.SubElement(config, "packageSourceMapping")
-        ET.SubElement(ET.SubElement(mapping, "packageSource", key="integration"), "package", pattern="Vespa.NET.AgentFramework")
-        ET.SubElement(ET.SubElement(mapping, "packageSource", key="nuget.org"), "package", pattern="*")
-        ET.ElementTree(config).write(consumer / "NuGet.Config")
-        print(f"Verifying Vespa.NET.AgentFramework {version} against nuget.org dependencies.", flush=True)
-        subprocess.run(["dotnet", "restore", "PackageTests.csproj", "--packages", str(consumer / "packages")], cwd=consumer, check=True, timeout=300)
+        # NativeRetrievalTests exercises these sample classes against the packaged client.
+        sample = root / "samples/Vespa.NET.AgentFramework"
+        for filename in ("Article.cs", "DocumentationSearch.cs", "NativeRetrieval.cs"):
+            shutil.copyfile(sample / filename, consumer / filename)
+        cache = consumer / "packages"
+        candidate_ids = (package_id, "Vespa.NET", "Vespa.NET.Models")
+        restore_consumer(consumer, cache, packages, candidate_ids if args.candidate else (package_id,))
+        if args.candidate:
+            verify_candidate_restore(consumer, cache, packages, feed, candidate_ids)
         subprocess.run(["dotnet", "test", "PackageTests.csproj", "-c", "Release", "--no-restore", "--disable-build-servers",
                         "--", f"RunConfiguration.DotNetHostPath={shutil.which('dotnet')}", "RunConfiguration.TreatNoTestsAsError=true"],
                        cwd=consumer, check=True, timeout=300)
