@@ -115,6 +115,9 @@ internal static class EvaluationSearch
         return response;
     }
 
-    internal static bool HasFullCoverage(Coverage? coverage) => coverage is { Full: true } &&
-        coverage.Degraded is null or { Timeout: false, AdaptiveTimeout: false, AnnTimeout: false, MatchPhase: false, NonIdealState: false };
+    internal static bool HasFullCoverage(Coverage? coverage) => coverage is
+    {
+        Full: true,
+        Degraded: null or { Timeout: false, AdaptiveTimeout: false, AnnTimeout: false, MatchPhase: false, NonIdealState: false }
+    };
 }

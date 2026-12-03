@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationApplication.cs" Link="EvaluationApplication.cs" />
     <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationCorpus.cs" Link="EvaluationCorpus.cs" />
+    <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationOptions.cs" Link="EvaluationOptions.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="xunit" />

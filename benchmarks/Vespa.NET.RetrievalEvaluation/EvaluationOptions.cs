@@ -119,20 +119,30 @@ internal sealed class EvaluationOptions
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
-            if (args[i] is "--deploy" or "--feed" or "--native" or "--ann" or "--latency" or "--load" or "--trace-only")
+        {
+            var key = args[i];
+            if (IsFlag(key))
             {
-                if (!flags.Add(args[i]))
-                    throw new ArgumentException("Duplicate flag: " + args[i]);
+                if (!flags.Add(key))
+                    throw new ArgumentException("Duplicate flag: " + key);
+                continue;
             }
-            else if (args[i] is "--dataset" or "--endpoint" or "--out" or "--config-endpoint" or "--k" or "--candidates" or "--server-label" or "--config" or "--scopes" or "--explore" or "--repeats" or "--warmup" or "--timeout-minutes" or "--concurrency")
-            {
-                var key = args[i];
-                if (++i >= args.Length || !values.TryAdd(key, args[i]))
-                    throw new ArgumentException("Missing or duplicate value for " + key);
-            }
-            else
-                throw new ArgumentException("Unknown option: " + args[i]);
+            if (!RequiresValue(key))
+                throw new ArgumentException("Unknown option: " + key);
+            if (++i == args.Length || IsFlag(args[i]) || RequiresValue(args[i]))
+                throw new ArgumentException("Missing value for " + key);
+            if (!values.TryAdd(key, args[i]))
+                throw new ArgumentException("Duplicate option: " + key);
+        }
 
         return (flags, values);
+
+        static bool IsFlag(string option) =>
+            option is "--deploy" or "--feed" or "--native" or "--ann" or "--latency" or "--load" or "--trace-only";
+
+        static bool RequiresValue(string option) =>
+            option is "--dataset" or "--endpoint" or "--out" or "--config-endpoint" or "--k" or "--candidates"
+                or "--server-label" or "--config" or "--scopes" or "--explore" or "--repeats" or "--warmup"
+                or "--timeout-minutes" or "--concurrency";
     }
 }

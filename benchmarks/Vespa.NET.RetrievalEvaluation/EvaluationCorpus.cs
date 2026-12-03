@@ -67,7 +67,7 @@ internal sealed record EvaluationCorpus(EvaluationDocument[] Documents, Evaluati
 
         void ValidateVector(float[]? vector)
         {
-            if (vector is null || vector.Length != dimensions || vector.Any(v => !float.IsFinite(v)) || !vector.Any(v => v != 0))
+            if (vector is null || vector.Length != dimensions || vector.Any(v => !float.IsFinite(v)) || vector.All(v => v == 0))
                 throw new ArgumentException("All embeddings must be finite, nonzero, and have the same dimensions.");
         }
     }
