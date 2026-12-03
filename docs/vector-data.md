@@ -2,7 +2,7 @@
 
 See the [package README](../src/Vespa.NET.VectorData/README.md) for installation, the runnable quickstart, schema requirements, options and Agent Framework usage. That README is also the documentation embedded in the NuGet package.
 
-This guide and the package README describe version `2.0.0`, including the explicit initialization contract. Applications upgrading from `1.2.0` must supply an authoritative collection catalog or set `AssumeSchemaExists = true` when their deployment process guarantees the schema already exists.
+This guide and the package README describe version `3.0.0-preview.1`, including the explicit initialization contract. Applications upgrading from `1.2.0` must supply an authoritative collection catalog or set `AssumeSchemaExists = true` when their deployment process guarantees the schema already exists.
 
 ## Release process
 
@@ -14,7 +14,7 @@ The CI workflow builds and tests pull requests, runs the connector's live Vespa 
 
 The separate `Vespa.NET.AgentFramework` package implements chronological history, session persistence and file memory. Its Microsoft dependency does not flow into VectorData or the base client. See the [conversation patterns guide](agent-framework.md) for the pattern map and caveats.
 
-The package has its own version, independent of the base client's `3.1.1`. Version changes describe compatibility of the connector API; they do not mirror SDK or Microsoft dependency versions. Keeping its project and tests here allows changes to be checked against the client in one build. It can move to a separate repository when independent maintainers or release scheduling justify that overhead: replace its client project reference with a NuGet dependency and move its tests, sample and documentation. No internal client APIs are required.
+The package has its own version, independent of the base client's `4.0.0-preview.1`. Version changes describe compatibility of the connector API; they do not mirror SDK or Microsoft dependency versions. Keeping its project and tests here allows changes to be checked against the client in one build. It can move to a separate repository when independent maintainers or release scheduling justify that overhead: replace its client project reference with a NuGet dependency and move its tests, sample and documentation. No internal client APIs are required.
 
 ## Implementation and capability boundaries
 
@@ -82,14 +82,16 @@ The `--history-memory` mode uses `ChatHistoryMemoryProvider` with the checked-in
 
 ## Prepare a NuGet package
 
-Pack only the connector; its `Vespa.NET >= 3.1.1` dependency is available on nuget.org:
+The preview connector depends on `Vespa.NET >= 4.0.0-preview.1`. Build the candidate feed in an empty directory to verify it before publishing the core packages.
 
 ```sh
-dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages
-python3 scripts/verify-vector-data-package.py artifacts/packages
+for package in Vespa.NET.Models Vespa.NET Vespa.NET.Testcontainers Vespa.NET.VectorData; do
+  dotnet pack "src/$package" -c Release -o artifacts/candidate-feed
+done
+python3 scripts/verify-vector-data-package.py artifacts/candidate-feed --candidate
 ```
 
-The verifier checks the package metadata, both target frameworks and the embedded README. It then runs the existing non-Docker tests against the actual package on .NET 8 and .NET 10, restoring the client from nuget.org into an isolated cache. It requires Python 3, both .NET runtimes, the .NET 10 SDK and network access.
+The verifier checks the package metadata, both target frameworks and the embedded README. It then runs the existing non-Docker tests against the actual package on .NET 8 and .NET 10, restoring the local connector, client and models into an isolated cache. It requires Python 3, both .NET runtimes, the .NET 10 SDK and network access.
 
 The manual **Package VectorData** workflow (`package-vectordata.yml`) performs these checks and uploads only the connector's `.nupkg` as a downloadable artifact. It contains no NuGet publication step and is not triggered by a push or tag. The existing `CI` workflow still builds/tests on a push to `main`; its `v*` tags publish the three base SDK packages, so do not create such a tag for the connector.
 
@@ -107,6 +109,6 @@ After reviewing the release changes, publish with:
 gh workflow run ci.yml --ref main -f publish_vector_data=true
 ```
 
-Publishing is allowed only from `main`, after both build/test and package verification jobs pass. The publish job downloads the verified artifact and pushes that same package to nuget.org without rebuilding it. It uses the existing `ci.yml` trusted-publishing policy and the organization `NUGET_USER` secret; the NuGet policy must allow a new `Vespa.NET.VectorData` package, not only new versions of the base SDK packages. No publication occurs on a normal push, pull request, or a manual run with `publish_vector_data=false`.
+Publishing is allowed only from `main`, after both build/test and package verification jobs pass. The publish job downloads the verified artifact and pushes that same package to nuget.org without rebuilding it. It uses the existing `ci.yml` trusted-publishing policy and the organization `NUGET_USER` secret; the NuGet policy must allow a new `Vespa.NET.VectorData` package, not only new versions of the base SDK packages. Automatic publication requires both a connector version increase on `main` and an available core dependency. If the merge precedes publication of the core preview, use the manual release after the core is available.
 
 Use `connector-v<version>` if tagging a reviewed connector release. Do not use a tag starting with lowercase `v`: the existing `v*` trigger publishes the three base SDK packages.

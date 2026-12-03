@@ -3,7 +3,7 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.0.0</Version>
+    <Version>2.0.0-preview.1</Version>
     <RootNamespace>Vespa.AgentFramework</RootNamespace>
     <Description>Vespa persistence for Microsoft Agent Framework sessions, ordered chat history and file memory.</Description>
     <PackageReleaseNotes>Requires Vespa.NET 4.0. Supports generated JSON metadata for trimmed and Native AOT applications.</PackageReleaseNotes>

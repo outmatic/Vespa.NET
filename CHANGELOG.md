@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [4.0.0-preview.1] - 2026-12-03
+
+This is a preview. Breaking changes may still land before 4.0.0.
 
 ### What's new in Vespa.NET 4.0
 
@@ -29,6 +31,14 @@ The client targets .NET 8 and .NET 10. The core client and VectorData use Vespa 
 - Generated application packages report conflicting schema struct names before deployment. Set the minimum Vespa version for a package when it uses features that need a newer server. [Schema generation](docs/schema.md)
 - Use `WithFieldMaps()` when sharing a client between VectorData and Agent Framework. Typed VectorData records can use `BindCollection` in trimmed applications. Agent Framework history preserves numeric tool results with JSON reflection disabled. Both adapters keep independent package versions. [VectorData](src/Vespa.NET.VectorData/README.md) · [Agent Framework](src/Vespa.NET.AgentFramework/README.md)
 - The retrieval guide compares Qwen3 with BM25 on four BEIR collections. With HNSW, nDCG@10 was **84% higher on FiQA** and **42% higher on ArguAna** in the measured runs. [Embedding comparison](docs/retrieval-embeddings.md#qwen3-versus-bm25)
+
+#### Native retrieval sample and evaluation
+
+The Agent Framework sample's function tool and `TextSearchProvider` share a native search implementation that rejects backend errors and incomplete coverage. By default, semantic retrieval uses Nomic embeddings and HNSW with 100 candidates for up to three passages. The balanced hybrid preset targets 100 candidates per method, reranks up to 100 hits with equal normalized weights, and uses `tokenize` with optional weakAnd pruning unset. Lexical, RRF and corpus-specific presets are also available. Redeploy the sample application to a dedicated instance and reseed its three documents to populate the separate title and body indexes and regenerate the embeddings. [Native retrieval guide](docs/native-retrieval.md)
+
+The .NET runner and Python reports use pinned BEIR downloads with compressed and uncompressed checksums to measure relevance, HNSW recall, latency and concurrent filtered search. On NFCorpus and ArguAna, 36,936 measured requests completed without failures or out-of-scope hits. Concurrency 4 and 8 preserved the serial rankings, but raising concurrency from 4 to 8 increased tail latency for the broader ArguAna preset without improving throughput. [Load study](docs/retrieval-load.md)
+
+Five frozen configurations ran across SciFact and FiQA in 14,220 searches with Nomic and another 14,220 with E5. Balanced hybrid scored above semantic search on SciFact and below it on FiQA with Nomic. The optional E5 preparer uses a pinned model outside Vespa. E5 improved both FiQA scores while preserving that ordering. CI runs all five evaluation scripts offline, checks the E5 preparer's CLI and tests the sample against Vespa. The full corpus runs are opt-in. The sample and runner are distributed as source. [Transfer study](docs/retrieval-transfer.md) · [Embedding comparison](docs/retrieval-embeddings.md)
 
 #### Trimming and Native AOT
 

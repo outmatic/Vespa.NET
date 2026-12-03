@@ -4,7 +4,7 @@
 
 **Typed document, search and feed APIs for [Vespa.ai](https://vespa.ai) on .NET 8 and .NET 10.**
 
-[![NuGet](https://img.shields.io/nuget/v/Vespa.NET?style=flat-square&logo=nuget&color=004880)](https://www.nuget.org/packages/Vespa.NET) [![.NET 10](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![.NET 8](https://img.shields.io/badge/.NET-8.0_(LTS)-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/outmatic/Vespa.NET/blob/main/LICENSE)
+[![NuGet](https://img.shields.io/nuget/vpre/Vespa.NET?style=flat-square&logo=nuget&color=004880)](https://www.nuget.org/packages/Vespa.NET) [![.NET 10](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![.NET 8](https://img.shields.io/badge/.NET-8.0_(LTS)-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/outmatic/Vespa.NET/blob/main/LICENSE)
 
 </div>
 
@@ -51,8 +51,10 @@ Wait for the config server at `http://localhost:19071/ApplicationStatus` to resp
 ```bash
 dotnet new console --name VespaQuickstart --framework net10.0
 cd VespaQuickstart
-dotnet add package Vespa.NET
+dotnet add package Vespa.NET --version 4.0.0-preview.1
 ```
+
+The example targets this preview. To select the latest available version including prereleases, use `dotnet add package Vespa.NET --prerelease`. To install the latest stable release, use `dotnet add package Vespa.NET`.
 
 Use `--framework net8.0` to target .NET 8.
 

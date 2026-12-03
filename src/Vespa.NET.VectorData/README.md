@@ -7,7 +7,7 @@ This optional package targets .NET 8 and .NET 10. Its dependencies are `Vespa.NE
 ## Install
 
 ```sh
-dotnet add package Vespa.NET.VectorData --version 2.0.0
+dotnet add package Vespa.NET.VectorData --version 3.0.0-preview.1
 ```
 
 The connector has its own version, independent of the base client. See the [release notes](https://github.com/outmatic/Vespa.NET/blob/main/src/Vespa.NET.VectorData/CHANGELOG.md) for its supported surface and examples.
@@ -48,7 +48,7 @@ The connector also targets `net8.0`; the Agent Framework sample below requires .
 dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages
 ```
 
-VectorData 3.0 requires Vespa.NET 4.0 or later. To install from a local feed before the core is available on NuGet.org, pack `Vespa.NET` and `Vespa.NET.Models` into the same directory as the connector.
+VectorData 3.0.0-preview.1 requires Vespa.NET 4.0.0-preview.1 or later. To install from a local feed before the core is available on NuGet.org, pack `Vespa.NET` and `Vespa.NET.Models` into the same directory as the connector.
 
 ## Deploy the schema first
 

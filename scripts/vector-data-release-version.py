@@ -9,13 +9,23 @@ import xml.etree.ElementTree as ET
 
 
 PROJECT = "src/Vespa.NET.VectorData/Vespa.NET.VectorData.csproj"
+NUMBER = r"(?:0|[1-9][0-9]*)"
+IDENTIFIER = rf"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+VERSION = re.compile(rf"({NUMBER})\.({NUMBER})\.({NUMBER})(?:-({IDENTIFIER}(?:\.{IDENTIFIER})*))?")
 
 
 def read_version(contents):
     version = ET.fromstring(contents).findtext(".//Version")
-    if not version or not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
-        raise ValueError("The connector release must have an explicit stable major.minor.patch version.")
-    return version, tuple(map(int, version.split(".")))
+    match = VERSION.fullmatch(version or "")
+    if not match:
+        raise ValueError("The connector release must have an explicit major.minor.patch version with an optional prerelease suffix.")
+    major, minor, patch, suffix = match.groups()
+    # NuGet compares numeric labels numerically and text labels case-insensitively.
+    labels = []
+    if suffix:
+        for label in suffix.split("."):
+            labels.append((0, int(label)) if label.isdigit() else (1, label.lower()))
+    return version, (int(major), int(minor), int(patch), suffix is None, labels)
 
 
 def main():
