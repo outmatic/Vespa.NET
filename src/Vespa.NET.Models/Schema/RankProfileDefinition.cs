@@ -54,7 +54,10 @@ internal sealed record RankProfileDefinition(
     public double? SecondPhaseRankScoreDropLimit { get; init; }
     public double? GlobalPhaseRankScoreDropLimit { get; init; }
 
-    internal Version? MinimumRequiredVespaVersion => MatchPhase is { IsTotal: true }
-        ? TotalMatchPhaseMinimumVersion
-        : SecondPhaseTotalRerankCount > 0 || KeepRankCount is { IsTotal: true } ? TotalRankCountMinimumVersion : null;
+    internal Version? MinimumRequiredVespaVersion => this switch
+    {
+        { MatchPhase.IsTotal: true } => TotalMatchPhaseMinimumVersion,
+        { SecondPhaseTotalRerankCount: > 0 } or { KeepRankCount.IsTotal: true } => TotalRankCountMinimumVersion,
+        _ => null
+    };
 }

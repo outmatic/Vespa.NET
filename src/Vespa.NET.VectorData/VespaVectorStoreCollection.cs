@@ -350,10 +350,13 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         VespaCollectionModel.MappedProperty property, VespaVectorFieldOptions binding)
     {
         var translator = new VespaVectorFilter<TRecord>(_mapper);
-        var textProperties = _mapper.Properties.Where(p => p.IsFullTextIndexed).ToArray();
-        var textProperty = options?.AdditionalProperty is { } selector ? translator.ResolvePropertySelector(selector)
-            : textProperties.Length == 1 ? textProperties[0]
-            : throw new NotSupportedException("Select one full-text data property when the collection has zero or multiple full-text properties.");
+        VespaCollectionModel.MappedProperty textProperty;
+        if (options?.AdditionalProperty is { } selector)
+            textProperty = translator.ResolvePropertySelector(selector);
+        else if (_mapper.Properties.Where(p => p.IsFullTextIndexed).ToArray() is [var onlyTextProperty])
+            textProperty = onlyTextProperty;
+        else
+            throw new NotSupportedException("Select one full-text data property when the collection has zero or multiple full-text properties.");
         if (!textProperty.IsFullTextIndexed || textProperty.IsVector || textProperty.Type != typeof(string))
             throw new NotSupportedException("Hybrid lexical search requires a string data property marked IsFullTextIndexed.");
         var terms = keywords.ToArray();
@@ -418,12 +421,16 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
             QueryTensorName = configured?.QueryTensorName ?? _options.QueryTensorName,
             HybridRankProfile = configured?.HybridRankProfile ?? _options.HybridRankProfile
         };
-        if (hybrid && binding.HybridRankProfile is null)
-            throw new NotSupportedException("Hybrid search requires an explicitly configured HybridRankProfile that combines lexical and vector relevance.");
-        if (!hybrid && (_mapper.VectorProperties.Count > 1 ? configured?.RankProfile : binding.RankProfile) is null)
-            throw new NotSupportedException($"Vector property '{property.Name}' requires an explicit rank profile for vector search.");
 
-        return binding;
+        return hybrid switch
+        {
+            true when binding.HybridRankProfile is null => throw new NotSupportedException(
+                "Hybrid search requires an explicitly configured HybridRankProfile that combines lexical and vector relevance."),
+            false when (_mapper.VectorProperties.Count > 1 ? configured?.RankProfile : binding.RankProfile) is null =>
+                throw new NotSupportedException(
+                    $"Vector property '{property.Name}' requires an explicit rank profile for vector search."),
+            _ => binding
+        };
     }
 
     private static IEmbeddingGenerator<string, Embedding<float>>? GetEmbeddingGenerator(VespaCollectionModel.MappedProperty property) =>
@@ -484,7 +491,10 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
         if (serviceType == typeof(VectorStoreCollectionMetadata))
             return new VectorStoreCollectionMetadata { VectorStoreSystemName = "vespa", CollectionName = Name };
 
-        return serviceType.IsInstanceOfType(this) ? this : serviceType == typeof(IVespaClient) ? _client : null;
+        if (serviceType.IsInstanceOfType(this))
+            return this;
+
+        return serviceType == typeof(IVespaClient) ? _client : null;
     }
 
     protected override void Dispose(bool disposing)
@@ -518,8 +528,11 @@ public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers
     private TRecord MapHit(SearchHit<Dictionary<string, JsonElement>> hit, bool includeVectors, string operation)
     {
         var fields = hit.Fields ?? throw Failure(operation, "Vespa returned a search hit without fields.");
-        var id = fields.TryGetValue("documentid", out var documentId)
-            ? documentId.ValueKind == JsonValueKind.String ? documentId.GetString() : null : hit.FullId;
+        string? id;
+        if (fields.TryGetValue("documentid", out var documentId))
+            id = documentId.ValueKind == JsonValueKind.String ? documentId.GetString() : null;
+        else
+            id = hit.FullId;
         if (id is null || !VespaDocumentId.TryParse(id, out var parts) || parts.Namespace != _options.Namespace ||
             parts.DocumentType != Name || parts.Group is not null || parts.Number is not null)
             throw Failure(operation, "Search returned a document outside this collection's namespace/schema or with unsupported group/number addressing. Use a dedicated schema and namespace.");

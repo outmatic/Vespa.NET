@@ -55,8 +55,12 @@ public static class OutputFormatter
     {
         var successRate = result.SuccessRate * 100;
         var throughput = result.TotalOperations / Math.Max(result.Duration.TotalSeconds, 0.001);
-        var color = result.IsSuccess ? "green" : (successRate > 50 ? "yellow" : "red");
-        var icon = result.IsSuccess ? "✓" : "⚠";
+        var (color, icon) = (result.IsSuccess, successRate) switch
+        {
+            (true, _) => ("green", "✓"),
+            (_, > 50) => ("yellow", "⚠"),
+            _ => ("red", "⚠")
+        };
 
         var grid = new Grid().AddColumn().AddColumn();
         grid.AddRow(

@@ -28,12 +28,16 @@ internal sealed record EvaluationProfiles(RetrievalSettings[] Settings, string S
             if (!names.Add(preset.Name))
                 throw new ArgumentException("Native configurations need distinct names.");
         }
-        if (options.Study == EvaluationStudy.Load && settings.Any(c => c.Mode != "hybrid_normalized" || !c.Approximate))
-            throw new ArgumentException("This load study accepts explicit normalized-hybrid ANN presets only.");
-        if (options.Study == EvaluationStudy.Ann && (settings.Count(c => c.Mode == "semantic") != 1 ||
-            settings.Count(c => c.Mode == "hybrid_normalized") != 1))
-            throw new ArgumentException("ANN evaluation needs exactly one semantic and one normalized-hybrid configuration.");
 
-        return new(settings, Convert.ToHexStringLower(SHA256.HashData(bytes)), source);
+        return options.Study switch
+        {
+            EvaluationStudy.Load when settings.Any(c => c.Mode != "hybrid_normalized" || !c.Approximate) => throw
+                new ArgumentException("This load study accepts explicit normalized-hybrid ANN presets only."),
+            EvaluationStudy.Ann when (settings.Count(c => c.Mode == "semantic") != 1 ||
+                                      settings.Count(c => c.Mode == "hybrid_normalized") != 1) => throw
+                new ArgumentException(
+                    "ANN evaluation needs exactly one semantic and one normalized-hybrid configuration."),
+            _ => new(settings, Convert.ToHexStringLower(SHA256.HashData(bytes)), source)
+        };
     }
 }

@@ -137,9 +137,13 @@ internal sealed class VespaCollectionModel
         };
     }
 
-    internal static Type? CollectionElementType(Type type) => type.IsArray && type.GetArrayRank() == 1
-        ? type.GetElementType()
-        : type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GenericTypeArguments[0] : null;
+    internal static Type? CollectionElementType(Type type)
+    {
+        if (type.IsArray && type.GetArrayRank() == 1)
+            return type.GetElementType();
+
+        return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GenericTypeArguments[0] : null;
+    }
 
     internal static bool IsCollectionType(Type type) => CollectionElementType(type) is not null;
 

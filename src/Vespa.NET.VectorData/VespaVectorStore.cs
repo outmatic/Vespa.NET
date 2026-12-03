@@ -166,8 +166,10 @@ public sealed class VespaVectorStore : VectorStore
         if (serviceType == typeof(VectorStoreMetadata))
             return new VectorStoreMetadata { VectorStoreSystemName = "vespa" };
 
-        return serviceType.IsInstanceOfType(this) ? this
-            : serviceType == typeof(IVespaClient) ? _client : null;
+        if (serviceType.IsInstanceOfType(this))
+            return this;
+
+        return serviceType == typeof(IVespaClient) ? _client : null;
     }
 
     protected override void Dispose(bool disposing)

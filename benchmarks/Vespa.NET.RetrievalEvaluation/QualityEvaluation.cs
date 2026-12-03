@@ -31,8 +31,9 @@ internal static class QualityEvaluation
             foreach (var (mode, preset) in order)
             {
                 var start = Stopwatch.GetTimestamp();
+                var collection = mode == "hybrid_rrf" ? rrf : normalized;
                 var hits = preset is null
-                    ? await SearchConnectorAsync(client.Search, mode, (mode == "hybrid_rrf" ? rrf : normalized)!, query, run, ct)
+                    ? await SearchConnectorAsync(client.Search, mode, collection!, query, run, ct)
                     : await client.Search.SearchHitsAsync(run.CreateRequest(preset, query, 100, approximate: false), ct);
                 var milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 run.ValidateHits(hits, query, 100);

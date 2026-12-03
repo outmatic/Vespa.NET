@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Vespa.Documents;
 using Vespa.Models;
 using Vespa.Models.Attributes;
@@ -328,11 +329,23 @@ public sealed class TypedVisitTests : IDisposable
 
     private void Queue(string mode, bool firstDocument = false, string? continuation = null)
     {
-        var body = mode == "jsonl"
-            ? (firstDocument ? "{\"put\":\"id:tenant:inventory::first\",\"fields\":{\"unit_price\":12}}\n" : "") +
-                (continuation is null ? "{\"continuation\":{\"percentFinished\":100}}" : $"{{\"continuation\":{{\"token\":\"{continuation}\"}}}}")
-            : "{\"documents\":[" + (firstDocument ? "{\"id\":\"id:tenant:inventory::first\",\"fields\":{\"unit_price\":12}}" : "") + "]" +
-                (continuation is null ? "}" : $",\"continuation\":\"{continuation}\"}}");
+        const string id = "id:tenant:inventory::first";
+        var fields = new { unit_price = 12 };
+        string body;
+        if (mode == "jsonl")
+        {
+            var checkpoint = continuation is null
+                ? JsonSerializer.Serialize(new { continuation = new { percentFinished = 100 } })
+                : JsonSerializer.Serialize(new { continuation = new { token = continuation } });
+            body = firstDocument ? JsonSerializer.Serialize(new { put = id, fields }) + "\n" + checkpoint : checkpoint;
+        }
+        else
+        {
+            var documents = firstDocument ? new[] { new { id, fields } } : [];
+            body = continuation is null
+                ? JsonSerializer.Serialize(new { documents })
+                : JsonSerializer.Serialize(new { documents, continuation });
+        }
         var content = new StringContent(body);
         if (mode == "jsonl")
             content.Headers.ContentType = new MediaTypeHeaderValue("application/jsonl");

@@ -23,18 +23,17 @@ internal static class ConversationPatterns
             Scope = System.Text.Json.JsonSerializer.Serialize(new[] { "vespa-sample", pattern, user })
         });
         var strategy = CreateStrategy(compaction ?? "sliding", chat);
-        var history = new VespaChatHistoryProvider(snapshots, _ => new() { ConversationId = conversation },
-            new() { ChatReducer = reduceHistory ? strategy.AsChatReducer() : null });
+        var reducer = reduceHistory ? strategy.AsChatReducer() : null;
+        ChatHistoryProvider history = pattern == "session"
+            ? new InMemoryChatHistoryProvider(new() { ChatReducer = reducer })
+            : new VespaChatHistoryProvider(snapshots, _ => new() { ConversationId = conversation }, new() { ChatReducer = reducer });
         using var preferences = vectors.GetCollection<string, MemoryRecord>("memory");
         using var files = new FileMemoryProvider(new VespaAgentFileStore(snapshots));
         var options = new ChatClientAgentOptions
         {
             Name = "VespaPatterns",
             ChatOptions = new() { Instructions = "Answer using the conversation and available context. Use memory tools when asked to remember or recall information." },
-            ChatHistoryProvider = pattern == "session" ? new InMemoryChatHistoryProvider(new()
-            {
-                ChatReducer = reduceHistory ? strategy.AsChatReducer() : null
-            }) : history
+            ChatHistoryProvider = history
         };
         AIAgent agent;
         switch (pattern)

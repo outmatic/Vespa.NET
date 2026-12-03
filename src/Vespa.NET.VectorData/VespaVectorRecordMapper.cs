@@ -60,11 +60,15 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
     {
         if (KeyType == typeof(string))
             return key;
-        object? parsed = KeyType == typeof(Guid) && Guid.TryParseExact(key, "D", out var guid) ? guid
-            : KeyType == typeof(int) && int.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer) ? integer
-            : KeyType == typeof(long) && long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var longInteger) ? longInteger
-            : KeyType == typeof(ulong) && ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var unsignedInteger) ? unsignedInteger
-            : null;
+        object? parsed = null;
+        if (KeyType == typeof(Guid) && Guid.TryParseExact(key, "D", out var guid))
+            parsed = guid;
+        else if (KeyType == typeof(int) && int.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
+            parsed = integer;
+        else if (KeyType == typeof(long) && long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var longInteger))
+            parsed = longInteger;
+        else if (KeyType == typeof(ulong) && ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var unsignedInteger))
+            parsed = unsignedInteger;
         if (parsed is null || FormatKey(parsed) != key)
             throw new VectorStoreException($"A {KeyType.Name} key requires its canonical invariant document ID representation.");
 
@@ -153,10 +157,12 @@ internal sealed class VespaVectorRecordMapper<[DynamicallyAccessedMembers(VespaC
                 {
                     throw new VectorStoreException($"Invalid stored vector in '{property.StorageName}'.", exception);
                 }
-                object mapped = property.Type == typeof(float[]) ? vector
-                    : property.Type == typeof(Embedding<float>) ? new Embedding<float>(vector)
-                    : new ReadOnlyMemory<float>(vector);
-                SetValue(record, property, mapped);
+                if (property.Type == typeof(float[]))
+                    SetValue(record, property, vector);
+                else if (property.Type == typeof(Embedding<float>))
+                    SetValue(record, property, new Embedding<float>(vector));
+                else
+                    SetValue(record, property, new ReadOnlyMemory<float>(vector));
             }
             else if (fields.TryGetValue(property.StorageName, out var value))
                 SetValue(record, property, VespaCollectionModel.FromStorageValue(property.Type, value));

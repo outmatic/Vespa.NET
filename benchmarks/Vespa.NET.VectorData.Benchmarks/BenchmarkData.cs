@@ -85,9 +85,15 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         for (var i = 0; i < args.Length; i++)
         {
             var key = args[i];
-            if (!switches.Contains(key) && !names.Contains(key))
-                throw new ArgumentException($"Unknown option: {key}. Use --help.");
-            var value = switches.Contains(key) ? "true" : ++i < args.Length ? args[i] : throw new ArgumentException($"Missing value for {key}.");
+            var value = "true";
+            if (!switches.Contains(key))
+            {
+                if (!names.Contains(key))
+                    throw new ArgumentException($"Unknown option: {key}. Use --help.");
+                if (++i == args.Length)
+                    throw new ArgumentException($"Missing value for {key}.");
+                value = args[i];
+            }
             if (!values.TryAdd(key, value))
                 throw new ArgumentException($"Duplicate option: {key}.");
         }

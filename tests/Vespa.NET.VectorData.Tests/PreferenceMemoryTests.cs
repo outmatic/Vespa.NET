@@ -143,12 +143,13 @@ internal sealed class MemoryToolCallingChatClient(string toolName, string? argum
         if (Calls++ == 0)
             InitialMessages = string.Join("\n", history.Select(m => m.Text));
         var result = history.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault();
-        var response = result is null
-            ? new ChatMessage(ChatRole.Assistant,
-                [new FunctionCallContent("call-memory", toolName, argumentName is null
-                    ? new Dictionary<string, object?>()
-                    : new Dictionary<string, object?> { [argumentName] = argumentValue })])
-            : new ChatMessage(ChatRole.Assistant, result.Result?.ToString());
+        if (result is not null)
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, result.Result?.ToString())));
+
+        var arguments = new Dictionary<string, object?>();
+        if (argumentName is not null)
+            arguments.Add(argumentName, argumentValue);
+        var response = new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-memory", toolName, arguments)]);
 
         return Task.FromResult(new ChatResponse(response));
     }

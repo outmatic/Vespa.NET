@@ -184,19 +184,18 @@ internal static class TensorJsonReader
 
         var first = cellsElem.EnumerateArray().FirstOrDefault();
 
-        // Empty cells belong to a mapped/sparse tensor unless the type says otherwise
-        // (a dense tensor always has all its cells): an empty dense tensor would
-        // round-trip to [], which is invalid for a mapped field.
-        if (first.ValueKind == JsonValueKind.Undefined)
-            return tensorType is not null && tensorType.Contains('[') && !tensorType.Contains('{')
+        return first.ValueKind switch
+        {
+            // Empty cells belong to a mapped/sparse tensor unless the type says otherwise
+            // (a dense tensor always has all its cells): an empty dense tensor would
+            // round-trip to [], which is invalid for a mapped field.
+            JsonValueKind.Undefined => tensorType is not null && tensorType.Contains('[') && !tensorType.Contains('{')
                 ? CreateEmptyDenseTensor(valueType, tensorType)
-                : CreateEmptyMappedTensor(valueType, tensorType);
-
-        // Long form (default document/v1 rendering): {"cells":[{"address":{...},"value":...}]}
-        if (first.ValueKind == JsonValueKind.Object)
-            return ParseCellsAndBlocks(cellsElem, valueType, tensorType);
-
-        return FromDenseArray(ParseTypedValuesElement(cellsElem, tensorType, valueType), tensorType);
+                : CreateEmptyMappedTensor(valueType, tensorType),
+            // Long form (default document/v1 rendering): {"cells":[{"address":{...},"value":...}]}
+            JsonValueKind.Object => ParseCellsAndBlocks(cellsElem, valueType, tensorType),
+            _ => FromDenseArray(ParseTypedValuesElement(cellsElem, tensorType, valueType), tensorType)
+        };
     }
 
     /// <summary>

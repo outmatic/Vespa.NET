@@ -97,7 +97,8 @@ public static class DocumentCondition
                     : $"({Field(target)} != null)",
             MemberExpression member when member.Type == typeof(bool) && member.Expression == parameter =>
                 $"({Field(member)} == true)",
-            _ => Value(expression) is bool value ? value ? "true" : "false" : throw Unsupported(expression)
+            _ when Value(expression) is bool value => Literal(value, context),
+            _ => throw Unsupported(expression)
         };
 
         private string Comparison(BinaryExpression binary)
@@ -362,9 +363,11 @@ public static class DocumentCondition
         // Keep whole-valued floating-point numbers in floating-point syntax.
         // The inserted .0 preserves that form in exponent notation too.
         var text = value.ToString("R", CultureInfo.InvariantCulture);
+        if (text.Contains('.'))
+            return text;
         var exponent = text.IndexOf('E');
 
-        return text.Contains('.') ? text : exponent >= 0 ? text.Insert(exponent, ".0") : text + ".0";
+        return exponent >= 0 ? text.Insert(exponent, ".0") : text + ".0";
     }
 
     private static string DecimalLiteral(decimal value)
