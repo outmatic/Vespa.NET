@@ -90,7 +90,7 @@ public class ErrorHandlingTests
     public void VespaException_CanBeThrown()
     {
         // Arrange & Act
-        void ThrowException() => throw new VespaException("Test error", statusCode: 500);
+        static void ThrowException() => throw new VespaException("Test error", statusCode: 500);
 
         // Assert
         var ex = Assert.Throws<VespaException>(ThrowException);
@@ -105,6 +105,7 @@ public class ErrorHandlingTests
         var ex = await Assert.ThrowsAsync<VespaException>(async () =>
         {
             await Task.Yield();
+
             throw new VespaException("Async error", statusCode: 503);
         });
 
@@ -367,7 +368,7 @@ public class ErrorHandlingTests
     [InlineData("""{"code":3,"message":"no flag"}""", null)]
     public void VespaError_Transient_Deserializes(string json, bool? expected)
     {
-        var error = System.Text.Json.JsonSerializer.Deserialize<VespaError>(json);
+        var error = JsonSerializer.Deserialize<VespaError>(json);
 
         Assert.NotNull(error);
         Assert.Equal(expected, error.Transient);

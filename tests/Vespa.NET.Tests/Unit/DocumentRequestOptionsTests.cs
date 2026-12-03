@@ -1,9 +1,9 @@
 using System.Net;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
+using Vespa.Tests.Helpers;
 using Xunit;
 
 namespace Vespa.Tests.Unit;
@@ -69,7 +69,8 @@ public class DocumentRequestOptionsTests
             .Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedUrl = req.RequestUri?.ToString())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await ops.PutAsync("doc1", new { title = "hi" }, "music",
@@ -98,7 +99,8 @@ public class DocumentRequestOptionsTests
             .Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedUrl = req.RequestUri?.ToString())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await ops.PutAsync("doc1", new { title = "hi" }, "music", requestOptions: new DocumentRequestOptions
@@ -129,7 +131,8 @@ public class DocumentRequestOptionsTests
                 Content = new StringContent("""{"id":"id:test:music::doc1","fields":{}}""")
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await ops.GetAsync<object>("doc1", "music",
@@ -149,7 +152,8 @@ public class DocumentRequestOptionsTests
             .Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedUrl = req.RequestUri?.ToString())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await ops.PutAsync("doc1", new { title = "hi" }, "music",
@@ -180,7 +184,8 @@ public class DocumentRequestOptionsTests
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(response);
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var result = await ops.PutAsync("doc1", new { title = "hi" }, "music");
@@ -196,7 +201,8 @@ public class DocumentRequestOptionsTests
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var result = await ops.PutAsync("doc1", new { title = "hi" }, "music");
@@ -223,7 +229,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent("""{"continuation":{"percentFinished":100}}""")
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await foreach (var _ in ops.VisitJsonlAsync<object>("music")) { }
@@ -248,7 +255,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent(jsonl.Trim())
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var docs = new List<VespaDocument<Dictionary<string, object>>>();
@@ -256,6 +264,30 @@ public class DocumentRequestOptionsTests
             docs.Add(doc);
 
         Assert.Equal(2, docs.Count);
+    }
+
+    [Fact]
+    public async Task VisitJsonlAsync_StoppingEarly_DisposesStreamAsynchronouslyFirst()
+    {
+        var stream = new DisposalTrackingStream("""{"put":"id:test:music::1","fields":{"title":"Song A"}}"""u8.ToArray());
+        var content = new StreamContent(stream);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/jsonl");
+        _mockHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
+        var ops = new DocumentOperations(http, _options);
+
+        await foreach (var doc in ops.VisitJsonlAsync<Dictionary<string, object>>("music"))
+        {
+            Assert.Equal("1", doc.Id);
+            break;
+        }
+
+        Assert.True(stream.FirstDisposeWasAsync);
     }
 
     [Fact]
@@ -279,7 +311,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent(jsonl.Trim())
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var docs = new List<VespaDocument<Dictionary<string, object>>>();
@@ -297,7 +330,7 @@ public class DocumentRequestOptionsTests
     {
         // A visit interrupted server-side (e.g. timeout) ends the stream with a
         // continuation that still carries a token — the client must resume from it.
-        var handler = new Vespa.Tests.Helpers.MockHttpMessageHandler();
+        var handler = new MockHttpMessageHandler();
         handler.QueueResponse(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonlContent("""
@@ -313,7 +346,8 @@ public class DocumentRequestOptionsTests
                 """)
         });
 
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var docs = new List<VespaDocument<Dictionary<string, object>>>();
@@ -324,6 +358,101 @@ public class DocumentRequestOptionsTests
         Assert.Equal(2, handler.Requests.Count);
         Assert.DoesNotContain("continuation=", handler.Requests[0].RequestUri!.Query);
         Assert.Contains("continuation=resume-me", handler.Requests[1].RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task VisitJsonlAsync_IntermediateMarkerDoesNotCompleteATruncatedStream()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.QueueResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"continuation":{"token":"intermediate","percentFinished":40.0}}
+                {"put":"id:test:music::1","fields":{"title":"Song A"}}
+                """)
+        });
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
+        var ops = new DocumentOperations(http, _options);
+        var ids = new List<string>();
+
+        var error = await Assert.ThrowsAsync<VespaException>(async () =>
+        {
+            await foreach (var doc in ops.VisitJsonlAsync<Dictionary<string, object>>("music"))
+                ids.Add(doc.Id);
+        });
+        Assert.Equal("1", Assert.Single(ids));
+        Assert.Contains("without a final continuation marker", error.Message);
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(false, "/document/v1/test/music/docid/")]
+    [InlineData(true, "/document/v1/")]
+    public async Task VisitJsonlEventsAsync_ResumesAndYieldsCheckpointsInOrder(bool root, string path)
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"put":"id:test:music::1","fields":{"title":"A"}}
+                {"continuation":{"token":"checkpoint","percentFinished":40.0}}
+                {"remove":"id:test:music::2"}
+                {"continuation":{"token":"next+token","percentFinished":80.0}}
+                """)
+        });
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"sessionStats":{"documentCount":0}}
+                {"continuation":{"percentFinished":100.0}}
+                """)
+        });
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
+        var ops = new DocumentOperations(http, _options);
+        var options = new VisitOptions { IncludeRemoves = true };
+        var events = root
+            ? ops.VisitAllJsonlEventsAsync<object>("content", "music", "stored / token", options)
+            : ops.VisitJsonlEventsAsync<object>("music", "music", "content", continuation: "stored / token", options: options);
+
+        var results = new List<VisitJsonlEvent<object>>();
+        await foreach (var item in events)
+            results.Add(item);
+
+        Assert.Collection(results,
+            item => Assert.Equal("1", item.Document!.Id),
+            item => Assert.Equal(new VisitJsonlCheckpoint("checkpoint", 40), item.Checkpoint),
+            item => Assert.Null(item.Document!.Fields),
+            item => Assert.Equal(new VisitJsonlCheckpoint("next+token", 80), item.Checkpoint),
+            item => Assert.True(item.Checkpoint!.Value.IsComplete));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal(path, request.RequestUri!.AbsolutePath));
+        Assert.Contains("continuation=stored%20%2F%20token", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("continuation=next%2Btoken", handler.Requests[1].RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task VisitJsonlEventsAsync_PreservesCheckpointButDoesNotReportCompletionOnFailure()
+    {
+        var handler = new MockHttpMessageHandler();
+        handler.QueueResponse(new(HttpStatusCode.OK)
+        {
+            Content = JsonlContent("""
+                {"continuation":{"token":"persist-this","percentFinished":40.0}}
+                {"continuation":{"percentFinished":100.0}}
+                {"message":{"severity":"error","text":"visitor failed"}}
+                """)
+        });
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://localhost:8080");
+        var ops = new DocumentOperations(http, _options);
+        await using var events = ops.VisitJsonlEventsAsync<object>("music").GetAsyncEnumerator();
+
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal("persist-this", events.Current.Checkpoint!.Value.Continuation);
+        var error = await Assert.ThrowsAsync<VespaException>(async () => await events.MoveNextAsync());
+        Assert.Contains("visitor failed", error.Message);
     }
 
     [Fact]
@@ -342,7 +471,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent(jsonl.Trim())
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var ex = await Assert.ThrowsAsync<VespaException>(async () =>
@@ -366,7 +496,8 @@ public class DocumentRequestOptionsTests
                     System.Text.Encoding.UTF8, "application/json")
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var ex = await Assert.ThrowsAsync<VespaException>(async () =>
@@ -393,7 +524,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent(jsonl.Trim())
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         var docs = new List<VespaDocument<Dictionary<string, object>>>();
@@ -424,7 +556,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent(jsonl.Trim())
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         await Assert.ThrowsAsync<VespaException>(async () =>
@@ -446,7 +579,8 @@ public class DocumentRequestOptionsTests
                 Content = JsonlContent("""{"continuation":{"percentFinished":100}}""")
             });
 
-        using var http = new HttpClient(_mockHandler.Object) { BaseAddress = new Uri("http://localhost:8080") };
+        using var http = new HttpClient(_mockHandler.Object);
+        http.BaseAddress = new Uri("http://localhost:8080");
         var ops = new DocumentOperations(http, _options);
 
         // wantedDocumentCount is redundant with stream=true and therefore omitted.
@@ -456,5 +590,24 @@ public class DocumentRequestOptionsTests
         Assert.NotNull(capturedUrl);
         Assert.Contains("stream=true", capturedUrl);
         Assert.DoesNotContain("wantedDocumentCount", capturedUrl);
+    }
+
+    private sealed class DisposalTrackingStream(byte[] data) : MemoryStream(data)
+    {
+        public bool? FirstDisposeWasAsync { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                FirstDisposeWasAsync ??= false;
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            FirstDisposeWasAsync ??= true;
+
+            return base.DisposeAsync();
+        }
     }
 }

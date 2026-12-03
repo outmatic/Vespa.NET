@@ -1,6 +1,7 @@
 using Vespa.IntegrationTests.Fixtures;
 using Vespa.Models;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;
@@ -46,6 +47,23 @@ public class AdminE2ETests(VespaFixture fixture)
 
         var ready = await fixture.Client.IsReadyAsync();
         Assert.True(ready);
+    }
+
+    [Fact]
+    public async Task DeploySchemaAsync_EnforcesMinimumRequiredVespaVersion()
+    {
+        if (!Enabled) return;
+
+        await fixture.Client.Admin.DeploySchemaAsync(VespaFixture.SchemaTypes,
+            options: new ApplicationPackageOptions { MinimumRequiredVespaVersion = new Version(8, 290, 51) });
+        var error = await Assert.ThrowsAsync<VespaException>(() =>
+            fixture.Client.Admin.DeploySchemaAsync(VespaFixture.SchemaTypes,
+                options: new ApplicationPackageOptions { MinimumRequiredVespaVersion = new Version(8, 9999, 0) }));
+
+        Assert.Equal(400, error.StatusCode);
+        Assert.Contains("minimum required Vespa version", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("8.9999.0", error.Message);
+        Assert.True(await fixture.Client.IsReadyAsync());
     }
 
     // ── DeployAsync with raw stream ──────────────────────────────────────────

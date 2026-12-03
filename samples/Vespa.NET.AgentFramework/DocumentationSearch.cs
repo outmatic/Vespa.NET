@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 using Vespa.Models;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 internal sealed class DocumentationSearch(IVespaClient client,
     IEmbeddingGenerator<string, Embedding<float>> embeddings, RetrievalSettings settings)
@@ -23,6 +23,7 @@ internal sealed class DocumentationSearch(IVespaClient client,
         if (response.Root.Children.Any(hit => hit.Fields is null ||
             string.IsNullOrWhiteSpace(hit.Fields.Title) && string.IsNullOrWhiteSpace(hit.Fields.Body)))
             throw new InvalidOperationException("The article summary is missing its supporting text.");
+
         return response.Root.Children;
     }
 }

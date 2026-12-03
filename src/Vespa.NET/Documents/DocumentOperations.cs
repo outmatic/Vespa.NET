@@ -128,6 +128,7 @@ public sealed partial class DocumentOperations(
         // backends when explicitly opted in (RecordQueryTextInTraces).
         if (documentId is not null && _options.RecordQueryTextInTraces)
             activity?.SetTag(VespaActivitySource.TagDocId, documentId);
+
         return activity;
     }
 

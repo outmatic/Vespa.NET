@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>
 /// Minimal indent-aware writer for <c>.sd</c> schema text: <see cref="Open"/> writes
@@ -19,6 +19,7 @@ internal sealed class SchemaWriter
     {
         Line($"{header} {{");
         _depth++;
+
         return this;
     }
 
@@ -26,6 +27,7 @@ internal sealed class SchemaWriter
     public SchemaWriter Line(string text)
     {
         _sb.Append(' ', _depth * IndentSize).Append(text).Append('\n');
+
         return this;
     }
 
@@ -35,6 +37,7 @@ internal sealed class SchemaWriter
         if (_depth == 0)
             throw new InvalidOperationException("SchemaWriter.Close() called without a matching Open().");
         _depth--;
+
         return Line("}");
     }
 
@@ -43,6 +46,7 @@ internal sealed class SchemaWriter
     {
         if (_depth != 0)
             throw new InvalidOperationException($"SchemaWriter has {_depth} unclosed block(s).");
+
         return _sb.ToString();
     }
 }

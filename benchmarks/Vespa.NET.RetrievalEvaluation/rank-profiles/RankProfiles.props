@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../../samples/Vespa.NET.AgentFramework/app/schemas/article/*.profile"
+                      Link="rank-profiles/native/%(Filename)%(Extension)"
+                      LogicalName="RetrievalRankProfiles.native.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)vectordata/*.profile.template"
+                      Link="rank-profiles/vectordata/%(Filename)%(Extension)"
+                      LogicalName="RetrievalRankProfiles.vectordata.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

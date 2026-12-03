@@ -3,13 +3,31 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
-using Vespa.AgentFrameworkSample;
+using Vespa.NET.RetrievalEvaluation;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class NativeRetrievalTests
 {
+    [Fact]
+    public void NativeBenchmarkSchema_UsesTheDatasetDimensionInTheSharedVectorProfile()
+    {
+        var schema = EvaluationApplication.NativeSchema(384);
+
+        Assert.Contains("query(query_embedding) tensor<float>(x[384])", schema, StringComparison.Ordinal);
+        Assert.DoesNotContain("x[768]", schema, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VectorDataBenchmarkSchema_UsesTheDatasetDimensionAndBothHybridRerankBudgets()
+    {
+        var schema = EvaluationApplication.Schema(384, 37);
+
+        Assert.Contains("query(query_embedding) tensor<float>(x[384])", schema, StringComparison.Ordinal);
+        Assert.Equal(2, schema.Split('\n').Count(line => line.Trim() == "rerank-count: 37"));
+    }
+
     [Theory]
     [InlineData("lexical")]
     [InlineData("semantic")]
@@ -27,6 +45,12 @@ public sealed class NativeRetrievalTests
         if (mode != "semantic")
             Assert.Equal(query, request.CustomParameters!["lexical_query"]);
         Assert.Equal(mode != "lexical", request.Input!.ContainsKey("query(query_embedding)"));
+        Assert.Equal(mode == "hybrid_rrf", request.Input.TryGetValue("query(rrf_k)", out var rrfK));
+        if (mode == "hybrid_rrf")
+        {
+            Assert.Equal("hybrid_rrf", request.Ranking!.Profile);
+            Assert.Equal(30, Assert.IsType<int>(rrfK));
+        }
         if (mode.StartsWith("hybrid_", StringComparison.Ordinal))
         {
             Assert.Contains(" or ", request.Yql, StringComparison.Ordinal);
@@ -43,6 +67,20 @@ public sealed class NativeRetrievalTests
     public void InvalidTuningParameters_AreRejected(double weight, double titleWeight) =>
         Assert.Throws<ArgumentException>(() => NativeRetrieval.CreateRequest("query", [1, 0], "article", "true",
             new() { Mode = "hybrid_normalized", VectorWeight = weight, TitleWeight = titleWeight }));
+
+    [Fact]
+    public void RankProfileOverride_PreservesTheRrfInput()
+    {
+        var request = NativeRetrieval.CreateRequest("query", [1, 0], "article", "true", new()
+        {
+            Mode = "hybrid_rrf",
+            RankProfileOverride = "tenant_rrf",
+            RrfK = 17
+        });
+
+        Assert.Equal("tenant_rrf", request.Ranking!.Profile);
+        Assert.Equal(17, request.Input!["query(rrf_k)"]);
+    }
 
     [Fact]
     public void NativeOptions_ReachTheRequestWithoutClientSideTextProcessing()
@@ -62,8 +100,8 @@ public sealed class NativeRetrievalTests
         Assert.Equal("vector_data", request.PresentationSummary);
         Assert.Equal("custom_profile", request.Ranking!.Profile);
         Assert.StartsWith("select documentid, body from", request.Yql, StringComparison.Ordinal);
-        Assert.Contains("grammar:\"phrase\",defaultIndex:\"body\"", request.Yql, StringComparison.Ordinal);
-        Assert.Contains("approximate:true,hnsw.exploreAdditionalHits:64", request.Yql, StringComparison.Ordinal);
+        Assert.Contains("grammar: \"phrase\", defaultIndex: \"body\"", request.Yql, StringComparison.Ordinal);
+        Assert.Contains("approximate:true, hnsw.exploreAdditionalHits:64", request.Yql, StringComparison.Ordinal);
         Assert.Equal("Caffè ZX-881", request.CustomParameters!["lexical_query"]);
     }
 
@@ -110,9 +148,9 @@ public sealed class NativeRetrievalTests
             WeakAndStopwordLimit = .6,
             WeakAndAdjustTarget = .01
         });
-        Assert.Equal(.6, request.CustomParameters!["ranking.matching.weakand.stopwordLimit"]);
-        Assert.Equal(.01, request.CustomParameters["ranking.matching.weakand.adjustTarget"]);
-        Assert.Equal("the \"whole\" paragraph", request.CustomParameters["lexical_query"]);
+        Assert.Equal(.6, request.Ranking!.WeakAndStopwordLimit);
+        Assert.Equal(.01, request.Ranking.WeakAndAdjustTarget);
+        Assert.Equal("the \"whole\" paragraph", request.CustomParameters!["lexical_query"]);
     }
 
     [Theory]
@@ -196,8 +234,8 @@ public sealed class NativeRetrievalTests
         Assert.Equal("vector_search", body.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
         Assert.False(body.RootElement.TryGetProperty("lexical_query", out _));
         Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("globalPhase.rerankCount", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.stopwordLimit", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.adjustTarget", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.stopwordLimit", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.adjustTarget", out _));
     }
 
     [Fact]
@@ -213,15 +251,15 @@ public sealed class NativeRetrievalTests
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests));
         Assert.Contains("nearestNeighbor", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("userInput(@lexical_query)", body.RootElement.GetProperty("yql").GetString());
-        Assert.Contains("grammar:\"tokenize\"", body.RootElement.GetProperty("yql").GetString());
+        Assert.Contains("grammar: \"tokenize\"", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("approximate:true", body.RootElement.GetProperty("yql").GetString());
         Assert.Contains("totalTargetHits:100", body.RootElement.GetProperty("yql").GetString());
         Assert.Equal("Find a similar recovery guide", body.RootElement.GetProperty("lexical_query").GetString());
         Assert.Equal("hybrid_normalized", body.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
         Assert.Equal(100, body.RootElement.GetProperty("ranking").GetProperty("globalPhase.rerankCount").GetInt32());
         Assert.Equal(.5, body.RootElement.GetProperty("input").GetProperty("query(vector_weight)").GetDouble());
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.stopwordLimit", out _));
-        Assert.False(body.RootElement.TryGetProperty("ranking.matching.weakand.adjustTarget", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.stopwordLimit", out _));
+        Assert.False(body.RootElement.GetProperty("ranking").TryGetProperty("matching.weakand.adjustTarget", out _));
     }
 
     [Theory]
@@ -244,6 +282,7 @@ public sealed class NativeRetrievalTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+
             return new(HttpStatusCode.OK)
             {
                 Content = new StringContent(JsonSerializer.Serialize(new
@@ -269,10 +308,12 @@ public sealed class NativeRetrievalTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
+
             return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(values.Select(_ =>
             {
                 var vector = new float[768];
                 vector[0] = 1;
+
                 return new Embedding<float>(vector);
             })));
         }

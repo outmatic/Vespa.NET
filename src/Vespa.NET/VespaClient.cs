@@ -23,7 +23,6 @@ namespace Vespa;
 public sealed partial class VespaClient : IVespaClient
 {
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly ILogger<VespaClient>? _logger;
     private readonly Lazy<AdminOperations> _admin;
     private readonly bool _ownsHttpClient;
@@ -52,6 +51,7 @@ public sealed partial class VespaClient : IVespaClient
             lock (_adminLock)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
+
                 return _admin.Value;
             }
         }
@@ -87,12 +87,14 @@ public sealed partial class VespaClient : IVespaClient
     /// <c>BaseAddress</c>, <c>Timeout</c>, the HTTP version policy, and default request
     /// headers (including <c>Authorization</c> from <see cref="VespaClientOptions.ApiKey"/>)
     /// from <paramref name="options"/>. Do not share the instance with non-Vespa callers.</para>
-    /// <para>Options that live on the HTTP handler cannot be honored here and throw
-    /// <see cref="InvalidOperationException"/> when set (mTLS certificates) — configure the
-    /// handler yourself via <see cref="VespaServiceCollectionExtensions.BuildSocketsHttpHandler(VespaClientOptions)"/>,
-    /// use the <see cref="VespaClient(VespaClientOptions, ILogger{VespaClient})"/> constructor,
-    /// or register through DI. HTTP-level retry/circuit-breaker options are only installed by
-    /// the DI registrations and log a warning here when set.</para>
+    /// <para>The caller owns the supplied client and its handler. Configure TLS and response
+    /// decompression on that handler before constructing the client. Passing
+    /// <see cref="VespaClientOptions.CertificatePath"/> or <see cref="VespaClientOptions.ClientCertificate"/>
+    /// to this constructor throws <see cref="InvalidOperationException"/>. Use the
+    /// <see cref="VespaClient(VespaClientOptions, ILogger{VespaClient})"/> constructor or register
+    /// through DI to apply certificate options to the data-plane and admin handlers.</para>
+    /// <para>HTTP retries and the circuit breaker are installed by the DI registrations.
+    /// This constructor logs a warning if those options are enabled and a logger is supplied.</para>
     /// </remarks>
     public VespaClient(
         HttpClient httpClient,
@@ -117,54 +119,25 @@ public sealed partial class VespaClient : IVespaClient
         X509Certificate2? ownedCertificate = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
-        _options.Validate();
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
         _logger = logger;
         _ownsHttpClient = ownsHttpClient;
         _ownedCertificate = ownedCertificate;
 
-        // Apply common defaults for the caller-supplied-HttpClient path only. The DI
-        // path already ran ConfigureHttpClientDefaults plus the user's
-        // configureHttpClient callback, and the owned path configured the client it
-        // built — re-applying defaults would clobber customizations (Timeout,
-        // headers, …) and duplicate options.DefaultRequestHeaders.
+        // The DI and owned-client paths already applied the HTTP defaults. Reapplying
+        // them would overwrite factory customizations and duplicate default headers.
         if (!httpClientPreconfigured)
-        {
-            // mTLS lives on the HTTP handler; it cannot be attached to a caller-built client.
-            if (options.CertificatePath is not null || options.ClientCertificate is not null)
-                throw new InvalidOperationException(
-                    "A client certificate is configured (CertificatePath/ClientCertificate), but it cannot " +
-                    "be attached to a caller-supplied HttpClient. Build the handler via " +
-                    "VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options), use the " +
-                    "VespaClient(VespaClientOptions) constructor, or register the client with AddVespaClient.");
-
-            // A pre-set Authorization header would silently win over options.ApiKey.
-            if (!string.IsNullOrEmpty(options.ApiKey) && _httpClient.DefaultRequestHeaders.Authorization is not null)
-                throw new InvalidOperationException(
-                    "Options.ApiKey is set, but the supplied HttpClient already has an Authorization default " +
-                    "header. Remove one of the two — the client cannot decide which credential should win.");
-
-            VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(_httpClient, options.Endpoint, options);
-        }
+            ConfigureSuppliedHttpClient(options);
 
         // Directly constructed clients have no Polly resilience handler.
-        if (!httpClientPreconfigured || ownsHttpClient)
-            if (_logger != null && (options.EnableRetry || options.EnableCircuitBreaker))
-                LogResilienceNotEnforced(_logger);
+        if ((!httpClientPreconfigured || ownsHttpClient) && _logger is not null &&
+            (options.EnableRetry || options.EnableCircuitBreaker))
+            LogResilienceNotEnforced(_logger);
 
-        // The config-server client (port 19071) gets its own SocketsHttpHandler and
-        // an mTLS certificate loaded from disk — created lazily on first Admin access:
-        // most instances (the DI typed client is transient; health checks construct
-        // one per probe) never deploy schemas, and building a handler + reloading the
-        // certificate per instance would churn connection pools for nothing.
-        _admin = new Lazy<AdminOperations>(() =>
-        {
-            var configEndpoint = options.ConfigServerEndpoint ?? DeriveConfigEndpoint(options.Endpoint);
-            var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options, out _adminOwnedCertificate);
-            var adminHttpClient = new HttpClient(handler, disposeHandler: true);
-            VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(adminHttpClient, configEndpoint, options);
-            return new AdminOperations(adminHttpClient, options, logger, ownsHttpClient: true);
-        }, LazyThreadSafetyMode.ExecutionAndPublication);
+        // Create the separate config-server transport and its certificate on first Admin access.
+        _admin = new Lazy<AdminOperations>(
+            () => CreateAdminOperations(options, logger), LazyThreadSafetyMode.ExecutionAndPublication);
 
         // Initialize operation handlers
         Documents = new DocumentOperations(_httpClient, options, logger);
@@ -172,7 +145,36 @@ public sealed partial class VespaClient : IVespaClient
         Feed = new FeedOperations(Documents, options, logger);
 
         if (_logger != null)
-            LogInitialized(_logger, _options.Endpoint);
+            LogInitialized(_logger, options.Endpoint);
+    }
+
+    private void ConfigureSuppliedHttpClient(VespaClientOptions options)
+    {
+        // mTLS is configured on the handler supplied by the caller.
+        if (options.CertificatePath is not null || options.ClientCertificate is not null)
+            throw new InvalidOperationException(
+                "A client certificate is configured (CertificatePath/ClientCertificate), but it cannot " +
+                "be attached to a caller-supplied HttpClient. Build the handler via " +
+                "VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options), use the " +
+                "VespaClient(VespaClientOptions) constructor, or register the client with AddVespaClient.");
+
+        // A pre-set Authorization header would silently win over options.ApiKey.
+        if (!string.IsNullOrEmpty(options.ApiKey) && _httpClient.DefaultRequestHeaders.Authorization is not null)
+            throw new InvalidOperationException(
+                "Options.ApiKey is set, but the supplied HttpClient already has an Authorization default " +
+                "header. Remove one of the two — the client cannot decide which credential should win.");
+
+        VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(_httpClient, options.Endpoint, options);
+    }
+
+    private AdminOperations CreateAdminOperations(VespaClientOptions options, ILogger<VespaClient>? logger)
+    {
+        var configEndpoint = options.ConfigServerEndpoint ?? DeriveConfigEndpoint(options.Endpoint);
+        var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options, out _adminOwnedCertificate);
+        var adminHttpClient = new HttpClient(handler, disposeHandler: true);
+        VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(adminHttpClient, configEndpoint, options);
+
+        return new AdminOperations(adminHttpClient, options, logger, ownsHttpClient: true);
     }
 
     private static HttpClient CreateOwnedHttpClient(
@@ -187,18 +189,20 @@ public sealed partial class VespaClient : IVespaClient
         {
             var httpClient = new HttpClient(handler, disposeHandler: true);
             VespaServiceCollectionExtensions.ConfigureHttpClientDefaults(httpClient, options.Endpoint, options);
+
             return httpClient;
         }
         catch
         {
             handler.Dispose();
             ownedCertificate?.Dispose();
+
             throw;
         }
     }
 
-    public async Task<bool> HealthCheckAsync(CancellationToken cancellationToken = default)
-        => await TryProbeAsync(
+    public Task<bool> HealthCheckAsync(CancellationToken cancellationToken = default)
+        => TryProbeAsync(
             async ct =>
             {
                 using var response = await _httpClient.GetAsync(VespaPaths.Health, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -213,12 +217,13 @@ public sealed partial class VespaClient : IVespaClient
             {
                 if (_logger != null)
                     LogHealthCheckFailed(_logger, ex);
+
                 return false;
             },
             cancellationToken);
 
-    public async Task<bool> IsReadyAsync(CancellationToken cancellationToken = default)
-        => await TryProbeAsync(
+    public Task<bool> IsReadyAsync(CancellationToken cancellationToken = default)
+        => TryProbeAsync(
             async ct =>
             {
                 using var response = await _httpClient.GetAsync(VespaPaths.Health, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -234,13 +239,14 @@ public sealed partial class VespaClient : IVespaClient
             _ => false,
             cancellationToken);
 
-    public async Task<VespaMetrics?> GetMetricsAsync(CancellationToken cancellationToken = default)
-        => await TryProbeAsync(
-            ct => GetJsonOrDefaultAsync<VespaMetrics>(VespaPaths.Metrics, ct),
+    public Task<VespaMetrics?> GetMetricsAsync(CancellationToken cancellationToken = default)
+        => TryProbeAsync(
+            ReadMetricsAsync,
             ex =>
             {
                 if (_logger != null)
                     LogMetricsError(_logger, ex);
+
                 return null;
             },
             cancellationToken);
@@ -268,7 +274,7 @@ public sealed partial class VespaClient : IVespaClient
 
     public Task<VespaStateConfig?> GetConfigAsync(CancellationToken cancellationToken = default) =>
         GetOrDefaultAsync(VespaPaths.Config,
-            response => response.Content.ReadFromJsonAsync<VespaStateConfig>(VespaJsonOptions.Default, cancellationToken),
+            response => response.Content.ReadFromJsonAsync(VespaProtocolJsonContext.Default.VespaStateConfig, cancellationToken),
             cancellationToken);
 
     public Task<string?> GetVersionAsync(CancellationToken cancellationToken = default) =>
@@ -277,6 +283,7 @@ public sealed partial class VespaClient : IVespaClient
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var doc = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
                 return doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
             },
             cancellationToken);
@@ -295,6 +302,7 @@ public sealed partial class VespaClient : IVespaClient
         {
             using var response = await _httpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode) return default;
+
             return await parseResponse(response);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -307,15 +315,16 @@ public sealed partial class VespaClient : IVespaClient
         }
     }
 
-    private async Task<T?> GetJsonOrDefaultAsync<T>(string path, CancellationToken cancellationToken)
+    private async Task<VespaMetrics?> ReadMetricsAsync(CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await _httpClient.GetAsync(VespaPaths.Metrics, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.IsSuccessStatusCode)
-            return await response.Content.ReadFromJsonAsync<T>(VespaJsonOptions.Default, cancellationToken);
+            return await response.Content.ReadFromJsonAsync(VespaProtocolJsonContext.Default.VespaMetrics, cancellationToken);
 
         if (_logger != null)
             LogMetricsFailed(_logger, response.StatusCode);
-        return default;
+
+        return null;
     }
 
     public void Dispose()
@@ -344,6 +353,7 @@ public sealed partial class VespaClient : IVespaClient
     public ValueTask DisposeAsync()
     {
         Dispose();
+
         return ValueTask.CompletedTask;
     }
 

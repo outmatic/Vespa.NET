@@ -12,7 +12,7 @@ public sealed class YqlBuilder
     private string _select = "*";
     private string? _from;
     private YqlWhereClause? _where;
-    private readonly List<(string Field, bool Descending)> _orderByClauses = [];
+    private readonly List<(string Field, bool Ascending)> _orderByClauses = [];
     private int? _limit;
     private int? _offset;
     private GroupingBuilder? _grouping;
@@ -31,6 +31,7 @@ public sealed class YqlBuilder
                 YqlIdentifier.Validate(trimmed, nameof(fields));
         }
         var builder = new YqlBuilder { _select = fields };
+
         return builder;
     }
 
@@ -45,6 +46,7 @@ public sealed class YqlBuilder
                 YqlIdentifier.Validate(token.Trim(), nameof(documentType));
         }
         _from = value;
+
         return this;
     }
 
@@ -56,6 +58,7 @@ public sealed class YqlBuilder
     public YqlBuilder<T> From<T>() where T : class
     {
         _from = VespaDocumentMeta.For<T>().DocumentType;
+
         return new YqlBuilder<T>(this);
     }
 
@@ -63,12 +66,14 @@ public sealed class YqlBuilder
     {
         _where = new YqlWhereClause();
         configure(_where);
+
         return this;
     }
 
-    public YqlBuilder OrderBy(string field, bool descending = false)
+    public YqlBuilder OrderBy(string field, SortDirection direction = SortDirection.Ascending)
     {
-        _orderByClauses.Add((YqlIdentifier.Validate(field, nameof(field)), descending));
+        _orderByClauses.Add((YqlIdentifier.Validate(field, nameof(field)), direction.IsAscending()));
+
         return this;
     }
 
@@ -77,10 +82,11 @@ public sealed class YqlBuilder
     /// <c>{"function":"uca","locale":"en_US"}name</c>. The expression is embedded
     /// verbatim — do not pass unvalidated end-user input.
     /// </summary>
-    public YqlBuilder OrderByRaw(string expression, bool descending = false)
+    public YqlBuilder OrderByRaw(string expression, SortDirection direction = SortDirection.Ascending)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
-        _orderByClauses.Add((expression, descending));
+        _orderByClauses.Add((expression, direction.IsAscending()));
+
         return this;
     }
 
@@ -94,6 +100,7 @@ public sealed class YqlBuilder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         _limit = limit;
+
         return this;
     }
 
@@ -101,6 +108,7 @@ public sealed class YqlBuilder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         _offset = offset;
+
         return this;
     }
 
@@ -108,6 +116,7 @@ public sealed class YqlBuilder
     public YqlBuilder GroupBy(GroupingBuilder grouping)
     {
         _grouping = grouping;
+
         return this;
     }
 
@@ -131,9 +140,9 @@ public sealed class YqlBuilder
             for (var i = 0; i < _orderByClauses.Count; i++)
             {
                 if (i > 0) sb.Append(", ");
-                var (field, desc) = _orderByClauses[i];
+                var (field, ascending) = _orderByClauses[i];
                 sb.Append(field);
-                sb.Append(desc ? " desc" : " asc");
+                sb.Append(ascending ? " asc" : " desc");
             }
         }
 
@@ -199,7 +208,7 @@ public sealed class YqlBuilder<T> where T : class
     ///     .Select(p => p.Price, p => p.Name)
     ///     .Where(w => w.Field(p => p.Price).LessThan(100))
     ///     .Build();
-    /// // → select price, name from product where price &lt; 100;
+    /// // → select price, name from product where price &lt; 100
     /// </code>
     /// </example>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1000:Do not declare static members on generic types",
@@ -208,6 +217,7 @@ public sealed class YqlBuilder<T> where T : class
     {
         var fieldList = fields.Length == 0 ? "*" : string.Join(", ", fields.Select(VespaDocumentMeta.FieldName));
         var (docType, _) = VespaDocumentMeta.For<T>();
+
         return new YqlBuilder<T>(YqlBuilder.Create(fieldList, docType));
     }
 
@@ -220,29 +230,46 @@ public sealed class YqlBuilder<T> where T : class
     public YqlBuilder<T> Where(Action<TypedYqlWhereClause<T>> configure)
     {
         _inner.Where(w => configure(new TypedYqlWhereClause<T>(w)));
+
         return this;
     }
 
-    public YqlBuilder<T> OrderBy(string field, bool descending = false)
+    public YqlBuilder<T> OrderBy(string field, SortDirection direction = SortDirection.Ascending)
     {
-        _inner.OrderBy(field, descending);
+        _inner.OrderBy(field, direction);
+
         return this;
     }
 
-    public YqlBuilder<T> OrderBy(Expression<Func<T, object?>> selector, bool descending = false)
+    public YqlBuilder<T> OrderBy(Expression<Func<T, object?>> selector, SortDirection direction = SortDirection.Ascending)
     {
-        _inner.OrderBy(VespaDocumentMeta.FieldName(selector), descending);
+        _inner.OrderBy(VespaDocumentMeta.FieldName(selector), direction);
+
         return this;
     }
 
-    public YqlBuilder<T> Limit(int limit) { _inner.Limit(limit); return this; }
-    public YqlBuilder<T> Offset(int offset) { _inner.Offset(offset); return this; }
-    public YqlBuilder<T> GroupBy(GroupingBuilder grouping) { _inner.GroupBy(grouping); return this; }
+    public YqlBuilder<T> Limit(int limit)
+    {
+        _inner.Limit(limit);
 
-    internal int? GetLimit() => _inner.GetLimit();
-    internal int? GetOffset() => _inner.GetOffset();
-    internal string? GetUserQueryText() => _inner.GetUserQueryText();
-    internal string Build(bool includeLimitOffset) => _inner.Build(includeLimitOffset);
+        return this;
+    }
+
+    public YqlBuilder<T> Offset(int offset)
+    {
+        _inner.Offset(offset);
+
+        return this;
+    }
+
+    public YqlBuilder<T> GroupBy(GroupingBuilder grouping)
+    {
+        _inner.GroupBy(grouping);
+
+        return this;
+    }
+
+    internal YqlBuilder Inner => _inner;
 
     public string Build() => _inner.Build();
     public override string ToString() => _inner.ToString();

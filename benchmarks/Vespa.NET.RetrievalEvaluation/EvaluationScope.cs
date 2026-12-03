@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class EvaluationScope
 {
@@ -16,6 +16,7 @@ internal static class EvaluationScope
             filter += " and bucket < " + scopePercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (query.ExcludeDocumentId is { } excluded)
             filter += " and !(record_id contains " + JsonSerializer.Serialize(excluded) + ")";
+
         return filter;
     }
 }

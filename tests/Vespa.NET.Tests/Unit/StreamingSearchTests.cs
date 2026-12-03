@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Vespa;
 using Vespa.Models;
 using Vespa.Search;
 using Vespa.Tests.Helpers;
@@ -122,7 +121,7 @@ public class StreamingSearchTests : IDisposable
         var hits = await CollectAsync(
             _searchOps.SearchStreamAsync<Doc>(new VespaSearchRequest { Yql = "select * from docs;" }, pageSize: 3));
 
-        Assert.Equal(5, hits.Count);
+        Assert.Equal(["a", "b", "c", "d", "e"], hits.Select(h => h.Fields?.Title));
         Assert.Equal(2, _mockHandler.Requests.Count); // only 2 HTTP calls
     }
 
@@ -290,6 +289,7 @@ public class StreamingSearchTests : IDisposable
         var list = new List<T>();
         await foreach (var item in source)
             list.Add(item);
+
         return list;
     }
 

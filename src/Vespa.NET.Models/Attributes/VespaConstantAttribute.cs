@@ -1,5 +1,3 @@
-using Vespa.Models.Schema;
-
 namespace Vespa.Models.Attributes;
 
 /// <summary>

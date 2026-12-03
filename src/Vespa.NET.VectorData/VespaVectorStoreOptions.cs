@@ -43,6 +43,9 @@ public sealed record VespaVectorStoreOptions
     /// <summary>Use HNSW approximate search. Set false for exact search.</summary>
     public bool Approximate { get; init; } = true;
 
+    /// <summary>Minimum nearest-neighbor candidate target per content node, for vector and hybrid search. Null uses Vespa's default.</summary>
+    public int? MinTargetHits { get; init; }
+
     /// <summary>Extra HNSW exploration hits for approximate search. Null uses Vespa's default.</summary>
     public int? HnswExploreAdditionalHits { get; init; }
 

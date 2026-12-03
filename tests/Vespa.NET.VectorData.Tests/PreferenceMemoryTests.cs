@@ -1,11 +1,11 @@
 using System.Text.Json;
-using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
-using Vespa.AgentFrameworkSample;
+using Vespa.NET.AgentFramework;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class PreferenceMemoryTests
 {
@@ -119,11 +119,13 @@ file sealed class MemoryBackend
         {
             if (!Records.TryGetValue(key, out var fields))
                 return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+
             return TestHarness.Json(JsonSerializer.Serialize(new { id = $"id:test:memory::{key}", fields }));
         }
         Assert.Equal(HttpMethod.Post, request.Method);
         using var json = JsonDocument.Parse(body!);
         Records[key] = json.RootElement.GetProperty("fields").Clone();
+
         return TestHarness.Json("{}");
     }
 }
@@ -141,12 +143,14 @@ internal sealed class MemoryToolCallingChatClient(string toolName, string? argum
         if (Calls++ == 0)
             InitialMessages = string.Join("\n", history.Select(m => m.Text));
         var result = history.SelectMany(m => m.Contents).OfType<FunctionResultContent>().LastOrDefault();
-        var response = result is null
-            ? new ChatMessage(ChatRole.Assistant,
-                [new FunctionCallContent("call-memory", toolName, argumentName is null
-                    ? new Dictionary<string, object?>()
-                    : new Dictionary<string, object?> { [argumentName] = argumentValue })])
-            : new ChatMessage(ChatRole.Assistant, result.Result?.ToString());
+        if (result is not null)
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, result.Result?.ToString())));
+
+        var arguments = new Dictionary<string, object?>();
+        if (argumentName is not null)
+            arguments.Add(argumentName, argumentValue);
+        var response = new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-memory", toolName, arguments)]);
+
         return Task.FromResult(new ChatResponse(response));
     }
 

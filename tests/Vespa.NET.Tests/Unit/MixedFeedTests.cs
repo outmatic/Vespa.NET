@@ -11,6 +11,29 @@ namespace Vespa.Tests.Unit;
 
 public sealed partial class MixedFeedTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Feed_WithMalformedFullId_RecordsLocalFailureAndProcessesTheNextDocument(bool mixed)
+    {
+        using var harness = new Harness();
+        const string invalidId = "id:other:other:n=oops:item";
+        var item = new Item { Price = 10 };
+
+        var result = mixed
+            ? await harness.Feed.FeedAsync([FeedOperation.Put(invalidId, item), FeedOperation.Put("item", item)])
+            : await harness.Feed.BulkPutAsync(
+                [new FeedDocument<Item> { Id = invalidId, Fields = item }, new FeedDocument<Item> { Id = "item", Fields = item }],
+                "inventory", "tenant");
+
+        Assert.Equal(1, result.SuccessCount);
+        Assert.Equal(1, result.FailureCount);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(invalidId, error.DocumentId);
+        Assert.Null(error.StatusCode);
+        Assert.Equal("/document/v1/tenant/inventory/docid/item", Assert.Single(harness.Requests).Uri.AbsolutePath);
+    }
+
     [Fact]
     public async Task MixedFeed_ForwardsBodiesConditionsCreateFlagsAndRequestOptions()
     {
@@ -18,10 +41,10 @@ public sealed partial class MixedFeedTests
         var options = new DocumentRequestOptions { Timeout = TimeSpan.FromSeconds(2), Route = "default/chain.indexing", TraceLevel = 3, DryRun = true };
         FeedOperation[] operations =
         [
-            FeedOperation.Put("item", new Item { Price = 10 }, condition: "inventory.unit_price > 0", create: true, requestOptions: options),
+            FeedOperation.Put("item", new Item { Price = 10 }, rawCondition: "inventory.unit_price > 0", create: true, requestOptions: options),
             FeedOperation.Update<Item>("item", update => update.Field(item => item.Price, FieldOp.Assign(20)),
-                createIfMissing: true, condition: "inventory.unit_price == 10", requestOptions: options),
-            FeedOperation.Delete<Item>("item", condition: "inventory.unit_price == 20", requestOptions: options)
+                createIfMissing: true, rawCondition: "inventory.unit_price == 10", requestOptions: options),
+            FeedOperation.Delete<Item>("item", rawCondition: "inventory.unit_price == 20", requestOptions: options)
         ];
 
         var result = await harness.Feed.FeedAsync(operations);
@@ -55,7 +78,7 @@ public sealed partial class MixedFeedTests
     public async Task MixedFeed_SnapshotsUpdateFieldsAndBuilder()
     {
         using var harness = new Harness();
-        Dictionary<string, FieldOperation> fields = new() { ["unit_price"] = FieldOp.Assign(10) };
+        var fields = new Dictionary<string, FieldOperation>() { ["unit_price"] = FieldOp.Assign(10) };
         var dictionaryOperation = FeedOperation.Update<Item>("first", fields);
         TypedFieldUpdateBuilder<Item>? captured = null;
         var builderOperation = FeedOperation.Update<Item>("second", builder =>
@@ -72,6 +95,7 @@ public sealed partial class MixedFeedTests
         var values = harness.Requests.Select(request =>
         {
             using var body = JsonDocument.Parse(request.Body!);
+
             return body.RootElement.GetProperty("fields").GetProperty("unit_price").GetProperty("assign").GetInt32();
         }).Order().ToArray();
         Assert.Equal([10, 20], values);
@@ -166,6 +190,7 @@ public sealed partial class MixedFeedTests
         IEnumerable<FeedOperation> Source()
         {
             enumerated = true;
+
             yield return Put("item");
         }
 
@@ -224,6 +249,7 @@ public sealed partial class MixedFeedTests
         var response = new HttpResponseMessage(status) { Content = new StringContent(JsonSerializer.Serialize(new { message })) };
         if (ignoredFields)
             response.Headers.Add("X-Vespa-Ignored-Fields", "true");
+
         return response;
     }
 
@@ -246,6 +272,7 @@ public sealed partial class MixedFeedTests
             _http = new(new CallbackHandler(async (request, token) =>
             {
                 Requests.Enqueue(request);
+
                 return respond is null ? Response() : await respond(request, token);
             }))
             { BaseAddress = new Uri("http://localhost:8080") };
@@ -261,6 +288,7 @@ public sealed partial class MixedFeedTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+
             return await respond(new(request.Method.Method, request.RequestUri!, body), cancellationToken);
         }
     }

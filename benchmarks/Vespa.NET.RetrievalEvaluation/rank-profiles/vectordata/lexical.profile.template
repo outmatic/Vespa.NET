@@ -1,0 +1,3 @@
+rank-profile lexical {
+    first-phase { expression: bm25(text) }
+}

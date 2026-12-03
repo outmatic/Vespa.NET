@@ -12,6 +12,7 @@ internal static class TensorJsonWriter
         if (value == null)
         {
             writer.WriteNullValue();
+
             return;
         }
 
@@ -262,7 +263,7 @@ internal static class TensorJsonWriter
                 catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentNullException)
                 {
                     throw new NotSupportedException(
-                        $"Tensor cell value of type {value?.GetType().ToString() ?? "null"} cannot be serialized as a number.", ex);
+                        $"Tensor cell value of type {value.GetType()} cannot be serialized as a number.", ex);
                 }
                 writer.WriteNumberValue(converted);
                 break;

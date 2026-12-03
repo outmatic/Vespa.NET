@@ -20,8 +20,7 @@ public sealed class VespaAgentStateStore
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Schema);
         if (options.Namespace.Contains(':', StringComparison.Ordinal))
             throw new ArgumentException("A namespace cannot contain ':'.", nameof(options));
-        if (!(char.IsAsciiLetter(options.Schema[0]) || options.Schema[0] == '_') ||
-            options.Schema.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
+        if (!IdentifierSyntax.IsSimple(options.Schema))
             throw new ArgumentException("Schema must be a simple Vespa identifier.", nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxPayloadBytes);
         _client = client;
@@ -41,6 +40,7 @@ public sealed class VespaAgentStateStore
         var revision = fields["revision"].GetString()!;
         ValidateRevision(revision);
         using var payload = JsonDocument.Parse(fields["payload"].GetString()!);
+
         return new(payload.RootElement.Clone(), revision);
     }
 
@@ -56,7 +56,7 @@ public sealed class VespaAgentStateStore
         if (Encoding.UTF8.GetByteCount(json) > _options.MaxPayloadBytes)
             throw new ArgumentException($"The snapshot exceeds {_options.MaxPayloadBytes} UTF-8 bytes. Archive or reduce stored data before writing.", nameof(payload));
         var revision = Guid.NewGuid().ToString("D");
-        Dictionary<string, object> fields = new()
+        var fields = new Dictionary<string, object>()
         {
             ["format_version"] = 1,
             ["scope"] = _options.Scope,
@@ -77,6 +77,7 @@ public sealed class VespaAgentStateStore
             if ((await ReadAsync(key, cancellationToken))?.Revision != revision)
                 throw;
         }
+
         return new(payload.Clone(), revision);
     }
 
@@ -91,7 +92,10 @@ public sealed class VespaAgentStateStore
     private string DocumentKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { _options.Scope, key }))).ToLowerInvariant();
+        var identity = JsonSerializer.SerializeToUtf8Bytes(
+            new[] { _options.Scope, key }, AgentStorageJsonContext.Default.StringArray);
+
+        return Convert.ToHexString(SHA256.HashData(identity)).ToLowerInvariant();
     }
 
     private string Condition(string revision) => $"{_options.Schema}.revision == \"{revision}\"";

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.VectorData;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 public sealed class Article
 {

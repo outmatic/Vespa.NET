@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
 using Vespa.Tests.Helpers;
@@ -15,7 +14,6 @@ public class VisitOperationsTests : IDisposable
 {
     private readonly MockHttpMessageHandler _mockHandler;
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly DocumentOperations _documentOps;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -31,12 +29,12 @@ public class VisitOperationsTests : IDisposable
         {
             BaseAddress = new Uri("http://localhost:8080")
         };
-        _options = new VespaClientOptions
+        var options = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
             DefaultNamespace = "test"
         };
-        _documentOps = new DocumentOperations(_httpClient, _options);
+        _documentOps = new DocumentOperations(_httpClient, options);
     }
 
     public void Dispose() => _httpClient.Dispose();
@@ -425,6 +423,7 @@ public class VisitOperationsTests : IDisposable
         var list = new List<T>();
         await foreach (var item in source)
             list.Add(item);
+
         return list;
     }
 

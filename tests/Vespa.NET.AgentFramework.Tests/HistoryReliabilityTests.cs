@@ -2,9 +2,10 @@
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Vespa.AgentFramework;
 using Xunit;
 
-namespace Vespa.AgentFramework.Tests;
+namespace Vespa.NET.AgentFramework.Tests;
 
 public sealed class HistoryReliabilityTests
 {
@@ -79,9 +80,12 @@ file sealed class EditingReducer(bool mutate) : IChatReducer
     public Task<IEnumerable<ChatMessage>> ReduceAsync(IEnumerable<ChatMessage> messages, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (mutate)
-            messages.First().Contents = [new TextContent("Edited.")];
-        return Task.FromResult(messages);
+        if (!mutate)
+            return Task.FromResult(messages);
+        var edited = messages.ToList();
+        edited[0].Contents = [new TextContent("Edited.")];
+
+        return Task.FromResult<IEnumerable<ChatMessage>>(edited);
     }
 }
 
@@ -93,6 +97,7 @@ file sealed class SuccessfulCallCounter : AIContextProvider
         var state = session.StateBag.GetValue<CounterState>("successful-calls")!;
         state.Count++;
         session.StateBag.SetValue("successful-calls", state);
+
         return ValueTask.CompletedTask;
     }
 }
@@ -113,6 +118,7 @@ file sealed class FailingSecondCallClient : IChatClient
         LastMessages = messages.ToList();
         if (++CallCount > 1)
             throw new InvalidOperationException("Second model call failed.");
+
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
             [new FunctionCallContent("call-1", "file_memory_write", new Dictionary<string, object?>
             {

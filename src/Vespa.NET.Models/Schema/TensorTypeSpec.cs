@@ -39,6 +39,7 @@ public sealed class TensorTypeSpec
     public TensorTypeSpec WithIndexedDimension(string name, int size)
     {
         _dimensions.Add(TensorDimension.Indexed(name, size));
+
         return this;
     }
 
@@ -48,6 +49,7 @@ public sealed class TensorTypeSpec
     public TensorTypeSpec WithMappedDimension(string name)
     {
         _dimensions.Add(TensorDimension.Mapped(name));
+
         return this;
     }
 
@@ -79,6 +81,7 @@ public sealed class TensorTypeSpec
         };
 
         var dimensionsStr = string.Join(",", _dimensions.Select(d => d.ToString()));
+
         return $"tensor<{valueTypeName}>({dimensionsStr})";
     }
 
@@ -96,69 +99,64 @@ public sealed class TensorTypeSpec
         if (!tensorType.StartsWith("tensor", StringComparison.Ordinal))
             throw new FormatException($"Invalid tensor type format: {tensorType} (expected to start with \"tensor\").");
 
-        // Extract the optional value type; "tensor(x{})" implies double
-        var valueType = TensorValueType.Double;
-        var valueTypeStart = tensorType.IndexOf('<') + 1;
-        var valueTypeEnd = tensorType.IndexOf('>');
-        var dimensionsOpen = tensorType.IndexOf('(');
-
-        if (valueTypeStart > 0 && (dimensionsOpen < 0 || valueTypeStart < dimensionsOpen))
-        {
-            if (valueTypeEnd <= valueTypeStart)
-                throw new FormatException($"Invalid tensor type format: {tensorType}");
-
-            var valueTypeStr = tensorType[valueTypeStart..valueTypeEnd];
-            valueType = valueTypeStr switch
-            {
-                "float" => TensorValueType.Float,
-                "double" => TensorValueType.Double,
-                "int8" => TensorValueType.Int8,
-                "bfloat16" => TensorValueType.BFloat16,
-                _ => throw new FormatException($"Unknown tensor value type: {valueTypeStr}")
-            };
-        }
-
-        var spec = new TensorTypeSpec(valueType);
-
-        // Extract dimensions
+        var spec = new TensorTypeSpec(ParseValueType(tensorType));
         var dimensionsStart = tensorType.IndexOf('(') + 1;
         var dimensionsEnd = tensorType.LastIndexOf(')');
         if (dimensionsStart <= 0 || dimensionsEnd <= dimensionsStart)
             throw new FormatException($"Invalid tensor type format: {tensorType}");
 
-        var dimensionsStr = tensorType[dimensionsStart..dimensionsEnd];
-        var dimensionParts = dimensionsStr.Split(',', StringSplitOptions.TrimEntries);
-
-        foreach (var dimStr in dimensionParts)
-        {
-            if (dimStr.Contains('['))
-            {
-                // Indexed dimension: x[384]
-                var nameEnd = dimStr.IndexOf('[');
-                var name = dimStr[..nameEnd];
-                var sizeStr = dimStr[(nameEnd + 1)..^1]; // Remove '[' and ']'
-                if (int.TryParse(sizeStr, out var size))
-                {
-                    spec.WithIndexedDimension(name, size);
-                }
-                else
-                {
-                    throw new FormatException($"Invalid dimension size: {sizeStr}");
-                }
-            }
-            else if (dimStr.Contains('{'))
-            {
-                // Mapped dimension: x{}
-                var nameEnd = dimStr.IndexOf('{');
-                var name = dimStr[..nameEnd];
-                spec.WithMappedDimension(name);
-            }
-            else
-            {
-                throw new FormatException($"Invalid dimension format: {dimStr}");
-            }
-        }
+        var dimensions = tensorType[dimensionsStart..dimensionsEnd];
+        foreach (var dimension in dimensions.Split(',', StringSplitOptions.TrimEntries))
+            ParseDimension(dimension, spec);
 
         return spec;
+    }
+
+    private static TensorValueType ParseValueType(string tensorType)
+    {
+        var valueTypeStart = tensorType.IndexOf('<') + 1;
+        var dimensionsOpen = tensorType.IndexOf('(');
+        if (valueTypeStart == 0 || (dimensionsOpen >= 0 && valueTypeStart >= dimensionsOpen))
+            return TensorValueType.Double;
+
+        var valueTypeEnd = tensorType.IndexOf('>');
+        if (valueTypeEnd <= valueTypeStart)
+            throw new FormatException($"Invalid tensor type format: {tensorType}");
+
+        var valueType = tensorType[valueTypeStart..valueTypeEnd];
+
+        return valueType switch
+        {
+            "float" => TensorValueType.Float,
+            "double" => TensorValueType.Double,
+            "int8" => TensorValueType.Int8,
+            "bfloat16" => TensorValueType.BFloat16,
+            _ => throw new FormatException($"Unknown tensor value type: {valueType}")
+        };
+    }
+
+    private static void ParseDimension(string dimension, TensorTypeSpec spec)
+    {
+        var indexed = dimension.IndexOf('[');
+        if (indexed >= 0)
+        {
+            var sizeText = dimension[(indexed + 1)..^1];
+            if (!int.TryParse(sizeText, out var size))
+                throw new FormatException($"Invalid dimension size: {sizeText}");
+
+            spec.WithIndexedDimension(dimension[..indexed], size);
+
+            return;
+        }
+
+        var mapped = dimension.IndexOf('{');
+        if (mapped >= 0)
+        {
+            spec.WithMappedDimension(dimension[..mapped]);
+
+            return;
+        }
+
+        throw new FormatException($"Invalid dimension format: {dimension}");
     }
 }

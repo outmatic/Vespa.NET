@@ -23,15 +23,16 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         ArgumentNullException.ThrowIfNull(fieldOperations);
 
         // The factory must build a fresh content per chunk: each HttpRequestMessage
         // disposes its content, and the continuation loop sends one request per chunk.
         return ExecuteSelectionOperationAsync(
-            HttpMethod.Put, selection, documentType, @namespace, cluster,
+            HttpMethod.Put, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [],
             requestOptions: requestOptions,
-            contentFactory: () => JsonContent.Create(new { fields = fieldOperations }, options: VespaJsonOptions.Default),
+            contentFactory: () => CreateUpdateContent(fieldOperations),
             cancellationToken);
     }
 
@@ -45,9 +46,10 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
 
         return ExecuteSelectionOperationAsync(
-            HttpMethod.Delete, selection, documentType, @namespace, cluster,
+            HttpMethod.Delete, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [],
             requestOptions: requestOptions,
             contentFactory: null,
@@ -69,7 +71,7 @@ public sealed partial class DocumentOperations
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
 
         return ExecuteSelectionOperationAsync(
-            HttpMethod.Post, selection, documentType, @namespace, cluster,
+            HttpMethod.Post, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [("destinationCluster", destinationCluster)],
             requestOptions: requestOptions,
             contentFactory: null,
@@ -79,15 +81,14 @@ public sealed partial class DocumentOperations
     private async Task<VespaResponse> ExecuteSelectionOperationAsync(
         HttpMethod method,
         string selection,
-        string documentType,
-        string? @namespace,
+        string basePath,
         string? cluster,
         (string Key, string? Value)[] extraParams,
         SelectionRequestOptions? requestOptions,
         Func<HttpContent>? contentFactory,
         CancellationToken cancellationToken)
     {
-        long totalDocumentCount = 0;
+        var totalDocumentCount = 0L;
         var hadIgnoredFields = false;
         SelectionPageResult page;
         string? continuation = null;
@@ -98,7 +99,7 @@ public sealed partial class DocumentOperations
             // Cancellation propagates from the HTTP call/body read — exiting the loop
             // early would falsely report a partially-applied operation as successful.
             page = await ExecuteSelectionChunkAsync(
-                method, selection, documentType, @namespace, cluster,
+                method, selection, basePath, cluster,
                 extraParams, requestOptions, continuation, contentFactory, cancellationToken);
             totalDocumentCount += page.DocumentCount;
             hadIgnoredFields |= page.HadIgnoredFields;
@@ -136,8 +137,7 @@ public sealed partial class DocumentOperations
     private async Task<SelectionPageResult> ExecuteSelectionChunkAsync(
         HttpMethod method,
         string selection,
-        string documentType,
-        string? @namespace,
+        string basePath,
         string? cluster,
         (string Key, string? Value)[] extraParams,
         SelectionRequestOptions? requestOptions,
@@ -155,9 +155,11 @@ public sealed partial class DocumentOperations
         queryParams.AddRange(extraParams);
         queryParams.AddRange(optionParams);
 
-        var url = BuildUrl(DocBasePath(documentType, @namespace), null, [.. queryParams]);
+        var url = BuildUrl(basePath, null, [.. queryParams]);
 
         using var request = new HttpRequestMessage(method, url);
+        request.Version = _httpClient.DefaultRequestVersion;
+        request.VersionPolicy = _httpClient.DefaultVersionPolicy;
         if (contentFactory is not null)
             request.Content = contentFactory();
 
@@ -167,6 +169,7 @@ public sealed partial class DocumentOperations
             throw await VespaErrorResponse.CreateAsync(response, cancellationToken);
 
         var body = await ReadSelectionBodyAsync(response, cancellationToken);
+
         return new SelectionPageResult
         {
             DocumentCount = body.DocumentCount!.Value,
@@ -188,14 +191,15 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
         ArgumentNullException.ThrowIfNull(fieldOperations);
 
         return ExecuteSelectionChunkAsync(
-            HttpMethod.Put, selection, documentType, @namespace, cluster,
+            HttpMethod.Put, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [],
             requestOptions: requestOptions,
             continuation: continuation,
-            contentFactory: () => JsonContent.Create(new { fields = fieldOperations }, options: VespaJsonOptions.Default),
+            contentFactory: () => CreateUpdateContent(fieldOperations),
             cancellationToken);
     }
 
@@ -210,9 +214,10 @@ public sealed partial class DocumentOperations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(documentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
 
         return ExecuteSelectionChunkAsync(
-            HttpMethod.Delete, selection, documentType, @namespace, cluster,
+            HttpMethod.Delete, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [],
             requestOptions: requestOptions,
             continuation: continuation,
@@ -236,12 +241,86 @@ public sealed partial class DocumentOperations
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
 
         return ExecuteSelectionChunkAsync(
-            HttpMethod.Post, selection, documentType, @namespace, cluster,
+            HttpMethod.Post, selection, SelectionBasePath(documentType, @namespace, requestOptions), cluster,
             extraParams: [("destinationCluster", destinationCluster)],
             requestOptions: requestOptions,
             continuation: continuation,
             contentFactory: null,
             cancellationToken);
+    }
+
+    public Task<VespaResponse> DeleteAllBySelectionAsync(
+        string selection,
+        string cluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRootSelection(selection, cluster, requestOptions);
+
+        return ExecuteSelectionOperationAsync(
+            HttpMethod.Delete, selection, $"{VespaPaths.DocV1}/", cluster,
+            extraParams: [], requestOptions, contentFactory: null, cancellationToken);
+    }
+
+    public Task<SelectionPageResult> DeleteAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRootSelection(selection, cluster, requestOptions);
+
+        return ExecuteSelectionChunkAsync(
+            HttpMethod.Delete, selection, $"{VespaPaths.DocV1}/", cluster,
+            extraParams: [], requestOptions, continuation, contentFactory: null, cancellationToken);
+    }
+
+    public Task<VespaResponse> CopyAllBySelectionAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRootSelection(selection, cluster, requestOptions);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
+
+        return ExecuteSelectionOperationAsync(
+            HttpMethod.Post, selection, $"{VespaPaths.DocV1}/", cluster,
+            extraParams: [("destinationCluster", destinationCluster)], requestOptions, contentFactory: null, cancellationToken);
+    }
+
+    public Task<SelectionPageResult> CopyAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRootSelection(selection, cluster, requestOptions);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationCluster);
+
+        return ExecuteSelectionChunkAsync(
+            HttpMethod.Post, selection, $"{VespaPaths.DocV1}/", cluster,
+            extraParams: [("destinationCluster", destinationCluster)], requestOptions, continuation, contentFactory: null, cancellationToken);
+    }
+
+    private string SelectionBasePath(string documentType, string? @namespace, SelectionRequestOptions? requestOptions)
+    {
+        if (requestOptions?.Group is { } group && string.IsNullOrWhiteSpace(group))
+            throw new ArgumentException("Group must not be blank.", nameof(requestOptions));
+
+        return DocumentCollectionPath(documentType, @namespace, requestOptions?.Group, requestOptions?.Number, nameof(requestOptions));
+    }
+
+    private static void ValidateRootSelection(string selection, string cluster, SelectionRequestOptions? requestOptions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(selection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
+        if (requestOptions is { Group: not null } or { Number: not null })
+            throw new ArgumentException("Group and Number require a document type path.", nameof(requestOptions));
     }
 
     private static async Task<SelectionResponseBody> ReadSelectionBodyAsync(
@@ -250,7 +329,7 @@ public sealed partial class DocumentOperations
         SelectionResponseBody? body;
         try
         {
-            body = await response.Content.ReadFromJsonAsync<SelectionResponseBody>(VespaJsonOptions.Default, cancellationToken);
+            body = await response.Content.ReadFromJsonAsync(VespaProtocolJsonContext.Default.SelectionResponseBody, cancellationToken);
         }
         catch (Exception ex) when (ex is JsonException or IOException or HttpRequestException)
         {
@@ -264,9 +343,9 @@ public sealed partial class DocumentOperations
 
         return body;
     }
-
-    private sealed record SelectionResponseBody(
-        [property: JsonPropertyName("documentCount")] long? DocumentCount,
-        [property: JsonPropertyName("continuation")] string? Continuation,
-        [property: JsonPropertyName("message")] string? Message);
 }
+
+internal sealed record SelectionResponseBody(
+    [property: JsonPropertyName("documentCount")] long? DocumentCount,
+    [property: JsonPropertyName("continuation")] string? Continuation,
+    [property: JsonPropertyName("message")] string? Message);

@@ -6,7 +6,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationApplication.cs" Link="EvaluationApplication.cs" />
     <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationCorpus.cs" Link="EvaluationCorpus.cs" />
+    <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationOptions.cs" Link="EvaluationOptions.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="xunit" />
@@ -15,5 +17,7 @@
     <ProjectReference Include="../../samples/Vespa.NET.AgentFramework/Vespa.NET.AgentFramework.csproj" />
     <ProjectReference Include="../../src/Vespa.NET.Testcontainers/Vespa.NET.Testcontainers.csproj" />
     <None Include="../../samples/Vespa.NET.AgentFramework/app/**/*" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/RankProfiles/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../../benchmarks/Vespa.NET.RetrievalEvaluation/rank-profiles/RankProfiles.props" />
 </Project>

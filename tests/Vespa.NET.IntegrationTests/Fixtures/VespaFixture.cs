@@ -1,4 +1,3 @@
-using Vespa;
 using Vespa.Models.Attributes;
 using Vespa.Models.Schema;
 using Vespa.Models.Tensors;
@@ -16,6 +15,9 @@ public sealed class VespaFixture : IAsyncLifetime
 {
     public static bool IntegrationEnabled =>
         Environment.GetEnvironmentVariable("VESPA_INTEGRATION_TESTS") == "1";
+
+    internal static string Image =>
+        Environment.GetEnvironmentVariable("VESPA_INTEGRATION_IMAGE") ?? VespaContainer.DefaultImage;
 
     /// <summary>
     /// Every document type in the deployed application package. Tests that redeploy
@@ -36,17 +38,31 @@ public sealed class VespaFixture : IAsyncLifetime
     private VespaContainer? _vespa;
     private HttpClient? _http;
 
-    public VespaClient Client { get; private set; } = null!;
+    private VespaClient? _client;
+
+    public VespaClient Client => _client ?? throw new InvalidOperationException("The Vespa fixture has not been initialized.");
 
     public async Task InitializeAsync()
     {
-        if (!IntegrationEnabled) return;
+        var expectedVersion = Environment.GetEnvironmentVariable("VESPA_EXPECTED_VERSION");
+        if (!IntegrationEnabled)
+        {
+            Assert.True(expectedVersion is null, "VESPA_EXPECTED_VERSION requires VESPA_INTEGRATION_TESTS=1.");
 
-        var explicitEndpoint = Environment.GetEnvironmentVariable("VESPA_ENDPOINT");
+            return;
+        }
 
+        await InitializeAsync(Environment.GetEnvironmentVariable("VESPA_ENDPOINT"),
+            Environment.GetEnvironmentVariable("VESPA_CONFIG_ENDPOINT"));
+        if (expectedVersion is not null)
+            Assert.Equal(expectedVersion, await Client.GetVersionAsync());
+    }
+
+    internal async Task InitializeAsync(string? explicitEndpoint, string? explicitConfigEndpoint)
+    {
         if (explicitEndpoint is not null)
         {
-            var configEndpoint = Environment.GetEnvironmentVariable("VESPA_CONFIG_ENDPOINT")
+            var configEndpoint = explicitConfigEndpoint
                 ?? new UriBuilder(explicitEndpoint) { Port = 19071 }.Uri.ToString();
 
             var options = new VespaClientOptions
@@ -57,14 +73,14 @@ public sealed class VespaFixture : IAsyncLifetime
                 EnableRetry = false
             };
             var handler = VespaServiceCollectionExtensions.BuildSocketsHttpHandler(options);
-            _http = new HttpClient(handler, disposeHandler: true) { BaseAddress = new Uri(explicitEndpoint) };
-            Client = new VespaClient(_http, options);
+            _http = new HttpClient(handler, disposeHandler: true);
+            _client = new VespaClient(_http, options);
         }
         else
         {
-            _vespa = new VespaContainer();
+            _vespa = new VespaContainer(Image);
             await _vespa.StartAsync();
-            (Client, _http) = _vespa.CreateClientWithHttp("test");
+            (_client, _http) = _vespa.CreateClientWithHttp("test");
         }
 
         // One application package with every document type — a single deploy validates
@@ -76,9 +92,23 @@ public sealed class VespaFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        _http?.Dispose();
-        if (_vespa is not null)
-            await _vespa.DisposeAsync();
+        try
+        {
+            if (_client is not null)
+                await _client.DisposeAsync();
+        }
+        finally
+        {
+            try
+            {
+                _http?.Dispose();
+            }
+            finally
+            {
+                if (_vespa is not null)
+                    await _vespa.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>The Vespa endpoint URL (for container-level assertions).</summary>
@@ -133,6 +163,9 @@ public sealed record TestProduct
     [VespaField(Name = "price", IndexingMode = IndexingMode.AttributeSummary)]
     public double Price { get; init; }
 
+    [VespaField(Name = "single_value", IndexingMode = IndexingMode.Summary)]
+    public float? SingleValue { get; init; }
+
     [VespaField(Name = "category", IndexingMode = IndexingMode.IndexAttributeSummary)]
     public string Category { get; init; } = "";
 
@@ -142,7 +175,7 @@ public sealed record TestProduct
     [VespaField(Name = "in_stock", IndexingMode = IndexingMode.AttributeSummary)]
     public bool InStock { get; init; } = true;
 
-    [VespaField(Name = "quantity", IndexingMode = IndexingMode.AttributeSummary)]
+    [VespaField(Name = "quantity", IndexingMode = IndexingMode.AttributeSummary, FastSearch = true)]
     public int Quantity { get; init; }
 
     [VespaField(Name = "tag", IndexingMode = IndexingMode.AttributeSummary)]
@@ -171,6 +204,11 @@ public sealed record TestProduct
     [VespaTensor("tensor<double>(x[3])", IncludeInSummary = true,
         IndexType = TensorIndexType.None, DistanceMetric = DistanceMetric.None)]
     public VespaTensor? DenseDouble { get; init; }
+
+    [VespaField(Name = "block_scores")]
+    [VespaTensor("tensor<float>(cat{},x[2])", IncludeInSummary = true,
+        IndexType = TensorIndexType.None, DistanceMetric = DistanceMetric.None)]
+    public VespaTensor? BlockScores { get; init; }
 
     /// <summary>Mixed tensor with two mapped dimensions — exercises the blocks form.</summary>
     [VespaField(Name = "block_weights")]

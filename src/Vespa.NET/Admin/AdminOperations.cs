@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using Vespa.Models;
 using Vespa.Models.Schema;
+using Vespa.Schema;
 
 namespace Vespa.Admin;
 
@@ -58,9 +60,11 @@ public sealed partial class AdminOperations(
             LogDeployed(logger);
     }
 
+    [RequiresUnreferencedCode(VespaSchemaBuilder.RuntimeTypesRequireReflection)]
     public Task DeploySchemaAsync<T>(ApplicationPackageOptions? options = null, string? tenant = null, CancellationToken cancellationToken = default) where T : class =>
         DeployViaTemporaryFileAsync(fs => VespaSchemaBuilder.GenerateApplicationPackage<T>(fs, options), tenant, cancellationToken);
 
+    [RequiresUnreferencedCode(VespaSchemaBuilder.RuntimeTypesRequireReflection)]
     public Task DeploySchemaAsync(IEnumerable<Type> documentTypes, ApplicationPackageOptions? options = null, string? tenant = null, CancellationToken cancellationToken = default) =>
         DeployViaTemporaryFileAsync(fs => VespaSchemaBuilder.GenerateApplicationPackage(fs, documentTypes, options), tenant, cancellationToken);
 
@@ -72,7 +76,7 @@ public sealed partial class AdminOperations(
             await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920))
                 generatePackage(fs);
 
-            await using var readFs = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920);
+            await using var readFs = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
             await DeployAsync(readFs, tenant, cancellationToken);
         }
         finally
@@ -95,8 +99,8 @@ public sealed partial class AdminOperations(
             if (!response.IsSuccessStatusCode)
                 return null;
 
-            return await response.Content.ReadFromJsonAsync<VespaApplicationStatus>(
-                VespaJsonOptions.Default, cancellationToken);
+            return await response.Content.ReadFromJsonAsync(
+                VespaProtocolJsonContext.Default.VespaApplicationStatus, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -106,6 +110,7 @@ public sealed partial class AdminOperations(
         {
             if (logger is not null)
                 LogStatusFailed(logger, ex);
+
             return null;
         }
     }

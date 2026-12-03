@@ -1,6 +1,7 @@
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 // Built in a single reflection pass by SchemaModelBuilder and rendered by
 // SchemaEmitter. All validation happens while building the model.
@@ -23,22 +24,28 @@ internal enum FieldShape
 
 internal sealed record SchemaStructModel(string Name, IReadOnlyList<(string Name, string VespaType)> Fields);
 
-internal sealed record RankFunctionModel(string Signature, string Expression);
-
 internal sealed class RankProfileModel
 {
     public required string Name { get; init; }
     public string? Inherits { get; init; }
     public string? FirstPhase { get; init; }
+    public double? FirstPhaseRankScoreDropLimit { get; init; }
     public string? SecondPhase { get; init; }
+    public double? SecondPhaseRankScoreDropLimit { get; init; }
     public int SecondPhaseRerankCount { get; init; }
+    public int SecondPhaseTotalRerankCount { get; init; }
     public string? GlobalPhase { get; init; }
+    public double? GlobalPhaseRankScoreDropLimit { get; init; }
     public int GlobalPhaseRerankCount { get; init; }
     public string? MatchFeatures { get; init; }
     public string? SummaryFeatures { get; init; }
+    public RankMatchPhase? MatchPhase { get; init; }
+    public RankKeepCount? KeepRankCount { get; init; }
+    public RankWeakAnd? WeakAnd { get; init; }
     public string? DiversityAttribute { get; init; }
     public int DiversityMinGroups { get; init; }
     public List<RankFunctionModel> Functions { get; } = [];
+    public IReadOnlyList<RankQueryInput> QueryInputs { get; init; } = [];
     public bool EmitInputs { get; set; }
 }
 
@@ -51,6 +58,7 @@ internal sealed class SchemaFieldModel
     public string? Stemming { get; init; }
     public bool Bolding { get; init; }
     public bool FastSearch { get; init; }
+    public bool EnableBm25 { get; init; }
     public string? Normalizing { get; init; }
     public string? Rank { get; init; }
     public string? RankTypeName { get; init; }
@@ -80,6 +88,6 @@ internal sealed class SchemaModel
     public required IReadOnlyList<VespaConstantAttribute> Constants { get; init; }
     public required IReadOnlyList<VespaOnnxModelAttribute> OnnxModels { get; init; }
     public required IReadOnlyList<VespaFieldSetAttribute> FieldSets { get; init; }
-    public required IReadOnlyList<VespaDocumentSummaryAttribute> DocumentSummaries { get; init; }
+    public required IReadOnlyList<DocumentSummaryDefinition> DocumentSummaries { get; init; }
     public required IReadOnlyList<RankProfileModel> RankProfiles { get; init; }
 }

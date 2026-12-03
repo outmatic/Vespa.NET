@@ -79,6 +79,7 @@ internal sealed class TypedGroupingProjection<T> where T : class
 
         list = new(source.Label, [.. source.Groups.Select(Group)]);
         _lists.Add(source, list);
+
         return list;
     }
 
@@ -94,6 +95,7 @@ internal sealed class TypedGroupingProjection<T> where T : class
             RawAggregations = source.RawAggregations
         };
         _groups.Add(source, group);
+
         return group;
     }
 }

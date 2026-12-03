@@ -50,6 +50,7 @@ public sealed class VespaMetricsHandler : DelegatingHandler
         {
             tags.Add("error.type", "cancelled");
             VespaClientMetrics.RequestsTotal.Add(1, tags);
+
             throw;
         }
         catch (Exception ex)
@@ -57,6 +58,7 @@ public sealed class VespaMetricsHandler : DelegatingHandler
             tags.Add("error.type", ex.GetType().Name);
             VespaClientMetrics.RequestsTotal.Add(1, tags);
             VespaClientMetrics.RequestErrors.Add(1, tags);
+
             throw;
         }
         finally

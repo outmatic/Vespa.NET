@@ -2,9 +2,10 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class NativeMemoryProviderTests
 {
@@ -96,6 +97,7 @@ public sealed class NativeMemoryProviderTests
             List<TextSearchProvider.TextSearchResult> results = [];
             await foreach (var hit in collection.SearchAsync(query, 1, cancellationToken: ct))
                 results.Add(new() { Text = hit.Record.Title, SourceName = hit.Record.Id });
+
             return results;
         });
         using var model = new NativeContextChatClient();
@@ -139,6 +141,7 @@ public sealed class NativeMemoryProviderTests
             List<TextSearchProvider.TextSearchResult> results = [];
             await foreach (var hit in collection.SearchAsync(query, 1, cancellationToken: ct))
                 results.Add(new() { Text = hit.Record.Title, SourceName = hit.Record.Id });
+
             return results;
         }, new()
         {
@@ -164,6 +167,7 @@ internal sealed class NativeContextChatClient : IChatClient
         cancellationToken.ThrowIfCancellationRequested();
         Calls++;
         LastInput = string.Join("\n", messages.Select(m => m.Text));
+
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Acknowledged.")));
     }
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
@@ -183,6 +187,7 @@ file sealed class NativeHistoryBackend
         {
             var key = Uri.UnescapeDataString(request.RequestUri.AbsolutePath.Split("/docid/", 2)[1]);
             Records[key] = document.RootElement.GetProperty("fields").Clone();
+
             return TestHarness.Json("{}");
         }
         var query = document.RootElement.GetProperty("yql").GetString()!;
@@ -203,6 +208,7 @@ file sealed class NativeHistoryBackend
                         ["matchfeatures"] = new Dictionary<string, double> { ["distance(field,ContentEmbedding)"] = 0 }
                     }).ToDictionary(p => p.Key, p => p.Value)
             }).ToArray();
+
         return TestHarness.Json(JsonSerializer.Serialize(new { root = new { children = rows } }));
     }
 }

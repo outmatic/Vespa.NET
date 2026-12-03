@@ -17,6 +17,7 @@ public static class GroupingAgg
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
         YqlIdentifier.Validate(label, nameof(label));
+
         return $"{expression} as({label})";
     }
 
@@ -51,6 +52,7 @@ public static class GroupingAgg
                 throw new ArgumentOutOfRangeException(nameof(quantiles), q, "Quantile values must be between 0 and 1 inclusive.");
 
         var list = string.Join(", ", quantiles.Select(q => q.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
         return $"quantiles([{list}], {field})";
     }
 
@@ -151,6 +153,7 @@ public static class GroupingAgg
     public static string StrCat(params string[] expressions)
     {
         ArgumentOutOfRangeException.ThrowIfZero(expressions.Length, nameof(expressions));
+
         return $"strcat({string.Join(", ", expressions)})";
     }
 
@@ -183,6 +186,7 @@ public static class GroupingAgg
     public static string At(string attributeName, int index)
     {
         YqlIdentifier.Validate(attributeName, nameof(attributeName));
+
         return $"{attributeName}.at({index})";
     }
 
@@ -193,6 +197,7 @@ public static class GroupingAgg
     public static string InterpolatedLookup(string attributeName, string lookupExpression)
     {
         YqlIdentifier.Validate(attributeName, nameof(attributeName));
+
         return $"interpolatedlookup({attributeName}, {lookupExpression})";
     }
 
@@ -208,6 +213,7 @@ public static class GroupingAgg
     {
         YqlIdentifier.Validate(attributeName, nameof(attributeName));
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+
         return $"geo_distance(attribute({attributeName}), {latitude.ToString(inv)}, {longitude.ToString(inv)}).{(miles ? "miles" : "km")}";
     }
 

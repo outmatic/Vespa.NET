@@ -13,6 +13,7 @@ internal static class FeedEnumerableExtensions
         foreach (var item in source)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             yield return item;
         }
     }

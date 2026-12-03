@@ -13,12 +13,10 @@ public class YqlBuilderBenchmarks
     // ── Model ─────────────────────────────────────────────────────────────────
 
     [VespaDocument("product", Namespace = "shop")]
-    private sealed record Product
-    {
-        [VespaField(Name = "product_name")] public string Name { get; init; } = "";
-        [VespaField(Name = "price")] public decimal Price { get; init; }
-        public string Category { get; init; } = "";
-    }
+    private sealed record Product(
+        [property: VespaField(Name = "product_name")] string Name,
+        [property: VespaField(Name = "price")] decimal Price,
+        string Category);
 
     // ── Simple queries ────────────────────────────────────────────────────────
 
@@ -67,9 +65,9 @@ public class YqlBuilderBenchmarks
             .Where(w => w
                 .Field(p => p.Price).GreaterThan(10)
                 .And(a => a
-                    .Field("category").Contains("electronics")
-                    .Or(o => o.Field("category").Contains("computers"))))
-            .OrderBy("price")
+                    .Field(p => p.Category).Contains("electronics")
+                    .Or(o => o.Field(p => p.Category).Contains("computers"))))
+            .OrderBy(p => p.Price)
             .Limit(20)
             .Build();
 

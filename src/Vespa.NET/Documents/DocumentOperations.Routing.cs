@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Vespa.Models;
 
@@ -9,14 +10,32 @@ public sealed partial class DocumentOperations
         @namespace ?? _options.DefaultNamespace;
 
     /// <summary>
-    /// Escaped <c>/document/v1/{namespace}/{documentType}</c> prefix. Both segments are
-    /// escaped so user-supplied values cannot inject path segments (<c>../</c>, <c>/</c>).
+    /// Validated and escaped <c>/document/v1/{namespace}/{documentType}</c> prefix.
+    /// The document type must be an identifier; the namespace is escaped as a path segment.
     /// </summary>
-    private static string DocTypePrefix(string documentType, string ns) =>
-        $"{VespaPaths.DocV1}/{Uri.EscapeDataString(ns)}/{Uri.EscapeDataString(documentType)}";
+    private static string DocTypePrefix(string documentType, string ns)
+    {
+        VespaIdentifier.ValidateDocumentType(documentType);
+
+        return $"{VespaPaths.DocV1}/{Uri.EscapeDataString(ns)}/{Uri.EscapeDataString(documentType)}";
+    }
 
     private string DocBasePath(string documentType, string? @namespace) =>
         $"{DocTypePrefix(documentType, ResolveNamespace(@namespace))}/docid/";
+
+    private string DocumentCollectionPath(
+        string documentType, string? @namespace, string? group, long? number, string optionsParameter)
+    {
+        if (group is null && number is null)
+            return DocBasePath(documentType, @namespace);
+        if (group is not null && number is not null)
+            throw new ArgumentException("Group and Number are mutually exclusive.", optionsParameter);
+        var prefix = DocTypePrefix(documentType, ResolveNamespace(@namespace));
+
+        return group is not null
+            ? $"{prefix}/group/{Uri.EscapeDataString(group)}"
+            : $"{prefix}/number/{FormatDocumentNumber(number!.Value, optionsParameter)}";
+    }
 
     /// <summary>
     /// Builds the URL for a by-document-ID operation. Full Vespa IDs
@@ -24,7 +43,7 @@ public sealed partial class DocumentOperations
     /// selectors route to the <c>group/…</c>/<c>number/…</c> path levels, and a namespace
     /// or document type differing from the operation's target throws
     /// <see cref="ArgumentException"/> instead of silently re-targeting another document.
-    /// Bare IDs pass through unchanged.
+    /// Bare IDs pass through unchanged. Malformed full IDs are rejected.
     /// </summary>
     private (string Namespace, string Url) BuildDocIdUrl(
         string documentType,
@@ -51,14 +70,26 @@ public sealed partial class DocumentOperations
             path = parts switch
             {
                 { Group: not null } => $"{prefix}/group/{Uri.EscapeDataString(parts.Group)}/{Uri.EscapeDataString(parts.UserSpecified)}",
-                { Number: not null } => $"{prefix}/number/{parts.Number}/{Uri.EscapeDataString(parts.UserSpecified)}",
+                { Number: { } number } => $"{prefix}/number/{number.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(parts.UserSpecified)}",
                 _ => $"{prefix}/docid/{Uri.EscapeDataString(parts.UserSpecified)}"
             };
         }
         else
-            path = $"{prefix}/docid/{Uri.EscapeDataString(VespaDocumentId.GetUserSpecified(documentId))}";
+        {
+            if (VespaDocumentId.GetUserSpecified(documentId) != documentId)
+                throw new ArgumentException($"'{documentId}' is not a valid full Vespa document ID.", nameof(documentId));
+
+            path = $"{prefix}/docid/{Uri.EscapeDataString(documentId)}";
+        }
 
         return (ns, BuildUrl(path, requestOptions, extraParams));
+    }
+
+    private static string FormatDocumentNumber(long number, string parameterName = "number")
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(number, parameterName);
+
+        return number.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string BuildUrl(string basePath, DocumentRequestOptions? requestOptions, params (string Key, string? Value)[] queryParams)

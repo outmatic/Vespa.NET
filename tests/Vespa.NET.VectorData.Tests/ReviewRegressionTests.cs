@@ -4,9 +4,10 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using Vespa.Models;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class ReviewRegressionTests
 {
@@ -76,6 +77,7 @@ public sealed class ReviewRegressionTests
         {
             var response = TestHarness.Json("{}");
             response.Headers.Add("X-Vespa-Ignored-Fields", "true");
+
             return response;
         });
         var error = await Assert.ThrowsAsync<VespaVectorUpsertException>(() => harness.Collection.UpsertAsync(
@@ -199,7 +201,7 @@ public sealed class ReviewRegressionTests
         [
             a => (byte)a.Priority == 1,
             a => checked((byte)a.Priority) == 1,
-            a => (float)a.Priority == 16777216f,
+            a => a.Priority == 16777216f,
             a => a.Priority == (int)minimum
         ];
         foreach (var filter in filters)
@@ -214,7 +216,7 @@ public sealed class ReviewRegressionTests
         using var harness = new TestHarness((_, _) => TestHarness.Json("{\"root\":{\"children\":[]}}"));
         var threshold = 0.1f;
         var collection = harness.Store.GetCollection<string, ArrayRecord>("article");
-        await collection.SearchAsync(new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Ratio == (double)threshold }).Collect();
+        await collection.SearchAsync(new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Ratio == threshold }).Collect();
         using var json = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body!);
         Assert.Contains("ratio = 0.10000000149011612", json.RootElement.GetProperty("yql").GetString());
     }
@@ -294,7 +296,7 @@ public sealed class NullableRecord
 {
     [VectorStoreKey]
     public string Id { get; set; } = "";
-    [VectorStoreData(StorageName = "count")]
+    [VectorStoreData(StorageName = "count", IsIndexed = true)]
     public int? Count { get; set; }
     [VectorStoreData(StorageName = "enabled")]
     public bool? Enabled { get; set; }

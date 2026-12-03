@@ -1,9 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class ReadContractTests
 {
@@ -86,7 +87,9 @@ public sealed class ReadContractTests
         await Assert.ThrowsAsync<VectorStoreException>(() => missing.Store.GetCollection<string, RequiredRecord>("article").GetAsync("a"));
         await Assert.ThrowsAsync<ArgumentException>(() => collection.UpsertAsync(new RequiredRecord
         {
-            Id = "a", Title = null!, Embedding = new float[] { 1, 0, 0 }
+            Id = "a",
+            Title = null!,
+            Embedding = new float[] { 1, 0, 0 }
         }));
     }
 

@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class FilterFeatureTests
 {
@@ -19,7 +19,7 @@ public sealed class FilterFeatureTests
         Assert.Contains($"category contains ({{stem:false,normalizeCase:false,accentDrop:false}}{JsonSerializer.Serialize(allowed[1])})", yql);
         Assert.Contains(" or ", yql);
         Assert.DoesNotContain("category in", yql);
-        Assert.Equal(1, yql.Split(JsonSerializer.Serialize("Engineering"), StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, yql.Split(JsonSerializer.Serialize("Engineering")).Length - 1);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class FilterFeatureTests
         long[] allowed = [1, (long)int.MaxValue + 1];
         Assert.Contains("number in (1L, 2147483648L)", await Translate(r => allowed.Contains(r.Number)));
         await AssertRejected(r => new[] { 1, 2 }.Contains((int)r.LongNumber));
-        await AssertRejected(r => new[] { 1f, 2f }.Contains((float)r.Number));
+        await AssertRejected(r => new[] { 1f, 2f }.Contains(r.Number));
     }
 
     [Fact]
@@ -126,6 +126,7 @@ public sealed class FilterFeatureTests
         IEnumerable<int> Values()
         {
             executed = true;
+
             yield return 1;
         }
         var values = Values();
@@ -161,6 +162,7 @@ public sealed class FilterFeatureTests
     {
         using var harness = EmptyHarness();
         await harness.Store.GetCollection<string, FilterRecord>("article").GetAsync(filter, 1).Collect();
+
         return Query(harness);
     }
 
@@ -177,6 +179,7 @@ public sealed class FilterFeatureTests
     private static string Query(TestHarness harness)
     {
         using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body!);
+
         return body.RootElement.GetProperty("yql").GetString()!;
     }
 
@@ -203,6 +206,7 @@ public sealed class FilterFeatureTests
             get
             {
                 Reads++;
+
                 return [1, 2];
             }
         }

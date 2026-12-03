@@ -4,7 +4,8 @@ using System.Text;
 namespace Vespa.Query;
 
 /// <summary>
-/// Fluent builder for a Vespa grouping expression appended to YQL with the pipe operator.
+/// Fluent builder for a Vespa grouping expression. Use it in a YQL pipe
+/// or assign the built expression to <c>VespaSearchRequest.Select</c>.
 /// <para>
 /// Example:
 /// <code>
@@ -42,6 +43,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Group(string field)
     {
         _groupField = field;
+
         return this;
     }
 
@@ -59,6 +61,7 @@ public sealed class GroupingBuilder
     {
         YqlIdentifier.Validate(field, nameof(field));
         _groupField = $"fixedwidth({field}, {width.ToString(CultureInfo.InvariantCulture)})";
+
         return this;
     }
 
@@ -101,7 +104,7 @@ public sealed class GroupingBuilder
     /// .GroupByBuckets("price",
     ///     GroupingBucket.Numeric(null, 100),          // bucket[-inf,100)
     ///     GroupingBucket.Numeric(100, 500, toInclusive: true),
-    ///     GroupingBucket.Numeric(500, null))          // bucket[500,inf)
+    ///     GroupingBucket.Numeric(500, null, fromInclusive: false)) // bucket&lt;500,inf)
     /// </code>
     /// </example>
     public GroupingBuilder GroupByBuckets(string field, params GroupingBucket[] buckets)
@@ -112,6 +115,7 @@ public sealed class GroupingBuilder
 
         var parts = string.Join(", ", buckets.Select(b => b.Build()));
         _groupField = $"predefined({field}, {parts})";
+
         return this;
     }
 
@@ -120,19 +124,20 @@ public sealed class GroupingBuilder
     {
         _max = n;
         _maxInf = false;
+
         return this;
     }
 
     /// <summary>
     /// <c>max(inf)</c> — return all groups (no group-count cap).
-    /// Vespa rejects unbounded group counts while <c>grouping.globalMaxGroups</c> is
-    /// enabled — disable it per query via
-    /// <c>VespaSearchRequest.GroupingGlobalMaxGroups = -1</c>.
+    /// Use a deployed query profile with <c>grouping.globalMaxGroups</c> set to <c>-1</c>
+    /// when the application needs unbounded grouping.
     /// </summary>
     public GroupingBuilder MaxAll()
     {
         _maxInf = true;
         _max = null;
+
         return this;
     }
 
@@ -140,6 +145,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Precision(int n)
     {
         _precision = n;
+
         return this;
     }
 
@@ -150,6 +156,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder OrderByDescending(string expr)
     {
         _orderKeys.Add($"-{expr}");
+
         return this;
     }
 
@@ -160,6 +167,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder OrderByAscending(string expr)
     {
         _orderKeys.Add($"+{expr}");
+
         return this;
     }
 
@@ -172,6 +180,7 @@ public sealed class GroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(filter);
         _filters.Add(("filter", filter));
+
         return this;
     }
 
@@ -183,6 +192,7 @@ public sealed class GroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(filter);
         _filters.Add(("keep", filter));
+
         return this;
     }
 
@@ -193,6 +203,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder Alias(string name, string expression)
     {
         _aliases.Add((name, expression));
+
         return this;
     }
 
@@ -204,6 +215,7 @@ public sealed class GroupingBuilder
     public GroupingBuilder As(string label)
     {
         _label = YqlIdentifier.Validate(label, nameof(label));
+
         return this;
     }
 
@@ -217,6 +229,7 @@ public sealed class GroupingBuilder
         var each = new EachGroupingBuilder();
         configure(each);
         _eaches.Add(each);
+
         return this;
     }
 
@@ -248,6 +261,7 @@ public sealed class GroupingBuilder
         sb.Append(')');
         if (_label is not null)
             sb.Append(" as(").Append(_label).Append(')');
+
         return sb.ToString();
     }
 
@@ -268,6 +282,7 @@ public sealed class EachGroupingBuilder
     public EachGroupingBuilder Output(params string[] expressions)
     {
         _outputs.AddRange(expressions);
+
         return this;
     }
 
@@ -285,6 +300,7 @@ public sealed class EachGroupingBuilder
         var summary = summaryClass is null ? "summary()" : $"summary({summaryClass})";
         var prefix = maxHits.HasValue ? $"max({maxHits.Value}) " : "";
         _summary = $"{prefix}each(output({summary}))";
+
         return this;
     }
 
@@ -297,6 +313,7 @@ public sealed class EachGroupingBuilder
     {
         ArgumentNullException.ThrowIfNull(nested);
         _subGroups.Add(nested);
+
         return this;
     }
 
@@ -307,6 +324,7 @@ public sealed class EachGroupingBuilder
     public EachGroupingBuilder As(string label)
     {
         _label = YqlIdentifier.Validate(label, nameof(label));
+
         return this;
     }
 
@@ -326,6 +344,7 @@ public sealed class EachGroupingBuilder
         sb.Append(')');
         if (_label is not null)
             sb.Append(" as(").Append(_label).Append(')');
+
         return sb.ToString();
     }
 }
@@ -333,7 +352,7 @@ public sealed class EachGroupingBuilder
 /// <summary>
 /// A single bucket for <c>predefined(...)</c> grouping, with control over bound
 /// inclusivity and infinite endpoints
-/// (grammar: <c>bucket[from,to)</c>, <c>bucket(from,to]</c>, <c>-inf</c>/<c>inf</c>).
+/// (grammar: <c>bucket[from,to)</c>, <c>bucket&lt;from,to]</c>, <c>-inf</c>/<c>inf</c>).
 /// </summary>
 public sealed class GroupingBucket
 {
@@ -358,6 +377,7 @@ public sealed class GroupingBucket
     public static GroupingBucket Numeric(double? from, double? to, bool fromInclusive = true, bool toInclusive = false)
     {
         var inv = CultureInfo.InvariantCulture;
+
         return new GroupingBucket(
             from?.ToString(inv) ?? "-inf",
             to?.ToString(inv) ?? "inf",
@@ -370,12 +390,11 @@ public sealed class GroupingBucket
     /// </summary>
     public static GroupingBucket Text(string? from, string? to, bool fromInclusive = true, bool toInclusive = false)
         => new(
-            from is null ? "-inf" : $"\"{Escape(from)}\"",
-            to is null ? "inf" : $"\"{Escape(to)}\"",
+            from is null ? "-inf" : $"\"{QuotedQueryString.EscapeContent(from)}\"",
+            to is null ? "inf" : $"\"{QuotedQueryString.EscapeContent(to)}\"",
             fromInclusive, toInclusive);
 
     internal string Build() =>
-        $"bucket{(_fromInclusive ? '[' : '(')}{_from},{_to}{(_toInclusive ? ']' : ')')}";
+        $"bucket{(_fromInclusive ? '[' : '<')}{_from},{_to}{(_toInclusive ? ']' : ')')}";
 
-    private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 }

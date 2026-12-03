@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class DynamicCollectionTests
 {
@@ -98,6 +99,7 @@ public sealed class DynamicCollectionTests
         var values = harness.Handler.Requests.Select(request =>
         {
             using var body = JsonDocument.Parse(request.Body!);
+
             return body.RootElement.GetProperty("fields").GetProperty("embedding").GetProperty("values")[0].GetSingle();
         });
         Assert.Equal(new float[] { 0, 1 }, values.Order());
@@ -270,15 +272,16 @@ internal sealed class BatchEmbeddingGenerator(string? failure = null) : IEmbeddi
         BatchSizes.Add(batch.Length);
         Inputs.AddRange(batch);
         GeneratedEmbeddings<Embedding<float>> result = [];
-        foreach (var value in batch)
+        for (var index = 0; index < batch.Length; index++)
             result.Add(new Embedding<float>(failure switch
             {
                 "dimensions" => new float[] { 1, 0 },
-                "nonfinite" => new float[] { float.NaN, 0, 0 },
+                "nonfinite" => new[] { float.NaN, 0, 0 },
                 _ => new float[] { 1, 0, 0 }
             }));
         if (failure == "count")
             result.RemoveAt(result.Count - 1);
+
         return Task.FromResult(result);
     }
 

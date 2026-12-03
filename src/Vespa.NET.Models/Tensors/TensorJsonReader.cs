@@ -55,12 +55,12 @@ internal static class TensorJsonReader
     private static VespaTensor ReadDenseArray(ref Utf8JsonReader reader, Type valueType, string? tensorType)
     {
         if (valueType == typeof(float))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetSingle()), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetSingle()), tensorType);
 
         if (valueType == typeof(sbyte))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => ToInt8(r.GetDouble())), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => ToInt8(r.GetDouble())), tensorType);
 
-        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetDouble()), tensorType);
+        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetDouble()), tensorType);
     }
 
     /// <summary>
@@ -109,6 +109,7 @@ internal static class TensorJsonReader
             return VespaTensor.FromDenseValues(Array.Empty<float>(), tensorType);
         if (valueType == typeof(sbyte))
             return VespaTensor.FromDenseValues(Array.Empty<sbyte>(), tensorType);
+
         return VespaTensor.FromDenseValues(Array.Empty<double>(), tensorType);
     }
 
@@ -118,6 +119,7 @@ internal static class TensorJsonReader
             return VespaTensor.FromMappedValues(new Dictionary<string, float>(), tensorType);
         if (valueType == typeof(sbyte))
             return VespaTensor.FromMappedValues(new Dictionary<string, sbyte>(), tensorType);
+
         return VespaTensor.FromMappedValues(new Dictionary<string, double>(), tensorType);
     }
 
@@ -182,19 +184,18 @@ internal static class TensorJsonReader
 
         var first = cellsElem.EnumerateArray().FirstOrDefault();
 
-        // Empty cells belong to a mapped/sparse tensor unless the type says otherwise
-        // (a dense tensor always has all its cells): an empty dense tensor would
-        // round-trip to [], which is invalid for a mapped field.
-        if (first.ValueKind == JsonValueKind.Undefined)
-            return tensorType is not null && tensorType.Contains('[') && !tensorType.Contains('{')
+        return first.ValueKind switch
+        {
+            // Empty cells belong to a mapped/sparse tensor unless the type says otherwise
+            // (a dense tensor always has all its cells): an empty dense tensor would
+            // round-trip to [], which is invalid for a mapped field.
+            JsonValueKind.Undefined => tensorType is not null && tensorType.Contains('[') && !tensorType.Contains('{')
                 ? CreateEmptyDenseTensor(valueType, tensorType)
-                : CreateEmptyMappedTensor(valueType, tensorType);
-
-        // Long form (default document/v1 rendering): {"cells":[{"address":{...},"value":...}]}
-        if (first.ValueKind == JsonValueKind.Object)
-            return ParseCellsAndBlocks(cellsElem, valueType, tensorType);
-
-        return FromDenseArray(ParseTypedValuesElement(cellsElem, tensorType, valueType), tensorType);
+                : CreateEmptyMappedTensor(valueType, tensorType),
+            // Long form (default document/v1 rendering): {"cells":[{"address":{...},"value":...}]}
+            JsonValueKind.Object => ParseCellsAndBlocks(cellsElem, valueType, tensorType),
+            _ => FromDenseArray(ParseTypedValuesElement(cellsElem, tensorType, valueType), tensorType)
+        };
     }
 
     /// <summary>
@@ -280,6 +281,7 @@ internal static class TensorJsonReader
             return valueElem.GetSingle();
         if (valueType == typeof(sbyte))
             return ToInt8(valueElem.GetDouble());
+
         return valueElem.GetDouble();
     }
 

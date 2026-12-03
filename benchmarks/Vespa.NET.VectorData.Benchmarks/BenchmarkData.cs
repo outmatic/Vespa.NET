@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace Vespa.VectorData.Benchmarks;
+namespace Vespa.NET.VectorData.Benchmarks;
 
 internal sealed record CorpusDocument(string Id, float[] Vector, int Bucket, string Text);
 internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
@@ -14,13 +14,22 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
 
     internal void Validate()
     {
-        if (Documents is null || Queries is null || Documents.Length == 0 || Queries.Length == 0)
+        if (Documents is not { Length: > 0 } || Queries is not { Length: > 0 })
             throw new ArgumentException("The corpus must contain documents and separate query vectors.");
-        if (Documents.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || d.Vector is null || d.Text is null || d.Bucket is < 0 or > 99) ||
-            Documents.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() != Documents.Length)
-            throw new ArgumentException("Documents require unique nonempty IDs, vectors, text and buckets in [0,99].");
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var document in Documents)
+        {
+            ArgumentNullException.ThrowIfNull(document);
+            ArgumentNullException.ThrowIfNull(document.Text);
+            if (string.IsNullOrWhiteSpace(document.Id) || !ids.Add(document.Id) || document.Bucket is < 0 or > 99)
+                throw new ArgumentException("Documents require unique nonempty IDs, text and buckets in [0,99].");
+        }
+
+        if (Documents[0].Vector is not { Length: > 0 } first)
+            throw new ArgumentException("The first document needs a nonempty vector.");
         foreach (var vector in Documents.Select(d => d.Vector).Concat(Queries))
-            if (vector is null || vector.Length != Dimensions || Dimensions == 0 ||
+            if (vector is not { Length: > 0 } || vector.Length != first.Length ||
                 vector.Any(v => !float.IsFinite(v)) || !vector.Any(v => v != 0))
                 throw new ArgumentException("All vectors must be finite, nonzero, and have the same dimensions.");
     }
@@ -33,12 +42,14 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
         var documents = Enumerable.Range(0, count).Select(i => new CorpusDocument(
             i.ToString(CultureInfo.InvariantCulture), ClusterVector(), random.Next(100),
             $"Synthetic benchmark passage {i}. " + new string('x', 256))).ToArray();
+
         return new(documents, Enumerable.Range(0, queryCount).Select(_ => ClusterVector()).ToArray());
 
         float[] UnitVector()
         {
             var vector = Enumerable.Range(0, dimensions).Select(_ => Gaussian()).ToArray();
             Normalize(vector);
+
             return vector;
         }
 
@@ -47,6 +58,7 @@ internal sealed record Corpus(CorpusDocument[] Documents, float[][] Queries)
             var center = centers[random.Next(centers.Length)];
             var vector = center.Select(value => value + 0.5f * Gaussian() / MathF.Sqrt(dimensions)).ToArray();
             Normalize(vector);
+
             return vector;
         }
 
@@ -69,13 +81,19 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         var switches = new HashSet<string>(["--deploy", "--feed"], StringComparer.Ordinal);
         var names = new HashSet<string>(["--endpoint", "--config-endpoint", "--dataset", "--out", "--server-label",
             "--documents", "--dimensions", "--queries", "--seed", "--k", "--repeats", "--warmup", "--explore", "--selectivity", "--summaries", "--feed-concurrency"], StringComparer.Ordinal);
-        Dictionary<string, string> values = new(StringComparer.Ordinal);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
         {
             var key = args[i];
-            if (!switches.Contains(key) && !names.Contains(key))
-                throw new ArgumentException($"Unknown option: {key}. Use --help.");
-            var value = switches.Contains(key) ? "true" : ++i < args.Length ? args[i] : throw new ArgumentException($"Missing value for {key}.");
+            var value = "true";
+            if (!switches.Contains(key))
+            {
+                if (!names.Contains(key))
+                    throw new ArgumentException($"Unknown option: {key}. Use --help.");
+                if (++i == args.Length)
+                    throw new ArgumentException($"Missing value for {key}.");
+                value = args[i];
+            }
             if (!values.TryAdd(key, value))
                 throw new ArgumentException($"Duplicate option: {key}.");
         }
@@ -83,11 +101,13 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         int Number(string name, int fallback, int min = 1)
         {
             var value = int.Parse(Get(name, fallback.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
+
             return value >= min ? value : throw new ArgumentException($"{name} must be >= {min}.");
         }
         int[] Numbers(string name, string fallback, int min, int max) => Get(name, fallback).Split(',').Select(v =>
         {
             var value = int.Parse(v, CultureInfo.InvariantCulture);
+
             return value >= min && value <= max ? value : throw new ArgumentException($"{name} values must be in [{min},{max}].");
         }).Distinct().ToArray();
         var endpoint = Get("--endpoint", "");
@@ -103,6 +123,7 @@ internal sealed record Settings(string Endpoint, string? ConfigEndpoint, bool De
         var k = Number("--k", 10);
         if (k > 400)
             throw new ArgumentException("--k is bounded to 400 by the benchmark query profile contract.");
+
         return new(endpoint, config, values.ContainsKey("--deploy"), values.ContainsKey("--feed"), values.GetValueOrDefault("--dataset"),
             Get("--out", Path.Combine("artifacts", "vector-search-benchmarks", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8])),
             Get("--server-label", "unspecified (record image digest/server version for reproducibility)"),
@@ -126,6 +147,7 @@ internal static class Metrics
         var truth = expected.ToHashSet(StringComparer.Ordinal);
         if (truth.Count == 0)
             throw new ArgumentException("Recall is undefined for an empty ground-truth set.");
+
         return (double)actual.Distinct(StringComparer.Ordinal).Count(truth.Contains) / truth.Count;
     }
 
@@ -135,6 +157,7 @@ internal static class Metrics
         var sorted = values.Order().ToArray();
         if (sorted.Length == 0 || !double.IsFinite(fraction) || fraction is <= 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(fraction));
+
         return sorted[(int)Math.Ceiling(sorted.Length * fraction) - 1];
     }
 

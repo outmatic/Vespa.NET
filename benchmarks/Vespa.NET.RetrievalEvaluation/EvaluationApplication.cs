@@ -1,45 +1,10 @@
+using System.Globalization;
 using System.IO.Compression;
 
-namespace Vespa.RetrievalEvaluation;
+namespace Vespa.NET.RetrievalEvaluation;
 
 internal static class EvaluationApplication
 {
-    internal static string NativeProfiles => """
-        fieldset default { fields: title, body }
-        rank-profile lexical {
-            inputs { query(title_weight) double: 1 }
-            function lexical_score() { expression: query(title_weight) * bm25(title) + bm25(body) }
-            first-phase { expression: lexical_score }
-            match-features: lexical_score
-        }
-        rank-profile vector_search {
-            inputs { query(query_embedding) tensor<float>(x[DIMENSIONS]) }
-            first-phase { expression: closeness(field, embedding) }
-            match-features: distance(field, embedding)
-        }
-        rank-profile hybrid_normalized inherits vector_search {
-            inputs {
-                query(vector_weight) double: 0.5
-                query(title_weight) double: 1
-            }
-            function lexical_score() { expression: query(title_weight) * bm25(title) + bm25(body) }
-            function semantic_score() { expression: cos(distance(field, embedding)) }
-            first-phase { expression: log(1 + lexical_score) + closeness(field, embedding) }
-            global-phase {
-                expression: (1-query(vector_weight)) * normalize_linear(lexical_score) + query(vector_weight) * normalize_linear(semantic_score)
-                rerank-count: 200
-            }
-            match-features: lexical_score semantic_score
-        }
-        """ + "\n" + string.Join("\n", new[] { 10, 30, 60, 100 }.Select(k => $$"""
-        rank-profile hybrid_rrf_{{k}} inherits hybrid_normalized {
-            global-phase {
-                expression: (1-query(vector_weight)) * reciprocal_rank(lexical_score, {{k}}) + query(vector_weight) * reciprocal_rank(semantic_score, {{k}})
-                rerank-count: 200
-            }
-        }
-        """));
-
     internal static string NativeSchema(int dimensions) => $$"""
         schema retrieval_evaluation {
             document retrieval_evaluation {
@@ -74,11 +39,43 @@ internal static class EvaluationApplication
                         neighbors-to-explore-at-insert: 200 } }
                 }
             }
-            {{NativeProfiles.Replace("DIMENSIONS", dimensions.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)}}
+            fieldset default { fields: title, body }
+            {{ReadVectorProfile(dimensions)}}
+            {{ReadNativeProfile("lexical")}}
+            {{ReadNativeProfile("hybrid_normalized")}}
+            {{ReadNativeProfile("hybrid_rrf")}}
         }
         """;
 
-    internal static string Schema(int dimensions, int rerankCount) => $$"""
+    private static string ReadVectorProfile(int dimensions)
+    {
+        const string sampleTensorType = "tensor<float>(x[768])";
+        var profile = ReadNativeProfile("vector_search");
+        if (!profile.Contains(sampleTensorType, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected {sampleTensorType} in the sample vector profile.");
+
+        return profile.Replace(sampleTensorType, string.Create(CultureInfo.InvariantCulture, $"tensor<float>(x[{dimensions}])"), StringComparison.Ordinal);
+    }
+
+    private static string ReadNativeProfile(string name) => ReadProfile($"native.{name}.profile");
+
+    private static string ReadProfile(string resource)
+    {
+        using var stream = typeof(EvaluationApplication).Assembly.GetManifestResourceStream($"RetrievalRankProfiles.{resource}")
+            ?? throw new InvalidOperationException($"Missing rank profile '{resource}'.");
+        using var reader = new StreamReader(stream);
+
+        return reader.ReadToEnd().TrimEnd();
+    }
+
+    internal static string Schema(int dimensions, int rerankCount)
+    {
+        string Profile(string name) => ReadProfile($"vectordata.{name}.profile.template")
+            .Replace("{{dimensions}}", dimensions.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{rerankCount}}", rerankCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\n", "\n    ", StringComparison.Ordinal);
+
+        return $$"""
         schema retrieval_evaluation {
             document retrieval_evaluation {
                 field language type string { indexing: "en" | set_language }
@@ -102,29 +99,13 @@ internal static class EvaluationApplication
                 summary run_id {}
                 summary text {}
             }
-            rank-profile lexical {
-                first-phase { expression: bm25(text) }
-            }
-            rank-profile semantic {
-                inputs { query(query_embedding) tensor<float>(x[{{dimensions}}]) }
-                first-phase { expression: closeness(field, embedding) }
-                match-features: distance(field, embedding)
-            }
-            rank-profile hybrid_normalized inherits semantic {
-                first-phase { expression: log(1 + bm25(text)) + closeness(field, embedding) }
-                global-phase {
-                    expression: normalize_linear(bm25(text)) + normalize_linear(closeness(field, embedding))
-                    rerank-count: {{rerankCount}}
-                }
-            }
-            rank-profile hybrid_rrf inherits hybrid_normalized {
-                global-phase {
-                    expression: reciprocal_rank_fusion(bm25(text), closeness(field, embedding))
-                    rerank-count: {{rerankCount}}
-                }
-            }
+            {{Profile("lexical")}}
+            {{Profile("semantic")}}
+            {{Profile("hybrid_normalized")}}
+            {{Profile("hybrid_rrf")}}
         }
         """;
+    }
 
     internal static MemoryStream Package(string schema)
     {
@@ -153,6 +134,7 @@ internal static class EvaluationApplication
             }
         }
         stream.Position = 0;
+
         return stream;
     }
 }

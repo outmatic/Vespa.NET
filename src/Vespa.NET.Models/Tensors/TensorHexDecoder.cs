@@ -23,16 +23,18 @@ internal static class TensorHexDecoder
             var values = new sbyte[HexCellCount(hex, 2)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = unchecked((sbyte)ParseHexCell(hex, i, 2));
+
             return values;
         }
 
         // bfloat16 is stored in memory as float but hex-encoded as 2 bytes
         // (the upper half of the float32 bit pattern).
-        if (tensorType?.Contains("<bfloat16>", StringComparison.Ordinal) == true)
+        if (tensorType.Contains("<bfloat16>", StringComparison.Ordinal))
         {
             var values = new float[HexCellCount(hex, 4)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = BitConverter.UInt32BitsToSingle((uint)ParseHexCell(hex, i, 4) << 16);
+
             return values;
         }
 
@@ -41,12 +43,14 @@ internal static class TensorHexDecoder
             var values = new float[HexCellCount(hex, 8)];
             for (var i = 0; i < values.Length; i++)
                 values[i] = BitConverter.UInt32BitsToSingle((uint)ParseHexCell(hex, i, 8));
+
             return values;
         }
 
         var doubles = new double[HexCellCount(hex, 16)];
         for (var i = 0; i < doubles.Length; i++)
             doubles[i] = BitConverter.UInt64BitsToDouble(ParseHexCell(hex, i, 16));
+
         return doubles;
     }
 

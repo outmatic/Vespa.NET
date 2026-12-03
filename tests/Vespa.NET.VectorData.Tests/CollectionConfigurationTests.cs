@@ -1,8 +1,9 @@
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class CollectionConfigurationTests
 {
@@ -25,7 +26,7 @@ public sealed class CollectionConfigurationTests
             RequiredDataFields = ["text"]
         });
         VectorStore microsoftStore = store;
-        using var laterArticles = microsoftStore.GetCollection<string, Article>("article", null);
+        using var laterArticles = microsoftStore.GetCollection<string, Article>("article");
 
         Assert.Same(harness.Client, articles.GetService(typeof(IVespaClient)));
         Assert.Same(harness.Client, memories.GetService(typeof(IVespaClient)));
@@ -39,11 +40,15 @@ public sealed class CollectionConfigurationTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => articles.UpsertAsync(new Article
         {
-            Id = "a", Category = null!, Embedding = new float[] { 1, 0, 0 }
+            Id = "a",
+            Category = null!,
+            Embedding = new float[] { 1, 0, 0 }
         }));
         await Assert.ThrowsAsync<ArgumentException>(() => memories.UpsertAsync(new GuidRecord
         {
-            Id = Guid.NewGuid(), Text = null!, Embedding = new float[] { 1, 0, 0 }
+            Id = Guid.NewGuid(),
+            Text = null!,
+            Embedding = new float[] { 1, 0, 0 }
         }));
         Assert.Equal(3, harness.Handler.Requests.Count);
     }
@@ -69,7 +74,8 @@ public sealed class CollectionConfigurationTests
         AssertQuery(harness.Handler.Requests[1].Body!, "memory", "memory_rank", "memory_vectors");
         await Assert.ThrowsAsync<ArgumentException>(() => collection.UpsertAsync(new Dictionary<string, object?>
         {
-            ["Key"] = Guid.NewGuid(), ["Vector"] = new float[] { 1, 0, 0 }
+            ["Key"] = Guid.NewGuid(),
+            ["Vector"] = new float[] { 1, 0, 0 }
         }));
         Assert.Equal(2, harness.Handler.Requests.Count);
     }

@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace Vespa.VectorData.Benchmarks;
+namespace Vespa.NET.VectorData.Benchmarks;
 
 internal static class BenchmarkApplication
 {
@@ -73,6 +73,7 @@ internal static class BenchmarkApplication
             }
         }
         stream.Position = 0;
+
         return stream;
     }
 }

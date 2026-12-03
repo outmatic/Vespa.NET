@@ -1,8 +1,6 @@
 using Vespa.Documents;
 using Vespa.IntegrationTests.Fixtures;
-using Vespa.Models;
 using Vespa.Query;
-using Vespa.Search;
 using Xunit;
 
 namespace Vespa.IntegrationTests.E2E;
@@ -281,8 +279,8 @@ public class SchemaMatrixE2ETests(VespaFixture fixture)
             var request = YqlBuilder.Select().From("event")
                 .Where(w => w.Field("event_name").Contains(marker))
                 .ToSearchRequest()
-                .WithTimeout(TimeSpan.FromSeconds(10));
-            request.StreamingGroupName = group;
+                .WithTimeout(TimeSpan.FromSeconds(10)) with
+            { StreamingGroupName = group };
 
             var result = await fixture.Client.Search.SearchAsync<TestEvent>(request);
             var hit = Assert.Single(result.Root.Children);

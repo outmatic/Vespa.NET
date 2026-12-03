@@ -3,10 +3,11 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using Vespa.Testcontainers;
+using Vespa.VectorData;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class LiveFeatureTests(ITestOutputHelper output)
 {
@@ -17,7 +18,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         var ct = timeout.Token;
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
-        using var client = container.CreateClient("test");
+        await using var client = container.CreateClient("test");
         await DeployAsync(client, ct);
         while (!await client.IsReadyAsync(ct))
             await Task.Delay(250, ct);
@@ -49,6 +50,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         catch (VectorStoreException error)
         {
             output.WriteLine(error.ToString());
+
             throw;
         }
 
@@ -108,7 +110,12 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         await records.UpsertAsync(Make(5, "ordinary", "Docs", [], 5, date, [1, 0.01f, 0], [1, 0], [1, 0, 0], [1, 0, 0]), ct);
         while ((await records.GetAsync(row => row.Priority == 5, 1, cancellationToken: ct).Collect()).Count == 0)
             await Task.Delay(100, ct);
-        using var hybridStore = new VespaVectorStore(client, options with { HybridVectorTargetHits = 2, HybridKeywordTargetHits = 3 });
+        using var hybridStore = new VespaVectorStore(client, options with
+        {
+            HybridVectorTargetHits = 2,
+            HybridKeywordTargetHits = 3,
+            MinTargetHits = 2
+        });
         using var hybridCollection = hybridStore.GetCollection<long, FeatureRecord>("features");
         var hybrid = Assert.IsAssignableFrom<IKeywordHybridSearchable<FeatureRecord>>(hybridCollection);
         // Dense alone returns 1 and 5; the lexical branch must contribute 2.
@@ -142,10 +149,18 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
 
     private static FeatureRecord Make(long id, string title, string category, List<string> tags, int priority,
         DateTimeOffset created, float[] primary, float[] secondary, float[] euclidean, float[] dot) => new()
-    {
-        Id = id, Title = title, Category = category, Tags = tags, Priority = priority, Created = created,
-        Primary = primary, Secondary = new(secondary), Euclidean = euclidean, Dot = dot
-    };
+        {
+            Id = id,
+            Title = title,
+            Category = category,
+            Tags = tags,
+            Priority = priority,
+            Created = created,
+            Primary = primary,
+            Secondary = new(secondary),
+            Euclidean = euclidean,
+            Dot = dot
+        };
 
     private static async Task CheckMetricAsync(VespaClient client, string metric, string field, string profile, string queryName,
         float[] query, double[] expected, double threshold, CancellationToken ct)
@@ -154,7 +169,9 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         {
             using var store = new VespaVectorStore(client, TestHarness.Options with
             {
-                RankProfile = profile, QueryTensorName = queryName, Approximate = approximate
+                RankProfile = profile,
+                QueryTensorName = queryName,
+                Approximate = approximate
             });
             using var collection = store.GetDynamicCollection("features", new()
             {
@@ -189,33 +206,34 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         using (var collection = store.GetDynamicCollection("tiny_features", definition))
             await collection.UpsertAsync(new Dictionary<string, object?>
             {
-                ["Id"] = "tiny", ["Vector"] = new float[] { 1e-17f, 0, 0 }
+                ["Id"] = "tiny",
+                ["Vector"] = new[] { 1e-17f, 0, 0 }
             }, ct);
         foreach (var approximate in new[] { false, true })
-        foreach (var metric in new[] { DistanceFunction.EuclideanDistance, DistanceFunction.EuclideanSquaredDistance })
-        {
-            definition.Properties.OfType<VectorStoreVectorProperty>().Single().DistanceFunction = metric;
-            using var store = new VespaVectorStore(client, TestHarness.Options with { RankProfile = "tiny_search", Approximate = approximate });
-            using var collection = store.GetDynamicCollection("tiny_features", definition);
-            List<VectorSearchResult<Dictionary<string, object?>>> hits;
-            do
+            foreach (var metric in new[] { DistanceFunction.EuclideanDistance, DistanceFunction.EuclideanSquaredDistance })
             {
-                hits = await collection.SearchAsync(new float[] { 0, 0, 0 }, 1, cancellationToken: ct).Collect();
-                if (hits.Count == 0)
-                    await Task.Delay(100, ct);
-            } while (hits.Count == 0);
-            Assert.Equal("tiny", Assert.Single(hits).Record["Id"]);
-            // Closeness rounds to 1, so Vespa's public distance is 0 although
-            // the stored point differs from zero. A raw threshold of 0 loses it.
-            Assert.Equal(0, hits[0].Score);
-            Assert.Single(await collection.SearchAsync(new float[] { 0, 0, 0 }, 1, new() { ScoreThreshold = 0 }, ct).Collect());
-        }
+                definition.Properties.OfType<VectorStoreVectorProperty>().Single().DistanceFunction = metric;
+                using var store = new VespaVectorStore(client, TestHarness.Options with { RankProfile = "tiny_search", Approximate = approximate });
+                using var collection = store.GetDynamicCollection("tiny_features", definition);
+                List<VectorSearchResult<Dictionary<string, object?>>> hits;
+                do
+                {
+                    hits = await collection.SearchAsync(new float[] { 0, 0, 0 }, 1, cancellationToken: ct).Collect();
+                    if (hits.Count == 0)
+                        await Task.Delay(100, ct);
+                } while (hits.Count == 0);
+                Assert.Equal("tiny", Assert.Single(hits).Record["Id"]);
+                // Closeness rounds to 1, so Vespa's public distance is 0 although
+                // the stored point differs from zero. A raw threshold of 0 loses it.
+                Assert.Equal(0, hits[0].Score);
+                Assert.Single(await collection.SearchAsync(new float[] { 0, 0, 0 }, 1, new() { ScoreThreshold = 0 }, ct).Collect());
+            }
     }
 
     private static async Task DeployAsync(VespaClient client, CancellationToken ct)
     {
         using var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
             await WriteAsync(archive, "services.xml", """
                 <services version="1.0"><container id="default" version="1.0"><search/><document-api/></container>
@@ -224,8 +242,8 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                 <document type="tiny_features" mode="index"/>
                 </documents><nodes><node distribution-key="0" hostalias="node1"/></nodes>
                 <tuning><resource-limits><disk>0.95</disk></resource-limits></tuning></content></services>
-                """);
-            await WriteAsync(archive, "hosts.xml", "<hosts><host name=\"localhost\"><alias>node1</alias></host></hosts>");
+                """, ct);
+            await WriteAsync(archive, "hosts.xml", "<hosts><host name=\"localhost\"><alias>node1</alias></host></hosts>", ct);
             await WriteAsync(archive, "schemas/features.sd", """
                 schema features {
                     document features {
@@ -283,7 +301,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                     rank-profile hybrid { inputs { query(primary_query) tensor<float>(x[3]) }
                         first-phase { expression: 10 * bm25(title) + closeness(field, primary) } }
                 }
-                """);
+                """, ct);
             await WriteAsync(archive, "schemas/empty_features.sd", """
                 schema empty_features { document empty_features {
                     field text_embedding type tensor<float>(x[3]) {
@@ -295,7 +313,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                         attribute { distance-metric: angular }
                     }
                 } }
-                """);
+                """, ct);
             await WriteAsync(archive, "schemas/tiny_features.sd", """
                 schema tiny_features {
                     document tiny_features {
@@ -310,17 +328,17 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
                         match-features: distance(field, euclidean)
                     }
                 }
-                """);
+                """, ct);
         }
         package.Position = 0;
         await client.Admin.DeployAsync(package, cancellationToken: ct);
     }
 
-    private static async Task WriteAsync(ZipArchive archive, string path, string content)
+    private static async Task WriteAsync(ZipArchive archive, string path, string content, CancellationToken ct)
     {
-        await using var stream = archive.CreateEntry(path).Open();
-        await using var writer = new StreamWriter(stream);
-        await writer.WriteAsync(content);
+        await using var stream = await archive.CreateEntry(path).OpenAsync(ct);
+        await using var writer = new StreamWriter(stream, leaveOpen: true);
+        await writer.WriteAsync(content.AsMemory(), ct);
     }
 
     // This fixture owns and just deployed the complete package above.
@@ -332,8 +350,11 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
         {
             await Task.CompletedTask;
             cancellationToken.ThrowIfCancellationRequested();
+
             yield return "features";
+
             yield return "empty_features";
+
             yield return "tiny_features";
         }
     }
@@ -368,6 +389,7 @@ internal sealed class FeatureEmbeddingGenerator : IEmbeddingGenerator<string, Em
     {
         var inputs = values.ToArray();
         Inputs += inputs.Length;
+
         return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(inputs.Select(_ => new Embedding<float>(new float[] { 1, 0, 0 }))));
     }
     public object? GetService(Type serviceType, object? serviceKey = null) => null;

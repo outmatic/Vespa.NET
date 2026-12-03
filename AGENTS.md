@@ -1,5 +1,7 @@
 # AGENTS.md
 
+This is the only agent guidance file in this repository.
+
 This file provides guidance for working with code in this repository.
 
 ## Project Overview
@@ -45,7 +47,7 @@ Seven projects, organized as `src/`, `tests/`, `samples/`, `benchmarks/`:
   - `IFeedOperations` (`Feed/`) — bulk PUT/UPDATE/DELETE and a streaming `FeedAsync` built on a bounded `Channel<T>` producer/consumer pipeline (backpressure, `Interlocked` counters).
   - `IAdminOperations` (`Admin/`) — schema/application deployment against the config server (port 19071). The admin `HttpClient` is created lazily on first `Admin` access.
   - `Query/` — fluent YQL DSL: `YqlBuilder`/`YqlBuilder<T>`, `YqlWhereClause` (predicate AST in `YqlPredicate`), `GroupingBuilder`, `RankingBuilder`. String values are escaped; identifiers are validated (`YqlIdentifier`). `userQuery()` text travels via `model.queryString`, set by `ToSearchRequest()`/`WithYql()`.
-  - `Schema/VespaSchemaBuilder` (namespace `Vespa.Models.Schema`) — reflection-driven `.sd` schema + application-package (ZIP) generation, consumed by `AdminOperations`.
+  - `Schema/VespaSchemaBuilder` (namespace `Vespa.Schema`) — reflection-driven `.sd` schema + application-package (ZIP) generation, consumed by `AdminOperations`.
   - Observability: `VespaActivitySource` (tracing), `VespaClientMetrics` + `VespaMetricsHandler` (Meter), `VespaHealthCheck` (ASP.NET health checks), source-generated `[LoggerMessage]` logging.
 - **`src/Vespa.NET.Testcontainers`** — `VespaContainer` for integration tests (image pinned to `vespaengine/vespa:8`), depends on the full client.
 - **`tests/Vespa.NET.Tests`** — xUnit + Moq unit tests (`MockHttpMessageHandler`, `TestDataFactory` helpers). When testing request bodies, prefer handlers that actually read the content — mocks that ignore the body have hidden disposal bugs before.
@@ -95,6 +97,8 @@ Seven projects, organized as `src/`, `tests/`, `samples/`, `benchmarks/`:
 - Omit braces for single-statement `if`, `else`, `for`, `foreach`, `while`
 - Use braces only for multi-statement blocks
 - Prefer compact, readable code over verbose formatting
+- Use `var` for local variables when the initializer lets C# infer the intended type
+- Leave a blank line before `return`, `yield return` and `throw` when they follow another statement in the same block. Keep an unbraced guard with its body.
 
 **Prefer:**
 ```csharp

@@ -1,9 +1,10 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class CollectionCatalogTests
 {
@@ -63,6 +64,121 @@ public sealed class CollectionCatalogTests
         Assert.False(await store.GetCollection<string, Article>("absent").CollectionExistsAsync());
         Assert.Equal(new[] { "article", "empty" }, await store.ListCollectionNamesAsync().Collect());
         Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(CatalogStage.List)]
+    [InlineData(CatalogStage.GetEnumerator)]
+    [InlineData(CatalogStage.Current)]
+    [InlineData(CatalogStage.MoveNext)]
+    [InlineData(CatalogStage.Dispose)]
+    public async Task Listing_ReportsOperationalErrorsAtTheEnumerationStepThatFailed(CatalogStage stage)
+    {
+        using var harness = new TestHarness();
+        var cause = new HttpRequestException("Catalog is unavailable.");
+        var catalog = new FaultingCatalog(stage, cause);
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with { CollectionCatalog = catalog });
+        var names = store.ListCollectionNamesAsync().GetAsyncEnumerator();
+        Assert.Equal(0, catalog.ListCalls);
+
+        await using (names)
+        {
+            if (stage is CatalogStage.MoveNext or CatalogStage.Dispose)
+            {
+                Assert.True(await names.MoveNextAsync());
+                Assert.Equal("article", names.Current);
+                Assert.Equal(1, catalog.MoveCalls);
+            }
+
+            var error = stage is CatalogStage.Dispose
+                ? await Assert.ThrowsAsync<VectorStoreException>(() => names.DisposeAsync().AsTask())
+                : await Assert.ThrowsAsync<VectorStoreException>(() => names.MoveNextAsync().AsTask());
+            Assert.Equal("vespa", error.VectorStoreSystemName);
+            Assert.Equal("ListCollectionNamesAsync", error.OperationName);
+            Assert.Null(error.CollectionName);
+            Assert.Same(cause, error.InnerException);
+        }
+        Assert.Equal(stage is CatalogStage.List or CatalogStage.GetEnumerator ? 0 : 1, catalog.DisposeCalls);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("store", "CollectionExistsAsync")]
+    [InlineData("collection", "CollectionExistsAsync")]
+    [InlineData("ensure", "EnsureCollectionExistsAsync")]
+    public async Task ExistenceAndEnsure_ReportThePublicOperationThatFailed(string entryPoint, string operation)
+    {
+        using var harness = new TestHarness();
+        var cause = new HttpRequestException("Catalog is unavailable.");
+        var catalog = new FaultingCatalog(CatalogStage.List, cause);
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with { CollectionCatalog = catalog });
+        using var collection = store.GetCollection<string, Article>("article");
+        Func<Task> check = entryPoint switch
+        {
+            "store" => () => store.CollectionExistsAsync("article"),
+            "collection" => () => collection.CollectionExistsAsync(),
+            _ => () => collection.EnsureCollectionExistsAsync()
+        };
+
+        var error = await Assert.ThrowsAsync<VectorStoreException>(check);
+        Assert.Equal("vespa", error.VectorStoreSystemName);
+        Assert.Equal("article", error.CollectionName);
+        Assert.Equal(operation, error.OperationName);
+        Assert.Same(cause, error.InnerException);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Listing_DistinguishesCallerCancellationFromCatalogTimeout(bool cancelCaller)
+    {
+        using var harness = new TestHarness();
+        using var caller = new CancellationTokenSource();
+        var cause = new TaskCanceledException("Catalog request stopped.", null, caller.Token);
+        var catalog = new FaultingCatalog(CatalogStage.MoveNext, cause)
+        {
+            OnMoveFailure = cancelCaller ? caller.Cancel : null
+        };
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with { CollectionCatalog = catalog });
+        await using var names = store.ListCollectionNamesAsync().GetAsyncEnumerator(caller.Token);
+        Assert.True(await names.MoveNextAsync());
+        Assert.Equal(caller.Token, catalog.EnumerationToken);
+
+        if (cancelCaller)
+            Assert.Same(cause, await Assert.ThrowsAsync<TaskCanceledException>(() => names.MoveNextAsync().AsTask()));
+        else
+            Assert.Same(cause, (await Assert.ThrowsAsync<VectorStoreException>(() => names.MoveNextAsync().AsTask())).InnerException);
+        Assert.Equal(1, catalog.DisposeCalls);
+    }
+
+    [Fact]
+    public async Task Listing_WithAnAlreadyCanceledEnumeratorToken_DoesNotStartTheCatalog()
+    {
+        using var harness = new TestHarness();
+        using var caller = new CancellationTokenSource();
+        caller.Cancel();
+        var catalog = new FaultingCatalog(CatalogStage.List, new HttpRequestException());
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with { CollectionCatalog = catalog });
+        await using var names = store.ListCollectionNamesAsync().GetAsyncEnumerator(caller.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => names.MoveNextAsync().AsTask());
+        Assert.Equal(0, catalog.ListCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Listing_PreservesExceptionsOutsideTheOperationalContract(bool alreadyContextual)
+    {
+        using var harness = new TestHarness();
+        Exception cause = alreadyContextual ? new VectorStoreException("Custom failure.") : new InvalidOperationException("Invalid state.");
+        var catalog = new FaultingCatalog(CatalogStage.MoveNext, cause);
+        using var store = new VespaVectorStore(harness.Client, TestHarness.Options with { CollectionCatalog = catalog });
+        await using var names = store.ListCollectionNamesAsync().GetAsyncEnumerator();
+        Assert.True(await names.MoveNextAsync());
+
+        Assert.Same(cause, await Record.ExceptionAsync(() => names.MoveNextAsync().AsTask()));
     }
 
     [Fact]
@@ -140,7 +256,7 @@ public sealed class CollectionCatalogTests
     public void MutableVectorBindings_AreSnapshottedAndValidated()
     {
         using var harness = new TestHarness();
-        Dictionary<string, VespaVectorFieldOptions> bindings = new()
+        var bindings = new Dictionary<string, VespaVectorFieldOptions>()
         {
             [nameof(Article.Embedding)] = new() { RankProfile = "vector_search", QueryTensorName = "query_embedding" }
         };
@@ -155,12 +271,62 @@ public sealed class CollectionCatalogTests
             TestHarness.Options with { HybridKeywordTargetHits = -1 }));
     }
 
+    public enum CatalogStage { List, GetEnumerator, Current, MoveNext, Dispose }
+
+    private sealed class FaultingCatalog(CatalogStage stage, Exception cause)
+        : IVespaCollectionCatalog, IAsyncEnumerable<string>, IAsyncEnumerator<string>
+    {
+        public int ListCalls { get; private set; }
+        public int MoveCalls { get; private set; }
+        public int DisposeCalls { get; private set; }
+        public CancellationToken EnumerationToken { get; private set; }
+        public Action? OnMoveFailure { get; init; }
+
+        public Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default) =>
+            Task.FromException<bool>(cause);
+
+        public IAsyncEnumerable<string> ListCollectionNamesAsync(CancellationToken cancellationToken = default)
+        {
+            ListCalls++;
+
+            return stage == CatalogStage.List ? throw cause : this;
+        }
+
+        public IAsyncEnumerator<string> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            EnumerationToken = cancellationToken;
+
+            return stage == CatalogStage.GetEnumerator ? throw cause : this;
+        }
+
+        public string Current => stage == CatalogStage.Current ? throw cause : "article";
+
+        public ValueTask<bool> MoveNextAsync()
+        {
+            if (++MoveCalls == 1)
+                return ValueTask.FromResult(true);
+            if (stage != CatalogStage.MoveNext)
+                return ValueTask.FromResult(false);
+            OnMoveFailure?.Invoke();
+
+            return ValueTask.FromException<bool>(cause);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            DisposeCalls++;
+
+            return stage == CatalogStage.Dispose ? ValueTask.FromException(cause) : ValueTask.CompletedTask;
+        }
+    }
+
     private sealed class Catalog : IVespaCollectionCatalog
     {
         internal bool Present { get; set; } = true;
         public Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             return Task.FromResult(Present && name is "article" or "empty");
         }
         public async IAsyncEnumerable<string> ListCollectionNamesAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -169,6 +335,7 @@ public sealed class CollectionCatalogTests
             foreach (var name in new[] { "article", "empty", "article" })
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
                 yield return name;
             }
         }

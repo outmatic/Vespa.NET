@@ -53,7 +53,8 @@ public sealed partial class FeedOperations(
         {
             Id = u.Id,
             Fields = u.FieldOperations,
-            Condition = u.Condition
+            Condition = u.Condition,
+            ExpectedDocumentType = u.ExpectedDocumentType
         });
 
         return ExecutePipelineAsync(
@@ -89,6 +90,7 @@ public sealed partial class FeedOperations(
                 var response = await _documentOperations.DeleteAsync(
                     doc.Id, documentType, @namespace, cancellationToken: ct);
                 if (_logger != null) LogDocumentDeleted(_logger, doc.Id);
+
                 return response;
             },
             (docId, ex) => { if (_logger != null) LogDocumentDeleteFailed(_logger, docId, ex); },
@@ -132,6 +134,7 @@ public sealed partial class FeedOperations(
                     doc.Id, doc.Fields, documentType, @namespace,
                     condition: doc.Condition, cancellationToken: ct);
                 if (_logger != null) LogDocumentFed(_logger, doc.Id, documentType);
+
                 return response;
             },
             (docId, ex) => { if (_logger != null) LogDocumentFeedFailed(_logger, docId, ex); },
@@ -180,28 +183,6 @@ public sealed partial class FeedOperations(
         using var pipelineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pipelineToken = pipelineCts.Token;
 
-        // Producer: reads from IAsyncEnumerable, writes to bounded channel.
-        // On a source-enumeration fault the writer is still completed (not cancelled):
-        // already-buffered documents are drained by the consumers, and their outcomes
-        // are visible in the partial result carried by the VespaFeedException.
-        async Task ProduceAsync()
-        {
-            var count = 0;
-            try
-            {
-                await foreach (var doc in documents.WithCancellation(pipelineToken))
-                {
-                    await channel.Writer.WriteAsync(doc, pipelineToken);
-                    count++;
-                }
-            }
-            finally
-            {
-                accumulator.SetTotalDocuments(count);
-                channel.Writer.Complete();
-            }
-        }
-
         // Consumer: reads from channel and executes operation
         async Task ConsumeAsync()
         {
@@ -209,27 +190,11 @@ public sealed partial class FeedOperations(
             {
                 await foreach (var doc in channel.Reader.ReadAllAsync(pipelineToken))
                 {
-                    try
+                    if (await ExecuteFeedItemAsync(doc, doc.Id, operation, accumulator, pipelineToken,
+                        (doc.ExpectedDocumentType, documentType)) is { } error)
                     {
-                        var response = await ExecuteWithRetryAsync(doc, doc.Id, operation, pipelineToken);
-                        if (response.HadIgnoredFields && accumulator.MarkIgnoredFields() && _logger != null)
-                            LogIgnoredFields(_logger, doc.Id);
-                        accumulator.IncrementSuccess();
-                    }
-                    catch (OperationCanceledException) when (pipelineToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
-                    {
-                        accumulator.IncrementFailure();
-                        accumulator.AddError(new FeedError
-                        {
-                            DocumentId = doc.Id,
-                            Message = ex.Message,
-                            StatusCode = (ex as VespaException)?.StatusCode
-                        });
-                        onError(doc.Id, ex);
+                        accumulator.RecordFailure(doc.Id, error);
+                        onError(doc.Id, error);
                     }
 
                     // Single shared counter incremented once per outcome; success/failure are
@@ -242,11 +207,12 @@ public sealed partial class FeedOperations(
             catch
             {
                 pipelineCts.Cancel();
+
                 throw;
             }
         }
 
-        var producerTask = ProduceAsync();
+        var producerTask = ProduceDocumentsAsync(documents, channel, accumulator, pipelineToken);
         var allTasks = new List<Task>(maxConcurrency + 1) { producerTask };
         allTasks.AddRange(Enumerable.Range(0, maxConcurrency).Select(_ => ConsumeAsync()));
 
@@ -258,6 +224,27 @@ public sealed partial class FeedOperations(
             LogPipelineComplete(_logger, result.SuccessCount, result.TotalDocuments, stopwatch.ElapsedMilliseconds);
 
         return result;
+    }
+
+    private static async Task ProduceDocumentsAsync<T>(IAsyncEnumerable<FeedDocument<T>> documents,
+        Channel<FeedDocument<T>> channel, FeedResultAccumulator accumulator, CancellationToken pipelineToken) where T : class
+    {
+        var count = 0;
+        try
+        {
+            await foreach (var doc in documents.WithCancellation(pipelineToken))
+            {
+                await channel.Writer.WriteAsync(doc, pipelineToken);
+                count++;
+            }
+        }
+        finally
+        {
+            // Complete the writer even when the source faults so consumers can drain
+            // buffered documents and include their outcomes in the partial result.
+            accumulator.SetTotalDocuments(count);
+            channel.Writer.Complete();
+        }
     }
 
     [LoggerMessage(203, LogLevel.Debug, "Fed document {DocumentId} [{DocType}]")]

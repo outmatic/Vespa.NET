@@ -11,7 +11,8 @@ namespace Vespa.VectorData;
 
 /// <summary>A record binding to an existing Vespa schema, with dense vector and keyword hybrid search.</summary>
 [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Matches the VectorData VectorStoreCollection abstraction.")]
-public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreCollection<TKey, TRecord>, IKeywordHybridSearchable<TRecord> where TKey : notnull where TRecord : class
+public sealed class VespaVectorStoreCollection<TKey, [DynamicallyAccessedMembers(VespaCollectionModel.RecordMembers)] TRecord>
+    : VectorStoreCollection<TKey, TRecord>, IKeywordHybridSearchable<TRecord> where TKey : notnull where TRecord : class
 {
     private readonly IVespaClient _client;
     private readonly VespaVectorStoreOptions _options;
@@ -38,16 +39,17 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
     public override Task<bool> CollectionExistsAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return VespaCollectionProbe.ExistsAsync(Name, _options.CollectionCatalog, cancellationToken);
+
+        return VespaCollectionProbe.ExistsAsync(Name, _options.CollectionCatalog, nameof(CollectionExistsAsync), cancellationToken);
     }
 
     public override async Task EnsureCollectionExistsAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        if (_options.CollectionCatalog is not null)
+        if (_options.CollectionCatalog is { } catalog)
         {
-            if (!await CollectionExistsAsync(cancellationToken))
+            if (!await VespaCollectionProbe.ExistsAsync(Name, catalog, nameof(EnsureCollectionExistsAsync), cancellationToken))
                 throw Failure(nameof(EnsureCollectionExistsAsync),
                     $"Schema '{Name}' is not deployed. Deploy the Vespa application separately before using this collection; automatic schema deployment is not enabled by this provider.");
         }
@@ -64,6 +66,7 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
     public Task ValidateSearchabilityAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return VespaCollectionProbe.ValidateSearchabilityAsync(_client, Name, _options.SearchTimeout,
             nameof(ValidateSearchabilityAsync), cancellationToken);
     }
@@ -72,6 +75,7 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
+
         throw VespaVectorValidation.SchemaLifecycle();
     }
 
@@ -96,22 +100,8 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             using var input = records.GetEnumerator();
             while (true)
             {
-                chunk.Clear();
-                while (chunk.Count < _options.UpsertBatchSize)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!input.MoveNext())
-                    {
-                        inputFullyEnumerated = true;
-                        break;
-                    }
-                    var document = new PendingDocument(completed.Count + (long)chunk.Count);
-                    chunk.Add(document);
-                    var record = input.Current;
-                    ArgumentNullException.ThrowIfNull(record);
-                    document.Key = _mapper.GetKey(record);
-                    document.Fields = _mapper.ToFields(record);
-                }
+                inputFullyEnumerated = ReadUpsertChunk(input, chunk, completed.Count, cancellationToken);
+
                 if (chunk.Count == 0)
                     return;
                 await GenerateEmbeddingsAsync(chunk, cancellationToken);
@@ -136,6 +126,26 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
         {
             throw new VespaVectorUpsertException(Name, [.. completed, .. chunk.Select(d => d.Outcome)], inputFullyEnumerated, exception);
         }
+    }
+
+    private bool ReadUpsertChunk(IEnumerator<TRecord> input,
+        List<PendingDocument> chunk, int firstIndex, CancellationToken cancellationToken)
+    {
+        while (chunk.Count < _options.UpsertBatchSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!input.MoveNext())
+                return true;
+
+            var document = new PendingDocument(firstIndex + (long)chunk.Count);
+            chunk.Add(document);
+            var record = input.Current;
+            ArgumentNullException.ThrowIfNull(record);
+            document.Key = _mapper.GetKey(record);
+            document.Fields = _mapper.ToFields(record);
+        }
+
+        return false;
     }
 
     private async Task GenerateEmbeddingsAsync(List<PendingDocument> chunk, CancellationToken cancellationToken)
@@ -190,6 +200,7 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
                     catch (Exception exception)
                     {
                         document.Outcome = document.Outcome with { Status = VespaVectorUpsertStatus.Unconfirmed, Error = exception };
+
                         return;
                     }
                 }
@@ -222,6 +233,7 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             _client.Documents.GetAsync<Dictionary<string, JsonElement>>(
                 FullId(id), Name, _options.Namespace, fieldSet: _mapper.FieldSet(Name, options?.IncludeVectors == true),
                 cancellationToken: cancellationToken), cancellationToken);
+
         return document is null ? null : MapFields(id, document.Fields ?? [], options?.IncludeVectors == true, nameof(GetAsync), "document field set");
     }
 
@@ -242,8 +254,10 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
         ArgumentNullException.ThrowIfNull(filter);
         ValidateWindow(top, options?.Skip ?? 0);
         var translator = new VespaVectorFilter<TRecord>(_mapper);
-        var request = Request(translator.Translate(filter), top, options?.Skip ?? 0, options?.IncludeVectors == true);
-        request.Ranking = new RankingConfig { Profile = "unranked" };
+        var request = Request(translator.Translate(filter), top, options?.Skip ?? 0, options?.IncludeVectors == true) with
+        {
+            Ranking = new RankingConfig { Profile = "unranked" }
+        };
         if (options?.OrderBy is { } orderBy)
         {
             var sort = orderBy(new()).Values.Select(item =>
@@ -251,112 +265,138 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
                 var property = translator.ResolvePropertySelector(item.PropertySelector);
                 if (!property.IsFilterable || property.IsVector || VespaCollectionModel.IsCollectionType(property.Type))
                     throw new NotSupportedException("Ordering requires a scalar data property marked IsIndexed and backed by a Vespa attribute.");
+
                 return $"{property.StorageName} {(item.Ascending ? "asc" : "desc")}";
             }).ToArray();
             if (sort.Length > 0)
             {
-                request.Yql += " order by " + string.Join(", ", sort);
+                request = request with { Yql = request.Yql + " order by " + string.Join(", ", sort) };
             }
         }
         foreach (var hit in await QueryAsync(request, nameof(GetAsync), cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             yield return MapHit(hit, options?.IncludeVectors == true, nameof(GetAsync));
         }
     }
 
-    public override async IAsyncEnumerable<VectorSearchResult<TRecord>> SearchAsync<TInput>(TInput searchValue, int top,
-        VectorSearchOptions<TRecord>? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public override IAsyncEnumerable<VectorSearchResult<TRecord>> SearchAsync<TInput>(TInput searchValue, int top,
+        VectorSearchOptions<TRecord>? options = null, CancellationToken cancellationToken = default) =>
+        ExecuteVectorSearchAsync(searchValue, top, options, null, cancellationToken);
+
+    /// <summary>Combines dense and lexical candidates using a separately deployed hybrid ranking profile.</summary>
+    public IAsyncEnumerable<VectorSearchResult<TRecord>> HybridSearchAsync<TInput>(TInput searchValue,
+        ICollection<string> keywords, int top, HybridSearchOptions<TRecord>? options = null,
+        CancellationToken cancellationToken = default) where TInput : notnull =>
+        ExecuteVectorSearchAsync(searchValue, top, null, (keywords, options), cancellationToken);
+
+    private async IAsyncEnumerable<VectorSearchResult<TRecord>> ExecuteVectorSearchAsync<TInput>(TInput searchValue, int top,
+        VectorSearchOptions<TRecord>? options, (ICollection<string> Keywords, HybridSearchOptions<TRecord>? Options)? hybridSearch,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(searchValue);
-        ValidateWindow(top, options?.Skip ?? 0);
-        ValidateThreshold(options?.ScoreThreshold);
-        var property = SelectVector(options?.VectorProperty);
-        var binding = Binding(property, hybrid: false);
+        var hybrid = hybridSearch.HasValue;
+        var keywords = hybridSearch?.Keywords;
+        var hybridOptions = hybridSearch?.Options;
+        if (hybrid)
+            ArgumentNullException.ThrowIfNull(keywords);
+
+        var skip = hybridOptions?.Skip ?? options?.Skip ?? 0;
+        var scoreThreshold = hybridOptions?.ScoreThreshold ?? options?.ScoreThreshold;
+        var includeVectors = (hybridOptions?.IncludeVectors ?? options?.IncludeVectors) == true;
+        ValidateWindow(top, skip);
+        ValidateThreshold(scoreThreshold);
+        var window = top + skip;
+        var property = SelectVector(hybridOptions?.VectorProperty ?? options?.VectorProperty);
+        var binding = Binding(property, hybrid);
+        var rankProfile = hybrid ? binding.HybridRankProfile : binding.RankProfile;
+        var operation = hybrid ? nameof(HybridSearchAsync) : nameof(SearchAsync);
+
         var filterPredicate = options?.Filter is { } filter
             ? new VespaVectorFilter<TRecord>(_mapper).Translate(filter) : null;
+        var hybridPredicate = keywords is not null ? HybridPredicate(keywords, window, hybridOptions, property, binding) : null;
         var vector = await QueryVectorAsync(searchValue, property, cancellationToken);
-        var nearest = Nearest(property, binding.QueryTensorName!, top + (options?.Skip ?? 0),
-            VespaVectorMetric.DistanceThreshold(property.DistanceFunction, options?.ScoreThreshold));
-        var predicate = filterPredicate is not null ? $"({filterPredicate}) and {nearest}" : nearest;
-        var request = Request(predicate, top, options?.Skip ?? 0, options?.IncludeVectors == true);
-        request.Ranking = new RankingConfig { Profile = binding.RankProfile };
-        request.Input = new() { [$"query({binding.QueryTensorName})"] = VespaVectorRecordMapper<TRecord>.Tensor(vector) };
+        var predicate = hybridPredicate ?? ApplyFilter(filterPredicate,
+            Nearest(property, binding.QueryTensorName!, window,
+                VespaVectorMetric.DistanceThreshold(property.DistanceFunction, scoreThreshold)));
+        var request = Request(predicate, top, skip, includeVectors) with
+        {
+            Ranking = new RankingConfig { Profile = rankProfile },
+            Input = new Dictionary<string, object?>
+            {
+                [$"query({binding.QueryTensorName})"] = VespaVectorRecordMapper<TRecord>.Tensor(vector)
+            }
+        };
+
         var previousDistance = double.NegativeInfinity;
-        foreach (var hit in await QueryAsync(request, nameof(SearchAsync), cancellationToken))
+        foreach (var hit in await QueryAsync(request, operation, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var feature = $"distance(field,{property.StorageName})";
-            if (hit.GetMatchFeature(feature) is not { } distance)
-                throw Failure(nameof(SearchAsync), $"Rank profile '{binding.RankProfile}' must return match-feature '{feature}'.");
-            double score;
-            try
-            {
-                score = VespaVectorMetric.Score(property.DistanceFunction, distance);
-            }
-            catch (ArgumentException exception)
-            {
-                throw Failure(nameof(SearchAsync), $"Rank profile '{binding.RankProfile}' returned an invalid distance for '{property.Name}'.", exception);
-            }
-            if (distance < previousDistance)
-                throw Failure(nameof(SearchAsync), $"Rank profile '{binding.RankProfile}' must order results by increasing distance for '{property.Name}', without unrelated reranking.");
-            previousDistance = distance;
-            if (options?.ScoreThreshold is { } threshold && !VespaVectorMetric.PassesThreshold(property.DistanceFunction, score, threshold))
+            if (hybrid && !double.IsFinite(hit.Relevance))
+                throw Failure(operation, "The hybrid ranking profile must return a finite combined relevance score.");
+            var score = hybrid ? hit.Relevance : VectorScore(hit, property, rankProfile, ref previousDistance);
+            if (scoreThreshold is { } threshold &&
+                (hybrid ? score < threshold : !VespaVectorMetric.PassesThreshold(property.DistanceFunction, score, threshold)))
                 continue;
-            yield return new VectorSearchResult<TRecord>(MapHit(hit, options?.IncludeVectors == true, nameof(SearchAsync)), score);
+
+            yield return new VectorSearchResult<TRecord>(MapHit(hit, includeVectors, operation), score);
         }
     }
 
-    /// <summary>Combines dense and lexical candidates using a separately deployed hybrid ranking profile.</summary>
-    public async IAsyncEnumerable<VectorSearchResult<TRecord>> HybridSearchAsync<TInput>(TInput searchValue,
-        ICollection<string> keywords, int top, HybridSearchOptions<TRecord>? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default) where TInput : notnull
+    private string HybridPredicate(ICollection<string> keywords, int window, HybridSearchOptions<TRecord>? options,
+        VespaCollectionModel.MappedProperty property, VespaVectorFieldOptions binding)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        cancellationToken.ThrowIfCancellationRequested();
-        ArgumentNullException.ThrowIfNull(searchValue);
-        ArgumentNullException.ThrowIfNull(keywords);
-        ValidateWindow(top, options?.Skip ?? 0);
-        ValidateThreshold(options?.ScoreThreshold);
-        var property = SelectVector(options?.VectorProperty);
-        var binding = Binding(property, hybrid: true);
         var translator = new VespaVectorFilter<TRecord>(_mapper);
-        var textProperties = _mapper.Properties.Where(p => p.IsFullTextIndexed).ToArray();
-        var textProperty = options?.AdditionalProperty is { } selector ? translator.ResolvePropertySelector(selector)
-            : textProperties.Length == 1 ? textProperties[0]
-            : throw new NotSupportedException("Select one full-text data property when the collection has zero or multiple full-text properties.");
+        VespaCollectionModel.MappedProperty textProperty;
+        if (options?.AdditionalProperty is { } selector)
+            textProperty = translator.ResolvePropertySelector(selector);
+        else if (_mapper.Properties.Where(p => p.IsFullTextIndexed).ToArray() is [var onlyTextProperty])
+            textProperty = onlyTextProperty;
+        else
+            throw new NotSupportedException("Select one full-text data property when the collection has zero or multiple full-text properties.");
         if (!textProperty.IsFullTextIndexed || textProperty.IsVector || textProperty.Type != typeof(string))
             throw new NotSupportedException("Hybrid lexical search requires a string data property marked IsFullTextIndexed.");
         var terms = keywords.ToArray();
         if (terms.Length == 0 || terms.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("Hybrid search requires at least one nonempty keyword.", nameof(keywords));
         var filterPredicate = options?.Filter is { } filter ? translator.Translate(filter) : null;
-        var window = top + (options?.Skip ?? 0);
         var vectorTarget = Math.Max(window, _options.HybridVectorTargetHits ?? window);
         var keywordTarget = Math.Max(window, _options.HybridKeywordTargetHits ?? window);
         var nearest = Nearest(property, binding.QueryTensorName!, vectorTarget);
         // JSON quoting keeps every keyword inside a YQL string literal; full-text
         // analysis is performed by the selected field, without accepting query syntax.
         var lexical = "({totalTargetHits:" + keywordTarget.ToString(CultureInfo.InvariantCulture) + "}weakAnd(" +
-            string.Join(", ", terms.Select(term => $"{textProperty.StorageName} contains {JsonSerializer.Serialize(term)}")) + "))";
-        var predicate = $"({nearest} or {lexical})";
-        if (filterPredicate is not null)
-            predicate = $"({filterPredicate}) and {predicate}";
-        var vector = await QueryVectorAsync(searchValue, property, cancellationToken);
-        var request = Request(predicate, top, options?.Skip ?? 0, options?.IncludeVectors == true);
-        request.Ranking = new RankingConfig { Profile = binding.HybridRankProfile };
-        request.Input = new() { [$"query({binding.QueryTensorName})"] = VespaVectorRecordMapper<TRecord>.Tensor(vector) };
-        foreach (var hit in await QueryAsync(request, nameof(HybridSearchAsync), cancellationToken))
+            string.Join(", ", terms.Select(term => $"{textProperty.StorageName} contains {JsonSerializer.Serialize(term, VectorDataJsonContext.Default.String)}")) + "))";
+
+        return ApplyFilter(filterPredicate, $"({nearest} or {lexical})");
+    }
+
+    private static string ApplyFilter(string? filter, string predicate) =>
+        filter is not null ? $"({filter}) and {predicate}" : predicate;
+
+    private double VectorScore(SearchHit<Dictionary<string, JsonElement>> hit,
+        VespaCollectionModel.MappedProperty property, string? rankProfile, ref double previousDistance)
+    {
+        var feature = $"distance(field,{property.StorageName})";
+        if (hit.GetMatchFeature(feature) is not { } distance)
+            throw Failure(nameof(SearchAsync), $"Rank profile '{rankProfile}' must return match-feature '{feature}'.");
+        double score;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!double.IsFinite(hit.Relevance))
-                throw Failure(nameof(HybridSearchAsync), "The hybrid ranking profile must return a finite combined relevance score.");
-            if (options?.ScoreThreshold is { } minimum && hit.Relevance < minimum)
-                continue;
-            yield return new VectorSearchResult<TRecord>(MapHit(hit, options?.IncludeVectors == true, nameof(HybridSearchAsync)), hit.Relevance);
+            score = VespaVectorMetric.Score(property.DistanceFunction, distance);
         }
+        catch (ArgumentException exception)
+        {
+            throw Failure(nameof(SearchAsync), $"Rank profile '{rankProfile}' returned an invalid distance for '{property.Name}'.", exception);
+        }
+        if (distance < previousDistance)
+            throw Failure(nameof(SearchAsync), $"Rank profile '{rankProfile}' must order results by increasing distance for '{property.Name}', without unrelated reranking.");
+        previousDistance = distance;
+
+        return score;
     }
 
     private VespaCollectionModel.MappedProperty SelectVector(LambdaExpression? selector)
@@ -366,6 +406,7 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
         var property = new VespaVectorFilter<TRecord>(_mapper).ResolvePropertySelector(selector);
         if (!property.IsVector)
             throw new NotSupportedException("Select a mapped vector property directly.");
+
         return property;
     }
 
@@ -380,11 +421,16 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             QueryTensorName = configured?.QueryTensorName ?? _options.QueryTensorName,
             HybridRankProfile = configured?.HybridRankProfile ?? _options.HybridRankProfile
         };
-        if (hybrid && binding.HybridRankProfile is null)
-            throw new NotSupportedException("Hybrid search requires an explicitly configured HybridRankProfile that combines lexical and vector relevance.");
-        if (!hybrid && (_mapper.VectorProperties.Count > 1 ? configured?.RankProfile : binding.RankProfile) is null)
-            throw new NotSupportedException($"Vector property '{property.Name}' requires an explicit rank profile for vector search.");
-        return binding;
+
+        return hybrid switch
+        {
+            true when binding.HybridRankProfile is null => throw new NotSupportedException(
+                "Hybrid search requires an explicitly configured HybridRankProfile that combines lexical and vector relevance."),
+            false when (_mapper.VectorProperties.Count > 1 ? configured?.RankProfile : binding.RankProfile) is null =>
+                throw new NotSupportedException(
+                    $"Vector property '{property.Name}' requires an explicit rank profile for vector search."),
+            _ => binding
+        };
     }
 
     private static IEmbeddingGenerator<string, Embedding<float>>? GetEmbeddingGenerator(VespaCollectionModel.MappedProperty property) =>
@@ -408,18 +454,27 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             _ => throw new NotSupportedException("Queries must be float[], ReadOnlyMemory<float>, Embedding<float>, or text with an embedding generator.")
         };
         VespaVectorRecordMapper<TRecord>.ValidateVector(property, vector);
+
         return vector;
     }
 
     private string Nearest(VespaCollectionModel.MappedProperty property, string queryTensor, int target, double? distanceThreshold = null)
     {
         var approximate = _options.Approximate && property.IndexKind != IndexKind.Flat;
+        var minimum = "";
+        if (_options.MinTargetHits is { } min)
+        {
+            // Vespa rejects an explicit per-node minimum above the total target.
+            target = Math.Max(target, min);
+            minimum = string.Create(CultureInfo.InvariantCulture, $",minTargetHits:{min}");
+        }
         var exploration = approximate && _options.HnswExploreAdditionalHits is { } additional
             ? string.Create(CultureInfo.InvariantCulture, $",hnsw.exploreAdditionalHits:{additional}") : "";
         var threshold = distanceThreshold is { } maximum
             ? ",distanceThreshold:" + maximum.ToString("R", CultureInfo.InvariantCulture) : "";
+
         return string.Create(CultureInfo.InvariantCulture,
-            $"({{totalTargetHits:{target},approximate:{(approximate ? "true" : "false")}{exploration}{threshold}}}nearestNeighbor({property.StorageName}, {queryTensor}))");
+            $"({{totalTargetHits:{target}{minimum},approximate:{(approximate ? "true" : "false")}{exploration}{threshold}}}nearestNeighbor({property.StorageName}, {queryTensor}))");
     }
 
     private static void ValidateThreshold(double? threshold)
@@ -435,7 +490,11 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             return null;
         if (serviceType == typeof(VectorStoreCollectionMetadata))
             return new VectorStoreCollectionMetadata { VectorStoreSystemName = "vespa", CollectionName = Name };
-        return serviceType.IsInstanceOfType(this) ? this : serviceType == typeof(IVespaClient) ? _client : null;
+
+        if (serviceType.IsInstanceOfType(this))
+            return this;
+
+        return serviceType == typeof(IVespaClient) ? _client : null;
     }
 
     protected override void Dispose(bool disposing)
@@ -462,17 +521,22 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
             throw Failure(operation, string.Join("; ", errors.Select(e => e.Message)));
         if (response.Root.Coverage is { Full: false })
             throw Failure(operation, "Vespa returned incomplete search coverage.");
+
         return response.Root.Children;
     }
 
     private TRecord MapHit(SearchHit<Dictionary<string, JsonElement>> hit, bool includeVectors, string operation)
     {
         var fields = hit.Fields ?? throw Failure(operation, "Vespa returned a search hit without fields.");
-        var id = fields.TryGetValue("documentid", out var documentId)
-            ? documentId.ValueKind == JsonValueKind.String ? documentId.GetString() : null : hit.FullId;
+        string? id;
+        if (fields.TryGetValue("documentid", out var documentId))
+            id = documentId.ValueKind == JsonValueKind.String ? documentId.GetString() : null;
+        else
+            id = hit.FullId;
         if (id is null || !VespaDocumentId.TryParse(id, out var parts) || parts.Namespace != _options.Namespace ||
             parts.DocumentType != Name || parts.Group is not null || parts.Number is not null)
             throw Failure(operation, "Search returned a document outside this collection's namespace/schema or with unsupported group/number addressing. Use a dedicated schema and namespace.");
+
         return MapFields(parts.UserSpecified, fields, includeVectors, operation,
             $"summary '{(includeVectors ? _options.VectorSummaryClass : _options.SummaryClass) ?? "(backend default)"}'");
     }
@@ -495,22 +559,14 @@ public sealed class VespaVectorStoreCollection<TKey, TRecord> : VectorStoreColle
         {
             return await action();
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is VespaException or HttpRequestException or JsonException or OperationCanceledException)
+        catch (Exception exception) when (VespaVectorErrors.IsOperational(exception, cancellationToken))
         {
             throw Failure(operation, exception.Message, exception);
         }
     }
 
-    private VectorStoreException Failure(string operation, string message, Exception? innerException = null) => new(message, innerException)
-    {
-        VectorStoreSystemName = "vespa",
-        CollectionName = Name,
-        OperationName = operation
-    };
+    private VectorStoreException Failure(string operation, string message, Exception? innerException = null) =>
+        VespaVectorErrors.Create(Name, operation, message, innerException);
 
     private void ValidateWindow(int top, int skip)
     {

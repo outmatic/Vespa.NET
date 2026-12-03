@@ -1,5 +1,5 @@
+using System.Globalization;
 using Spectre.Console;
-using Vespa.Feed;
 using Vespa.Models;
 
 namespace Vespa.Samples;
@@ -54,16 +54,20 @@ public static class OutputFormatter
     public static void PrintBulkOperationResult(FeedResult result)
     {
         var successRate = result.SuccessRate * 100;
-        var throughput = result.TotalDocuments / Math.Max(result.Duration.TotalSeconds, 0.001);
-        var color = result.IsSuccess ? "green" : (successRate > 50 ? "yellow" : "red");
-        var icon = result.IsSuccess ? "✓" : "⚠";
+        var throughput = result.TotalOperations / Math.Max(result.Duration.TotalSeconds, 0.001);
+        var (color, icon) = (result.IsSuccess, successRate) switch
+        {
+            (true, _) => ("green", "✓"),
+            (_, > 50) => ("yellow", "⚠"),
+            _ => ("red", "⚠")
+        };
 
         var grid = new Grid().AddColumn().AddColumn();
         grid.AddRow(
             new Markup($"[{color}]{icon}[/] Completed:"),
-            new Markup($"[bold]{result.SuccessCount:N0}[/] / {result.TotalDocuments:N0} ([{color}]{successRate:F1}%[/])"));
+            new Markup($"[bold]{result.SuccessCount:N0}[/] / {result.TotalOperations:N0} ([{color}]{successRate:F1}%[/])"));
         grid.AddRow(new Markup("⏱  Duration:"), new Markup($"[bold]{result.Duration.TotalSeconds:F2}s[/]"));
-        grid.AddRow(new Markup("🚀 Throughput:"), new Markup($"[bold]{throughput:F0}[/] docs/sec"));
+        grid.AddRow(new Markup("🚀 Throughput:"), new Markup($"[bold]{throughput:F0}[/] ops/sec"));
 
         var panel = new Panel(grid) { Border = BoxBorder.Rounded, Padding = new Padding(1, 0) };
         panel.BorderColor(result.IsSuccess ? Color.Green : Color.Yellow);
@@ -110,6 +114,7 @@ public static class OutputFormatter
         if (groupingResults.Count == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No grouping results returned[/]");
+
             return;
         }
 
@@ -123,7 +128,7 @@ public static class OutputFormatter
 
             foreach (var group in groupList.Groups)
             {
-                var count = group.Aggregations.TryGetValue("count()", out var c) ? c.ToString("N0") : "-";
+                var count = group.Aggregations.TryGetValue("count()", out var c) ? c.ToString("N0", CultureInfo.CurrentCulture) : "-";
                 table.AddRow($"[cyan]{group.Value}[/]", $"[bold]{count}[/]");
             }
 

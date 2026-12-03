@@ -1,17 +1,18 @@
-using System.IO.Compression;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
-using Vespa.AgentFrameworkSample;
 using Vespa.Models;
+using Vespa.NET.AgentFramework;
 using Vespa.Testcontainers;
+using Vespa.VectorData;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class LiveVespaTests(ITestOutputHelper output)
 {
@@ -22,7 +23,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         var ct = timeout.Token;
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
-        using var client = container.CreateClient("test");
+        await using var client = container.CreateClient("test");
         await DeploySampleAsync(client, 3, ct);
         while (!await client.IsReadyAsync(ct))
             await Task.Delay(500, ct);
@@ -65,7 +66,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
             Assert.Equal(3, Assert.IsType<ReadOnlyMemory<float>>(loaded["ContentEmbedding"]).Length);
         }
 
-        using var nextClient = container.CreateClient("test");
+        await using var nextClient = container.CreateClient("test");
         using var nextStore = new VespaVectorStore(nextClient, TestHarness.Options with { EmbeddingGenerator = embeddings, SummaryClass = "vector_data" });
         using (var provider = NativeMemoryProviderTests.CreateProvider(nextStore, "Alice", "next-session"))
         using (var model = new NativeContextChatClient())
@@ -105,7 +106,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         var ct = timeout.Token;
         await using var container = new VespaContainer(Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage);
         await container.StartAsync(ct);
-        using var client = container.CreateClient("test");
+        await using var client = container.CreateClient("test");
         await DeploySampleAsync(client, 3, ct);
         while (!await client.IsReadyAsync(ct))
             await Task.Delay(500, ct);
@@ -129,7 +130,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         await using var container = new VespaContainer(image);
         await container.StartAsync(cancellationToken);
         output.WriteLine($"Dedicated Vespa: {container.Endpoint}, image: {image}");
-        using var client = container.CreateClient("test");
+        await using var client = container.CreateClient("test");
         await DeploySampleAsync(client, 3, cancellationToken);
         while (!await client.IsReadyAsync(cancellationToken))
             await Task.Delay(500, cancellationToken);
@@ -224,6 +225,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         var tool = AIFunctionFactory.Create(async (string query, CancellationToken token) =>
         {
             var results = await articles.SearchAsync(query, 1, cancellationToken: token).Collect();
+
             return string.Join("\n", results.Select(h => $"[{h.Record.Id}] {h.Record.Title}"));
         }, "search_vespa", "Search documentation.");
         using var model = new ToolCallingChatClient();
@@ -270,7 +272,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
         var image = Environment.GetEnvironmentVariable("VESPA_VECTOR_DATA_IMAGE") ?? VespaContainer.DefaultImage;
         await using var container = new VespaContainer(image);
         await container.StartAsync(cancellationToken);
-        using var client = container.CreateClient("knowledge");
+        await using var client = container.CreateClient("knowledge");
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Vespa.NET.slnx")))
             root = root.Parent;
@@ -352,6 +354,7 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
             output.WriteLine(console);
             output.WriteLine(errors);
             Assert.True(process.ExitCode == 0, $"dotnet {arguments[0]} failed with exit code {process.ExitCode}.");
+
             return console;
         }
         finally
@@ -367,17 +370,17 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
     private static async Task DeploySampleAsync(VespaClient client, int dimensions, CancellationToken cancellationToken)
     {
         using var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "app"), "*", SearchOption.AllDirectories))
             {
                 var entry = archive.CreateEntry(Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "app"), path).Replace('\\', '/'));
-                await using var stream = entry.Open();
-                await using var writer = new StreamWriter(stream);
+                await using var stream = await entry.OpenAsync(cancellationToken);
+                await using var writer = new StreamWriter(stream, leaveOpen: true);
                 var contents = (await File.ReadAllTextAsync(path, cancellationToken)).Replace("[768]", $"[{dimensions}]", StringComparison.Ordinal);
                 // Relax the shared Docker disk threshold only for this disposable test application.
                 if (Path.GetFileName(path) == "services.xml")
                     contents = contents.Replace("</content>", "<tuning><resource-limits><disk>0.95</disk></resource-limits></tuning></content>", StringComparison.Ordinal);
-                await writer.WriteAsync(contents);
+                await writer.WriteAsync(contents.AsMemory(), cancellationToken);
             }
         package.Position = 0;
         await client.Admin.DeployAsync(package, cancellationToken: cancellationToken);

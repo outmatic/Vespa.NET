@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class SearchFeatureTests
 {
@@ -110,7 +111,10 @@ public sealed class SearchFeatureTests
         using var harness = new TestHarness((_, _) => TestHarness.Json(Hit(0, relevance: 0.42)));
         using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
         {
-            HybridRankProfile = "hybrid", HybridVectorTargetHits = 40, HybridKeywordTargetHits = 80
+            HybridRankProfile = "hybrid",
+            HybridVectorTargetHits = 40,
+            HybridKeywordTargetHits = 80,
+            MinTargetHits = 10
         });
         using var collection = store.GetDynamicCollection("article", Definition(DistanceFunction.CosineSimilarity));
         var hybrid = Assert.IsAssignableFrom<IKeywordHybridSearchable<Dictionary<string, object?>>>(collection);
@@ -120,7 +124,7 @@ public sealed class SearchFeatureTests
         using var request = JsonDocument.Parse(harness.Handler.Requests.Single().Body!);
         var yql = request.RootElement.GetProperty("yql").GetString()!;
         Assert.Contains(") and (({", yql);
-        Assert.Contains("({totalTargetHits:40,approximate:false}nearestNeighbor(", yql);
+        Assert.Contains("({totalTargetHits:40,minTargetHits:10,approximate:false}nearestNeighbor(", yql);
         Assert.Contains(" or ({totalTargetHits:80}weakAnd(", yql);
         Assert.Contains("body contains " + JsonSerializer.Serialize("a\"b\\c"), yql);
         Assert.Equal("hybrid", request.RootElement.GetProperty("ranking").GetProperty("profile").GetString());
@@ -135,7 +139,9 @@ public sealed class SearchFeatureTests
         using var harness = new TestHarness((_, _) => TestHarness.Json(Hit(0)));
         using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
         {
-            HybridRankProfile = "hybrid", HybridVectorTargetHits = vectorTarget, HybridKeywordTargetHits = keywordTarget
+            HybridRankProfile = "hybrid",
+            HybridVectorTargetHits = vectorTarget,
+            HybridKeywordTargetHits = keywordTarget
         });
         using var collection = store.GetDynamicCollection("article", Definition(DistanceFunction.CosineSimilarity));
         var hybrid = (IKeywordHybridSearchable<Dictionary<string, object?>>)collection;
@@ -159,7 +165,9 @@ public sealed class SearchFeatureTests
         using var harness = new TestHarness((_, _) => TestHarness.Json(Hit(0)));
         using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
         {
-            HybridRankProfile = "hybrid", HybridVectorTargetHits = vectorTarget, HybridKeywordTargetHits = keywordTarget
+            HybridRankProfile = "hybrid",
+            HybridVectorTargetHits = vectorTarget,
+            HybridKeywordTargetHits = keywordTarget
         });
         using var collection = store.GetDynamicCollection("article", Definition(DistanceFunction.CosineSimilarity));
         var hybrid = (IKeywordHybridSearchable<Dictionary<string, object?>>)collection;
@@ -208,7 +216,10 @@ public sealed class SearchFeatureTests
         using var harness = new TestHarness();
         using var store = new VespaVectorStore(harness.Client, TestHarness.Options with
         {
-            EmbeddingGenerator = firstGenerator, UpsertBatchSize = 3, EmbeddingBatchSize = 2, UpsertConcurrency = 1
+            EmbeddingGenerator = firstGenerator,
+            UpsertBatchSize = 3,
+            EmbeddingBatchSize = 2,
+            UpsertConcurrency = 1
         });
         var definition = new VectorStoreCollectionDefinition
         {
@@ -222,7 +233,9 @@ public sealed class SearchFeatureTests
         using var collection = store.GetDynamicCollection("article", definition);
         await collection.UpsertAsync(Enumerable.Range(0, 5).Select(i => new Dictionary<string, object?>
         {
-            ["Id"] = "same", ["First"] = "first-" + i, ["Second"] = "second-" + i
+            ["Id"] = "same",
+            ["First"] = "first-" + i,
+            ["Second"] = "second-" + i
         }));
         Assert.Equal(new[] { 2, 1, 2 }, firstGenerator.BatchSizes);
         Assert.Equal(new[] { 2, 1, 2 }, secondGenerator.BatchSizes);

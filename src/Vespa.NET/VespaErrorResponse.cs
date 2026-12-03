@@ -30,27 +30,35 @@ internal static class VespaErrorResponse
             {
                 using var document = JsonDocument.Parse(body);
                 var root = document.RootElement;
-                // Search uses a result envelope; document/admin errors are top-level objects.
-                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("root", out var searchRoot) &&
-                    searchRoot.ValueKind == JsonValueKind.Object && searchRoot.TryGetProperty("errors", out var errors) &&
-                    errors.ValueKind == JsonValueKind.Array)
-                    error = errors.EnumerateArray().FirstOrDefault(e => e.ValueKind == JsonValueKind.Object)
-                        is { ValueKind: JsonValueKind.Object } first
-                            ? first.Deserialize<VespaError>(VespaJsonOptions.Default)
-                            : null;
-                else if (root.ValueKind == JsonValueKind.Object)
-                    error = root.Deserialize<VespaError>(VespaJsonOptions.Default);
+                error = root.ValueKind switch
+                {
+                    // Search uses a result envelope; document/admin errors are top-level objects.
+                    JsonValueKind.Object when root.TryGetProperty("root", out var searchRoot) &&
+                                              searchRoot.ValueKind == JsonValueKind.Object &&
+                                              searchRoot.TryGetProperty("errors", out var errors) &&
+                                              errors.ValueKind == JsonValueKind.Array =>
+                        errors.EnumerateArray().FirstOrDefault(e => e.ValueKind == JsonValueKind.Object)
+                            is { ValueKind: JsonValueKind.Object } first
+                            ? first.Deserialize(VespaProtocolJsonContext.Default.VespaError)
+                            : null,
+                    JsonValueKind.Object => root.Deserialize(VespaProtocolJsonContext.Default.VespaError),
+                    _ => error
+                };
             }
             catch (JsonException)
             {
                 // Non-JSON error body — fall through to the raw-body message.
             }
 
-        var message = !string.IsNullOrWhiteSpace(error?.Message) ? error.Message
-            : !string.IsNullOrWhiteSpace(error?.Summary) ? error.Summary
-            : error is not null || string.IsNullOrWhiteSpace(body)
-                ? VespaException.FromStatusCode((int)response.StatusCode, string.Empty).Message
-            : $"HTTP {(int)response.StatusCode}: {body}";
+        string message;
+        if (!string.IsNullOrWhiteSpace(error?.Message))
+            message = error.Message;
+        else if (!string.IsNullOrWhiteSpace(error?.Summary))
+            message = error.Summary;
+        else if (error is null && !string.IsNullOrWhiteSpace(body))
+            message = $"HTTP {(int)response.StatusCode}: {body}";
+        else
+            message = VespaException.FromStatusCode((int)response.StatusCode, string.Empty).Message;
         if (context is not null)
             message = $"{context}: {message}";
 

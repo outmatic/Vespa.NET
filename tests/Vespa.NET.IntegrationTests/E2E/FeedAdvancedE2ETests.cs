@@ -58,7 +58,7 @@ public class FeedAdvancedE2ETests(VespaFixture fixture)
         int count, CancellationTokenSource cts, List<string> processedIds,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        for (int i = 0; i < count; i++)
+        for (var i = 0; i < count; i++)
         {
             if (ct.IsCancellationRequested) yield break;
 

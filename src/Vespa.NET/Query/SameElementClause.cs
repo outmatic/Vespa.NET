@@ -23,6 +23,7 @@ public sealed class SameElementClause
                 $"'{op}' is not a valid sameElement operator. Allowed: {string.Join(", ", AllowedOperators)}.",
                 nameof(op));
         _predicates.Add(new YqlPredicate.Comparison(subField, op, value));
+
         return this;
     }
 
@@ -30,6 +31,7 @@ public sealed class SameElementClause
     {
         YqlIdentifier.Validate(subField, nameof(subField));
         _predicates.Add(new YqlPredicate.Contains(subField, value));
+
         return this;
     }
 
@@ -41,6 +43,7 @@ public sealed class SameElementClause
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         _predicates.Add(new YqlPredicate.BareTerm(value));
+
         return this;
     }
 
@@ -52,6 +55,7 @@ public sealed class SameElementClause
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         _predicates.Add(new YqlPredicate.BareTerm(value, negated: true));
+
         return this;
     }
 

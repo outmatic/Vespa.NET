@@ -1,0 +1,7 @@
+rank-profile hybrid_normalized inherits semantic {
+    first-phase { expression: log(1 + bm25(text)) + closeness(field, embedding) }
+    global-phase {
+        expression: normalize_linear(bm25(text)) + normalize_linear(closeness(field, embedding))
+        rerank-count: {{rerankCount}}
+    }
+}

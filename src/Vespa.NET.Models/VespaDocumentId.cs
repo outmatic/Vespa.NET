@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Vespa.Models;
 
@@ -22,8 +23,16 @@ public static class VespaDocumentId
         if (string.IsNullOrEmpty(id) || !id.StartsWith("id:", StringComparison.Ordinal))
             return id;
 
-        var parts = id.Split(':', 5);
-        return parts.Length == 5 ? parts[4] : id;
+        var userPart = id.AsSpan(3);
+        for (var remainingSeparators = 3; remainingSeparators > 0; remainingSeparators--)
+        {
+            var separator = userPart.IndexOf(':');
+            if (separator < 0)
+                return id;
+            userPart = userPart[(separator + 1)..];
+        }
+
+        return userPart.ToString();
     }
 
     /// <summary>
@@ -47,15 +56,17 @@ public static class VespaDocumentId
         var keyValue = segments[3];
         if (keyValue.Length > 0)
         {
-            if (keyValue.StartsWith("g=", StringComparison.Ordinal) && keyValue.Length > 2)
+            if (keyValue.StartsWith("g=", StringComparison.Ordinal) && keyValue.Length > 2 && !keyValue.Contains(','))
                 group = keyValue[2..];
-            else if (keyValue.StartsWith("n=", StringComparison.Ordinal) && long.TryParse(keyValue[2..], out var n))
+            else if (keyValue.StartsWith("n=", StringComparison.Ordinal) &&
+                long.TryParse(keyValue.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
                 number = n;
             else
                 return false;
         }
 
         parts = new VespaDocumentIdParts(segments[1], segments[2], group, number, segments[4]);
+
         return true;
     }
 }

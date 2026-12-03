@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.VectorData;
+using Vespa.Models;
 
 namespace Vespa.VectorData;
 
@@ -20,19 +22,30 @@ public sealed class VespaVectorStore : VectorStore
         _options = ValidateAndSnapshotOptions(options);
     }
 
+    [RequiresUnreferencedCode("The VectorStore API does not preserve record members. Call BindCollection on VespaVectorStore or use GetDynamicCollection.")]
+    [RequiresDynamicCode("The VectorStore API does not support Native AOT. Call BindCollection on VespaVectorStore or use GetDynamicCollection.")]
     public override VectorStoreCollection<TKey, TRecord> GetCollection<TKey, TRecord>(
+        string name, VectorStoreCollectionDefinition? definition = null) => BindCollection<TKey, TRecord>(name, definition);
+
+    /// <summary>Binds a record type while preserving the constructor and properties used by the mapper.</summary>
+    public VespaVectorStoreCollection<TKey, TRecord> BindCollection<TKey,
+        [DynamicallyAccessedMembers(VespaCollectionModel.RecordMembers)] TRecord>(
         string name, VectorStoreCollectionDefinition? definition = null)
+        where TKey : notnull where TRecord : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return new VespaVectorStoreCollection<TKey, TRecord>(_client, name, _options, definition);
     }
 
     /// <summary>Binds a collection with its own complete options, replacing the store defaults.</summary>
-    public VectorStoreCollection<TKey, TRecord> GetCollection<TKey, TRecord>(
+    public VectorStoreCollection<TKey, TRecord> GetCollection<TKey,
+        [DynamicallyAccessedMembers(VespaCollectionModel.RecordMembers)] TRecord>(
         string name, VectorStoreCollectionDefinition? definition, VespaVectorStoreOptions options)
         where TKey : notnull where TRecord : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         return new VespaVectorStoreCollection<TKey, TRecord>(_client, name, ValidateAndSnapshotOptions(options), definition);
     }
 
@@ -41,6 +54,7 @@ public sealed class VespaVectorStore : VectorStore
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(definition);
+
         return new VespaVectorStoreCollection<object, Dictionary<string, object?>>(_client, name, _options, definition);
     }
 
@@ -50,6 +64,7 @@ public sealed class VespaVectorStore : VectorStore
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(definition);
+
         return new VespaVectorStoreCollection<object, Dictionary<string, object?>>(_client, name, ValidateAndSnapshotOptions(options), definition);
     }
 
@@ -59,27 +74,79 @@ public sealed class VespaVectorStore : VectorStore
         cancellationToken.ThrowIfCancellationRequested();
         var catalog = _options.CollectionCatalog ?? throw new NotSupportedException(
             "Listing deployed schemas requires a CollectionCatalog. Configure an authoritative read-only catalog; Vespa has no universal data-plane schema-list endpoint.");
+
         return ListAsync(catalog, cancellationToken);
     }
 
     private async IAsyncEnumerable<string> ListAsync(IVespaCollectionCatalog catalog,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        HashSet<string> seen = new(StringComparer.Ordinal);
-        await foreach (var name in catalog.ListCollectionNamesAsync(cancellationToken).WithCancellation(cancellationToken))
+        cancellationToken.ThrowIfCancellationRequested();
+        IAsyncEnumerator<string> names;
+        try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            cancellationToken.ThrowIfCancellationRequested();
-            VespaVectorValidation.Identifier(name, nameof(catalog));
-            if (seen.Add(name))
-                yield return name;
+            names = catalog.ListCollectionNamesAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
         }
+        catch (Exception exception) when (VespaVectorErrors.IsOperational(exception, cancellationToken))
+        {
+            throw ListingFailure(exception);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string name;
+                try
+                {
+                    if (!await names.MoveNextAsync())
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        break;
+                    }
+
+                    name = names.Current;
+                }
+                catch (Exception exception) when (VespaVectorErrors.IsOperational(exception, cancellationToken))
+                {
+                    throw ListingFailure(exception);
+                }
+
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                cancellationToken.ThrowIfCancellationRequested();
+                VespaVectorValidation.Identifier(name, nameof(catalog));
+                if (seen.Add(name))
+                    yield return name;
+            }
+        }
+        finally
+        {
+            await DisposeNamesAsync();
+        }
+
+        async ValueTask DisposeNamesAsync()
+        {
+            try
+            {
+                await names.DisposeAsync();
+            }
+            catch (Exception exception) when (VespaVectorErrors.IsOperational(exception, cancellationToken))
+            {
+                throw ListingFailure(exception);
+            }
+        }
+
+        static VectorStoreException ListingFailure(Exception exception) =>
+            VespaVectorErrors.Create(null, nameof(ListCollectionNamesAsync), exception.Message, exception);
     }
 
     public override Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return VespaCollectionProbe.ExistsAsync(name, _options.CollectionCatalog, cancellationToken);
+
+        return VespaCollectionProbe.ExistsAsync(name, _options.CollectionCatalog, nameof(CollectionExistsAsync), cancellationToken);
     }
 
     public override Task EnsureCollectionDeletedAsync(string name, CancellationToken cancellationToken = default)
@@ -87,6 +154,7 @@ public sealed class VespaVectorStore : VectorStore
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
         VespaVectorValidation.Identifier(name, nameof(name));
+
         throw VespaVectorValidation.SchemaLifecycle();
     }
 
@@ -97,8 +165,11 @@ public sealed class VespaVectorStore : VectorStore
             return null;
         if (serviceType == typeof(VectorStoreMetadata))
             return new VectorStoreMetadata { VectorStoreSystemName = "vespa" };
-        return serviceType.IsInstanceOfType(this) ? this
-            : serviceType == typeof(IVespaClient) ? _client : null;
+
+        if (serviceType.IsInstanceOfType(this))
+            return this;
+
+        return serviceType == typeof(IVespaClient) ? _client : null;
     }
 
     protected override void Dispose(bool disposing)
@@ -123,7 +194,7 @@ public sealed class VespaVectorStore : VectorStore
         if (options.HybridKeywordTargetHits is { } keywordTargetHits)
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keywordTargetHits, nameof(options.HybridKeywordTargetHits));
         ArgumentNullException.ThrowIfNull(options.VectorFields);
-        Dictionary<string, VespaVectorFieldOptions> vectorFields = new(StringComparer.Ordinal);
+        var vectorFields = new Dictionary<string, VespaVectorFieldOptions>(StringComparer.Ordinal);
         foreach (var (name, field) in options.VectorFields)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(options.VectorFields));
@@ -140,6 +211,8 @@ public sealed class VespaVectorStore : VectorStore
             ArgumentException.ThrowIfNullOrWhiteSpace(summary, nameof(options.SummaryClass));
         if (options.VectorSummaryClass is { } vectorSummary)
             ArgumentException.ThrowIfNullOrWhiteSpace(vectorSummary, nameof(options.VectorSummaryClass));
+        if (options.MinTargetHits is { } minimum)
+            ArgumentOutOfRangeException.ThrowIfNegative(minimum, nameof(options.MinTargetHits));
         if (options.HnswExploreAdditionalHits is { } exploration)
             ArgumentOutOfRangeException.ThrowIfNegative(exploration, nameof(options.HnswExploreAdditionalHits));
         ArgumentNullException.ThrowIfNull(options.RequiredDataFields);
@@ -151,6 +224,7 @@ public sealed class VespaVectorStore : VectorStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxResults);
         if (options.SearchTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(options), "SearchTimeout must be positive.");
+
         return options with { RequiredDataFields = options.RequiredDataFields.ToArray(), VectorFields = vectorFields };
     }
 }
@@ -160,8 +234,7 @@ internal static class VespaVectorValidation
     internal static void Identifier(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
-        if (!(char.IsAsciiLetter(value[0]) || value[0] == '_') ||
-            value.Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '_')))
+        if (!IdentifierSyntax.IsSimple(value))
             throw new ArgumentException("Expected a simple Vespa identifier containing letters, digits or underscores.", parameterName);
     }
 

@@ -1,9 +1,8 @@
-using System.Globalization;
-using System.Text.Json;
 using Vespa.Models;
 using Vespa.Models.Tensors;
+using Vespa.Query;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 // This recipe uses the existing native client. Query parsing, fieldsets, BM25,
 // normalization, RRF and ranking execute in Vespa, including during evaluation.
@@ -32,6 +31,7 @@ internal sealed record RetrievalSettings
     internal static RetrievalSettings ForSample(string? mode = null)
     {
         var selected = mode ?? "semantic";
+
         return new()
         {
             Name = selected,
@@ -52,8 +52,7 @@ internal sealed record RetrievalSettings
     {
         "lexical" => "lexical",
         "semantic" => "vector_search",
-        "hybrid_normalized" => "hybrid_normalized",
-        "hybrid_rrf" => "hybrid_rrf_" + RrfK.ToString(CultureInfo.InvariantCulture),
+        "hybrid_normalized" or "hybrid_rrf" => Mode,
         _ => throw new ArgumentException("Choose lexical, semantic, hybrid_normalized or hybrid_rrf.")
     });
 
@@ -85,8 +84,7 @@ internal sealed record RetrievalSettings
             throw new ArgumentException("Require 1 <= hits <= 100 and hits <= each candidate target <= 1000.");
         if (!double.IsFinite(VectorWeight) || VectorWeight is < 0 or > 1 || !double.IsFinite(TitleWeight) || TitleWeight is <= 0 or > 10)
             throw new ArgumentException("VectorWeight must be in [0,1] and TitleWeight in (0,10].");
-        if (RrfK is not (10 or 30 or 60 or 100))
-            throw new ArgumentException("The example deploys RRF profiles for k=10,30,60,100.");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(RrfK);
     }
 
     internal static bool IsIdentifier(string? value) => !string.IsNullOrEmpty(value) && value.Split('.').All(part =>
@@ -111,47 +109,53 @@ internal static class NativeRetrieval
         if (settings.Mode != "lexical" && (vector is not { Length: > 0 } || vector.Any(v => !float.IsFinite(v)) || !vector.Any(v => v != 0)))
             throw new ArgumentException("Semantic and hybrid retrieval require a finite, nonzero query vector.", nameof(vector));
 
-        var lexical = string.Create(CultureInfo.InvariantCulture,
-            $"({{grammar:{JsonSerializer.Serialize(settings.Grammar)},defaultIndex:{JsonSerializer.Serialize(settings.TextFieldSet)},totalTargetHits:{settings.KeywordCandidates}}}userInput(@lexical_query))");
+        const string lexicalParameter = "lexical_query";
         var useApproximate = approximate ?? settings.Approximate;
-        var exploration = useApproximate && settings.HnswExploreAdditionalHits is { } additional
-            ? ",hnsw.exploreAdditionalHits:" + additional.ToString(CultureInfo.InvariantCulture) : "";
-        var nearest = string.Create(CultureInfo.InvariantCulture,
-            $"({{totalTargetHits:{settings.VectorCandidates},approximate:{(useApproximate ? "true" : "false")}{exploration}}}nearestNeighbor(embedding, query_embedding))");
-        var retrieval = settings.Mode switch
+        void Lexical(YqlWhereClause where) =>
+            where.UserInput(lexicalParameter, grammar: settings.Grammar, defaultIndex: settings.TextFieldSet,
+                totalTargetHits: settings.KeywordCandidates);
+
+        void Semantic(YqlWhereClause where) =>
+            where.NearestNeighbor("embedding", "query_embedding",
+                mode: useApproximate ? NearestNeighborMode.Approximate : NearestNeighborMode.Exact,
+                hnswExploreAdditionalHits: useApproximate ? settings.HnswExploreAdditionalHits : null,
+                totalTargetHits: settings.VectorCandidates);
+
+        var resultFields = new[] { "documentid" }.Concat(settings.ResultFields).Distinct(StringComparer.Ordinal);
+        var yql = YqlBuilder.Select(string.Join(", ", resultFields)).From($"sources {schema}").Where(where =>
         {
-            "lexical" => lexical,
-            "semantic" => nearest,
-            _ => $"({nearest} or {lexical})"
+            where.Raw($"({filter})");
+            switch (settings.Mode)
+            {
+                case "lexical": Lexical(where); break;
+                case "semantic": Semantic(where); break;
+                default: where.AnyOf(Semantic, Lexical); break;
+            }
+        }).Limit(hits);
+
+        var input = new Dictionary<string, object?>
+        {
+            ["query(vector_weight)"] = settings.VectorWeight,
+            ["query(title_weight)"] = settings.TitleWeight
         };
+        if (settings.Mode != "lexical")
+            input["query(query_embedding)"] = VespaTensor.FromDenseValues(vector!);
+        if (settings.Mode == "hybrid_rrf")
+            input["query(rrf_k)"] = settings.RrfK;
+
+        var ranking = RankingBuilder.WithProfile(settings.RankProfile);
+        if (settings.Mode.StartsWith("hybrid_", StringComparison.Ordinal))
+            ranking.GlobalPhaseRerankCount(settings.GlobalPhaseRerankCount ?? settings.VectorCandidates + settings.KeywordCandidates);
+        if (settings.Mode != "semantic")
+            ranking.WeakAnd(settings.WeakAndStopwordLimit, settings.WeakAndAdjustTarget);
+
         var request = new VespaSearchRequest
         {
-            Yql = $"select {string.Join(", ", new[] { "documentid" }.Concat(settings.ResultFields).Distinct(StringComparer.Ordinal))} from sources {schema} where ({filter}) and ({retrieval})",
-            Hits = hits,
             ModelLanguage = settings.Language,
             PresentationSummary = settings.SummaryClass,
-            Ranking = new()
-            {
-                Profile = settings.RankProfile,
-                GlobalPhaseRerankCount = settings.Mode.StartsWith("hybrid_", StringComparison.Ordinal)
-                    ? settings.GlobalPhaseRerankCount ?? settings.VectorCandidates + settings.KeywordCandidates : null
-            },
-            Input = new()
-            {
-                ["query(vector_weight)"] = settings.VectorWeight,
-                ["query(title_weight)"] = settings.TitleWeight
-            }
-        }.WithTimeout(TimeSpan.FromSeconds(30));
-        if (settings.Mode != "lexical")
-            request.Input!["query(query_embedding)"] = VespaTensor.FromDenseValues(vector!);
-        if (settings.Mode != "semantic")
-        {
-            request.CustomParameters = new() { ["lexical_query"] = query };
-            if (settings.WeakAndStopwordLimit is { } stopwordLimit)
-                request.CustomParameters["ranking.matching.weakand.stopwordLimit"] = stopwordLimit;
-            if (settings.WeakAndAdjustTarget is { } adjustTarget)
-                request.CustomParameters["ranking.matching.weakand.adjustTarget"] = adjustTarget;
-        }
-        return request;
+            Input = input
+        }.WithYql(yql).WithRanking(ranking).WithTimeout(TimeSpan.FromSeconds(30));
+
+        return settings.Mode == "semantic" ? request : request.WithUserInput(lexicalParameter, query);
     }
 }

@@ -14,8 +14,6 @@ namespace Vespa;
 /// </summary>
 public static partial class VespaServiceCollectionExtensions
 {
-    private static readonly HttpRetryStrategyOptions DefaultRetryOptions = new();
-
     /// <summary>Logical name of the default (unnamed) Vespa HttpClient registration.</summary>
     private const string DefaultHttpClientName = "Vespa.NET";
 
@@ -47,6 +45,7 @@ public static partial class VespaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(options);
 
         options.Validate();
+
         return AddVespaClientCore(services, null, options, configureHttpClient, null);
     }
 
@@ -66,6 +65,7 @@ public static partial class VespaServiceCollectionExtensions
     /// <param name="options">VespaClient configuration options</param>
     /// <param name="configureHttpClient">Optional additional HttpClient configuration</param>
     /// <returns>An IHttpClientBuilder for further configuration</returns>
+    /// <exception cref="ArgumentException">The name <c>Vespa.NET</c> is reserved for the unnamed client.</exception>
     /// <remarks>
     /// Repeated calls with the same name replace the previous Vespa configuration.
     /// Registrations with other names and the unnamed client are unaffected.
@@ -79,6 +79,9 @@ public static partial class VespaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(options);
+
+        if (string.Equals(name, DefaultHttpClientName, StringComparison.Ordinal))
+            throw new ArgumentException($"'{DefaultHttpClientName}' is reserved for the unnamed Vespa client. Choose a different name.", nameof(name));
 
         options.Validate();
 
@@ -108,6 +111,7 @@ public static partial class VespaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configureResilience);
 
         options.Validate();
+
         return AddVespaClientCore(services, null, options, configureHttpClient, configureResilience);
     }
 
@@ -118,7 +122,7 @@ public static partial class VespaServiceCollectionExtensions
         Action<HttpClient>? configureHttpClient,
         Action<ResiliencePipelineBuilder<HttpResponseMessage>, ResilienceHandlerContext>? configureResilience)
     {
-        var registrationKey = name is null ? DefaultRegistrationKey : (object)name;
+        var registrationKey = name is null ? DefaultRegistrationKey : name;
         var previous = services.FirstOrDefault(d => d.IsKeyedService &&
             d.ServiceType == typeof(VespaClientRegistration) && Equals(d.ServiceKey, registrationKey))
             ?.KeyedImplementationInstance as VespaClientRegistration;
@@ -142,26 +146,7 @@ public static partial class VespaServiceCollectionExtensions
 
         var builder = services.AddHttpClient(name ?? DefaultHttpClientName);
         if (previous is null)
-        {
-            // Register the HTTP actions and pipeline once. Resolve an immutable registration
-            // from DI so replacement does not stack handlers or mutate existing providers.
-            builder.ConfigureHttpClient((sp, httpClient) =>
-                {
-                    var registration = sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
-                    ConfigureHttpClient(httpClient, registration.Options, registration.ConfigureHttpClient);
-                })
-                .ConfigurePrimaryHttpMessageHandler(sp =>
-                    BuildSocketsHttpHandler(sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey).Options))
-                .AddHttpMessageHandler(() => new VespaMetricsHandler())
-                .AddResilienceHandler("vespa-resilience", (pipeline, context) =>
-                {
-                    var registration = context.ServiceProvider.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
-                    if (registration.ConfigureResilience is { } configure)
-                        configure(pipeline, context);
-                    else
-                        ConfigureDefaultResilience(pipeline, context, registration.Options);
-                });
-        }
+            ConfigureHttpPipeline(builder, registrationKey);
 
         if (name is null)
         {
@@ -179,13 +164,35 @@ public static partial class VespaServiceCollectionExtensions
         return builder;
     }
 
+    private static void ConfigureHttpPipeline(IHttpClientBuilder builder, object registrationKey)
+    {
+        // Resolve the current registration from each provider so replacements reuse the same
+        // pipeline configuration and existing providers retain their original options.
+        builder.ConfigureHttpClient((sp, httpClient) =>
+            {
+                var registration = sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
+                ApplyHttpClientConfiguration(httpClient, registration.Options, registration.ConfigureHttpClient);
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+                BuildSocketsHttpHandler(sp.GetRequiredKeyedService<VespaClientRegistration>(registrationKey).Options))
+            .AddHttpMessageHandler(() => new VespaMetricsHandler())
+            .AddResilienceHandler("vespa-resilience", (pipeline, context) =>
+            {
+                var registration = context.ServiceProvider.GetRequiredKeyedService<VespaClientRegistration>(registrationKey);
+                if (registration.ConfigureResilience is { } configure)
+                    configure(pipeline, context);
+                else
+                    ConfigureDefaultResilience(pipeline, context, registration.Options);
+            });
+    }
+
     private sealed record VespaClientRegistration(
         VespaClientOptions Options,
         Action<HttpClient>? ConfigureHttpClient,
         Action<ResiliencePipelineBuilder<HttpResponseMessage>, ResilienceHandlerContext>? ConfigureResilience,
         ServiceDescriptor? OptionsDescriptor);
 
-    private static void ConfigureHttpClient(
+    private static void ApplyHttpClientConfiguration(
         HttpClient httpClient,
         VespaClientOptions options,
         Action<HttpClient>? configureHttpClient)
@@ -258,18 +265,12 @@ public static partial class VespaServiceCollectionExtensions
                 Delay = TimeSpan.FromMilliseconds(100),
                 BackoffType = DelayBackoffType.Exponential,
                 UseJitter = true,
-                ShouldHandle = args =>
-                {
-                    // Retry on transient failures + 429 Too Many Requests
-                    if (args.Outcome.Result?.StatusCode == (HttpStatusCode)429)
-                        return ValueTask.FromResult(true);
-                    return DefaultRetryOptions.ShouldHandle(args);
-                },
                 OnRetry = args =>
                 {
                     VespaClientMetrics.RetryAttempts.Add(1);
                     if (logger != null)
                         LogRetryAttempt(logger, args.AttemptNumber, args.RetryDelay.TotalMilliseconds);
+
                     return ValueTask.CompletedTask;
                 }
             });
@@ -281,16 +282,18 @@ public static partial class VespaServiceCollectionExtensions
             resilienceBuilder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
             {
                 FailureRatio = 0.5,
-                MinimumThroughput = options.CircuitBreakerFailureThreshold,
+                MinimumThroughput = options.CircuitBreakerMinimumThroughput,
                 BreakDuration = options.CircuitBreakerDuration,
-                OnOpened = args =>
+                OnOpened = _ =>
                 {
                     if (logger != null) LogCircuitBreakerOpened(logger);
+
                     return ValueTask.CompletedTask;
                 },
-                OnClosed = args =>
+                OnClosed = _ =>
                 {
                     if (logger != null) LogCircuitBreakerClosed(logger);
+
                     return ValueTask.CompletedTask;
                 }
             });
@@ -357,6 +360,7 @@ public static partial class VespaServiceCollectionExtensions
             handler.PooledConnectionLifetime = TimeSpan.Zero;
             handler.PooledConnectionIdleTimeout = TimeSpan.Zero;
             handler.EnableMultipleHttp2Connections = false;
+
             return;
         }
 

@@ -32,6 +32,7 @@ public sealed class YqlWhereClause
         var sub = new YqlWhereClause();
         configure(sub);
         UserQueryText ??= sub.UserQueryText;
+
         return sub;
     }
 
@@ -49,9 +50,11 @@ public sealed class YqlWhereClause
         if (predicates.Length == 1)
         {
             predicates[0](this);
+
             return this;
         }
         var built = predicates.Select(configure => BuildSubClause(configure).BuildPredicate()).ToList();
+
         return AddPredicate(new YqlPredicate.Or(built));
     }
 
@@ -72,6 +75,7 @@ public sealed class YqlWhereClause
         else if (existing.Count > 1)
             allOperands.Add(new YqlPredicate.And(existing));
         allOperands.AddRange(subPredicates);
+
         return AddPredicate(allOperands.Count == 1 ? allOperands[0] : new YqlPredicate.Or(allOperands));
     }
 
@@ -95,6 +99,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause Raw(string yqlPredicate)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(yqlPredicate);
+
         return AddPredicate(new YqlPredicate.RawPredicate(yqlPredicate));
     }
 
@@ -106,16 +111,18 @@ public sealed class YqlWhereClause
     /// Nearest-neighbor predicate with optional annotations.
     /// Prefer <paramref name="totalTargetHits"/> (hits over all content nodes) over the
     /// per-node <paramref name="targetHits"/>; when set, it replaces the targetHits annotation.
+    /// Omit <paramref name="mode"/> to use Vespa's default for the field.
     /// </summary>
     public YqlWhereClause NearestNeighbor(
         string field, string queryTensor, int targetHits = 10,
-        string? label = null, bool? approximate = null,
+        string? label = null, NearestNeighborMode? mode = null,
         double? distanceThreshold = null, int? hnswExploreAdditionalHits = null,
         int? totalTargetHits = null, int? minTargetHits = null)
     {
         YqlIdentifier.Validate(field, nameof(field));
         YqlIdentifier.Validate(queryTensor, nameof(queryTensor));
-        return AddPredicate(new YqlPredicate.NearestNeighbor(field, queryTensor, targetHits, label, approximate, distanceThreshold, hnswExploreAdditionalHits, totalTargetHits, minTargetHits));
+
+        return AddPredicate(new YqlPredicate.NearestNeighbor(field, queryTensor, targetHits, label, ToApproximateAnnotation(mode), distanceThreshold, hnswExploreAdditionalHits, totalTargetHits, minTargetHits));
     }
 
     /// <summary>
@@ -126,10 +133,10 @@ public sealed class YqlWhereClause
         Expression<Func<T, object?>> fieldSelector,
         string queryTensor,
         int targetHits = 10,
-        string? label = null, bool? approximate = null,
+        string? label = null, NearestNeighborMode? mode = null,
         double? distanceThreshold = null, int? hnswExploreAdditionalHits = null,
         int? totalTargetHits = null, int? minTargetHits = null) where T : class
-        => NearestNeighbor(VespaDocumentMeta.FieldName(fieldSelector), queryTensor, targetHits, label, approximate, distanceThreshold, hnswExploreAdditionalHits, totalTargetHits, minTargetHits);
+        => NearestNeighbor(VespaDocumentMeta.FieldName(fieldSelector), queryTensor, targetHits, label, mode, distanceThreshold, hnswExploreAdditionalHits, totalTargetHits, minTargetHits);
 
     /// <summary>
     /// <c>[{targetHits:N}]weakAnd(pred1, pred2, ...)</c> — scores documents by weakly combining
@@ -144,6 +151,7 @@ public sealed class YqlWhereClause
         var predicates = sub.GetPredicates();
         if (predicates.Count == 0)
             throw new ArgumentException("weakAnd requires at least one predicate.", nameof(configure));
+
         return AddPredicate(new YqlPredicate.WeakAnd(predicates, targetHits, totalTargetHits));
     }
 
@@ -156,6 +164,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause Wand(string field, IReadOnlyDictionary<string, int> terms, int targetHits = 100, double? scoreThreshold = null, int? totalTargetHits = null)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.Wand(field, terms, targetHits, scoreThreshold, totalTargetHits));
     }
 
@@ -166,6 +175,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause DotProduct(string field, IReadOnlyDictionary<string, int> terms)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.DotProduct(field, terms));
     }
 
@@ -177,39 +187,45 @@ public sealed class YqlWhereClause
     public YqlWhereClause GeoLocation(string field, double latitude, double longitude, double radiusKm)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.GeoLocation(field, latitude, longitude, radiusKm));
     }
 
     /// <summary>
-    /// <c>userQuery()</c> — interprets free-text user input using Vespa's simple query
-    /// language. Safe to use directly with end-user input: the text is not embedded in
-    /// the YQL but sent via the <c>model.queryString</c> request parameter, set
-    /// automatically when the builder is converted with <c>ToSearchRequest()</c> or
-    /// <c>WithYql()</c>. When building the YQL string manually, set
-    /// <c>VespaSearchRequest.ModelQueryString</c> yourself.
+    /// Adds <c>userQuery()</c> and supplies its <c>model.queryString</c> when the builder
+    /// is converted to a search request. Vespa parses the string according to <c>model.type</c>.
     /// </summary>
     public YqlWhereClause UserQuery(string query)
     {
         UserQueryText = query;
-        return AddPredicate(new YqlPredicate.UserQuery());
+
+        return UserQuery();
     }
 
-    /// <summary>Free text captured by <see cref="UserQuery"/>, sent as <c>model.queryString</c>.</summary>
+    /// <summary>Adds <c>userQuery()</c>, which reads the model query set on the search request.</summary>
+    public YqlWhereClause UserQuery() => AddPredicate(new YqlPredicate.UserQuery());
+
+    /// <summary>Text captured by <see cref="UserQuery(string)"/>, sent as <c>model.queryString</c>.</summary>
     internal string? UserQueryText { get; private set; }
 
     /// <summary>
     /// <c>userInput(@param)</c> — references a query parameter containing user input.
     /// Pass the actual text via <c>request.WithParameter("param", text)</c> at query time.
     /// </summary>
-    public YqlWhereClause UserInput(string paramName, string? grammar = null, string? defaultIndex = null, string? language = null, bool? allowEmpty = null)
+    public YqlWhereClause UserInput(string paramName, string? grammar = null, string? defaultIndex = null,
+        string? language = null, bool? allowEmpty = null, int? totalTargetHits = null)
     {
         YqlIdentifier.Validate(paramName, nameof(paramName));
-        return AddPredicate(new YqlPredicate.UserInput(paramName, grammar, defaultIndex, language, allowEmpty));
+
+        if (totalTargetHits is { } target)
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(target, nameof(totalTargetHits));
+
+        return AddPredicate(new YqlPredicate.UserInput(paramName, grammar, defaultIndex, language, allowEmpty, totalTargetHits));
     }
 
     /// <summary>
     /// Standard Vespa hybrid search pattern:
-    /// <c>rank({targetHits:N}nearestNeighbor(field, tensor), userInput(@param))</c>.
+    /// <c>rank(({targetHits:N}nearestNeighbor(field, tensor)), userInput(@param))</c>.
     /// Nearest-neighbor retrieves documents; userInput contributes text-matching features for ranking.
     /// </summary>
     /// <param name="vectorField">The tensor field to search (e.g. "embedding").</param>
@@ -217,24 +233,33 @@ public sealed class YqlWhereClause
     /// <param name="userInputParam">The userInput parameter name (without @).</param>
     /// <param name="targetHits">Target number of nearest-neighbor hits per node; prefer <paramref name="totalTargetHits"/>.</param>
     /// <param name="label">Optional label for the nearest-neighbor operator.</param>
-    /// <param name="approximate">Whether to use approximate nearest-neighbor search.</param>
+    /// <param name="mode">Nearest-neighbor search mode. Omit it to use Vespa's default for the field.</param>
     /// <param name="distanceThreshold">Maximum distance threshold.</param>
     /// <param name="hnswExploreAdditionalHits">Extra HNSW exploration hits.</param>
     /// <param name="totalTargetHits">Wanted hits over all content nodes (preferred); replaces <paramref name="targetHits"/> when set.</param>
     public YqlWhereClause HybridSearch(
         string vectorField, string queryTensor, string userInputParam,
         int targetHits = 100,
-        string? label = null, bool? approximate = null,
+        string? label = null, NearestNeighborMode? mode = null,
         double? distanceThreshold = null, int? hnswExploreAdditionalHits = null,
         int? totalTargetHits = null)
     {
         YqlIdentifier.Validate(vectorField, nameof(vectorField));
         YqlIdentifier.Validate(queryTensor, nameof(queryTensor));
         YqlIdentifier.Validate(userInputParam, nameof(userInputParam));
-        var nn = new YqlPredicate.NearestNeighbor(vectorField, queryTensor, targetHits, label, approximate, distanceThreshold, hnswExploreAdditionalHits, totalTargetHits);
+        var nn = new YqlPredicate.NearestNeighbor(vectorField, queryTensor, targetHits, label, ToApproximateAnnotation(mode), distanceThreshold, hnswExploreAdditionalHits, totalTargetHits);
         var ui = new YqlPredicate.UserInput(userInputParam);
+
         return AddPredicate(new YqlPredicate.HybridSearch(nn, ui));
     }
+
+    private static bool? ToApproximateAnnotation(NearestNeighborMode? mode) => mode switch
+    {
+        null => null,
+        NearestNeighborMode.Exact => false,
+        NearestNeighborMode.Approximate => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Expected a valid nearest-neighbor search mode.")
+    };
 
     /// <summary>Match no documents</summary>
     public YqlWhereClause False()
@@ -250,9 +275,11 @@ public sealed class YqlWhereClause
         if (clauses.Length == 1)
         {
             clauses[0](this);
+
             return this;
         }
         var predicates = clauses.Select(configure => BuildSubClause(configure).BuildPredicate()).ToList();
+
         return AddPredicate(new YqlPredicate.Rank(predicates));
     }
 
@@ -271,6 +298,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause GeoBoundingBox(string field, double south, double west, double north, double east)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.GeoBoundingBox(field, south, west, north, east));
     }
 
@@ -281,6 +309,7 @@ public sealed class YqlWhereClause
     public YqlWhereClause WeightedSet(string field, IReadOnlyDictionary<string, int> tokens)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.WeightedSet(field, tokens));
     }
 
@@ -291,12 +320,14 @@ public sealed class YqlWhereClause
     public YqlWhereClause Predicate(string field, IReadOnlyDictionary<string, string> attributes, IReadOnlyDictionary<string, long>? rangeAttributes = null)
     {
         YqlIdentifier.Validate(field, nameof(field));
+
         return AddPredicate(new YqlPredicate.Predicate(field, attributes, rangeAttributes));
     }
 
     internal YqlWhereClause AddPredicate(YqlPredicate predicate)
     {
         _andPredicates.Add(predicate);
+
         return this;
     }
 

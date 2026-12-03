@@ -1,3 +1,5 @@
+using Vespa.Models;
+
 namespace Vespa.Query;
 
 /// <summary>
@@ -17,6 +19,7 @@ internal static class YqlIdentifier
             throw new ArgumentException(
                 $"'{name}' is not a valid YQL identifier. Expected [A-Za-z_][A-Za-z0-9_]* segments, optionally dot-separated, with an optional map-key suffix (e.g. \"price\", \"attributes.key\" or \"my_map{{\"key\"}}\").",
                 paramName);
+
         return name;
     }
 
@@ -29,10 +32,10 @@ internal static class YqlIdentifier
         while (true)
         {
             // identifier segment
-            if (i >= name.Length || (!char.IsAsciiLetter(name[i]) && name[i] != '_'))
+            if (i >= name.Length || !IdentifierSyntax.IsStart(name[i]))
                 return false;
             i++;
-            while (i < name.Length && (char.IsAsciiLetterOrDigit(name[i]) || name[i] == '_'))
+            while (i < name.Length && IdentifierSyntax.IsPart(name[i]))
                 i++;
 
             // optional map-key suffix: {"key"} — key may not contain quotes/backslashes

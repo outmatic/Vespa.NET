@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace Vespa.AgentFrameworkSample;
+namespace Vespa.NET.AgentFramework;
 
 /// <summary>Shows provider failures without printing conversation content or exception messages.</summary>
 internal sealed class SampleDiagnosticLoggerProvider(TextWriter? writer = null) : ILoggerProvider

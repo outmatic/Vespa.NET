@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Vespa.Models;
 using Xunit;
 
@@ -133,22 +134,13 @@ public class ResponseModelTests
 
     // ── Match/summary features ───────────────────────────────────────────────
 
-    private sealed record FeatureFields
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("title")]
-        public string? Title { get; init; }
-    }
+    private sealed record FeatureFields([property: JsonPropertyName("title")] string? Title);
 
     // Mirrors consumer workarounds that declare the pseudo-field on T directly;
     // extracting features at hit level must not break them.
-    private sealed record WorkaroundFields
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("title")]
-        public string? Title { get; init; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("matchfeatures")]
-        public Dictionary<string, JsonElement>? MatchFeatures { get; init; }
-    }
+    private sealed record WorkaroundFields(
+        [property: JsonPropertyName("title")] string? Title,
+        [property: JsonPropertyName("matchfeatures")] Dictionary<string, JsonElement>? MatchFeatures);
 
     [Fact]
     public void SearchHit_MatchFeatures_InsideFields_DefaultRenderer_ArePopulated()
@@ -228,6 +220,20 @@ public class ResponseModelTests
     }
 
     [Fact]
+    public void SearchHit_FeaturesInsideFieldsTakePrecedenceOverHitLevelFeatures()
+    {
+        var hit = JsonSerializer.Deserialize<SearchHit<object>>("""
+            {"matchfeatures":{"score":1},"summaryfeatures":{"summary":20,"only_at_hit_level":30},
+             "fields":{"matchfeatures":{"score":2},"summaryfeatures":{"summary":40}}}
+            """);
+
+        Assert.NotNull(hit);
+        Assert.Equal(2, hit.MatchFeatures!["score"].GetInt32());
+        Assert.Equal(40, hit.SummaryFeatures!["summary"].GetInt32());
+        Assert.False(hit.SummaryFeatures.ContainsKey("only_at_hit_level"));
+    }
+
+    [Fact]
     public void SearchHit_MatchFeatures_AtHitLevel_StillRead()
     {
         // Custom renderers may put the features at hit level; keep reading them there.
@@ -265,6 +271,7 @@ public class ResponseModelTests
         // Hit-level accessor works…
         Assert.Equal(1.5, hit.GetMatchFeature("bm25(title)"));
         // …and the consumer's own property keeps receiving the pseudo-field.
+        Assert.Equal("hello", hit.Fields?.Title);
         Assert.NotNull(hit.Fields?.MatchFeatures);
         Assert.Equal(1.5, hit.Fields.MatchFeatures["bm25(title)"].GetDouble());
     }
@@ -276,7 +283,7 @@ public class ResponseModelTests
         {
             FullId = "id:ns:music::doc1",
             Relevance = 0.7,
-            Fields = new FeatureFields { Title = "hello" },
+            Fields = new FeatureFields("hello"),
             MatchFeatures = new Dictionary<string, JsonElement>
             {
                 ["bm25(title)"] = JsonDocument.Parse("1.5").RootElement

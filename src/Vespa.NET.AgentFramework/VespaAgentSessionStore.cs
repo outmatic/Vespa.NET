@@ -14,12 +14,13 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
     public override async ValueTask<AgentSession?> GetSessionAsync(AIAgent agent, AgentSessionStoreKey key,
         CancellationToken cancellationToken = default)
     {
-        var documentKey = Key(agent, key);
+        var documentKey = GetDocumentKey(agent, key);
         var snapshot = await _store.ReadAsync(documentKey, cancellationToken);
         if (snapshot is null)
             return null;
         var session = await agent.DeserializeSessionAsync(snapshot.Payload, cancellationToken: cancellationToken);
         _versions.Add(session, new() { Key = documentKey, Revision = snapshot.Revision });
+
         return session;
     }
 
@@ -27,7 +28,7 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var documentKey = Key(agent, key);
+        var documentKey = GetDocumentKey(agent, key);
         var version = _versions.GetOrCreateValue(session);
         if (version.Key is not null && version.Key != documentKey)
             throw new ArgumentException("A loaded session cannot be saved under a different store key.", nameof(key));
@@ -39,22 +40,21 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
 
     public override async ValueTask DeleteSessionAsync(AIAgent agent, AgentSessionStoreKey key, CancellationToken cancellationToken = default)
     {
-        var documentKey = Key(agent, key);
+        var documentKey = GetDocumentKey(agent, key);
         if (await _store.ReadAsync(documentKey, cancellationToken) is { } snapshot)
             await _store.DeleteAsync(documentKey, snapshot.Revision, cancellationToken);
     }
 
-    private static string Key(AIAgent agent, AgentSessionStoreKey key)
+    private static string GetDocumentKey(AIAgent agent, AgentSessionStoreKey key)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(agent.Name);
-        return "session/" + JsonSerializer.Serialize(new
-        {
-            Agent = agent.Name,
-            key.SessionId,
-            Partitions = key.Partitions?.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new[] { p.Key, p.Value }).ToArray()
-        });
+        var partitions = key.Partitions?.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => new[] { p.Key, p.Value }).ToArray();
+
+        return "session/" + JsonSerializer.Serialize(
+            new SessionIdentity(agent.Name, key.SessionId, partitions), AgentStorageJsonContext.Default.SessionIdentity);
     }
 
     private sealed class SessionVersion
@@ -63,3 +63,5 @@ public sealed class VespaAgentSessionStore(VespaAgentStateStore store) : AgentSe
         public string? Revision { get; set; }
     }
 }
+
+internal sealed record SessionIdentity(string Agent, string SessionId, string[][]? Partitions);

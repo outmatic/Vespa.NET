@@ -1,11 +1,11 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
+using Vespa.VectorData;
 using Xunit;
 
-namespace Vespa.VectorData.Tests;
+namespace Vespa.NET.VectorData.Tests;
 
 public sealed class ConnectorTests
 {
@@ -83,6 +83,22 @@ public sealed class ConnectorTests
     }
 
     [Fact]
+    public async Task Search_UsesTheSameOptionsForTheRequestAndItsResults()
+    {
+        var options = new VectorSearchOptions<Article> { ScoreThreshold = 0.25, IncludeVectors = true };
+        using var harness = new TestHarness((_, _) =>
+        {
+            options.ScoreThreshold = 0.75;
+            options.IncludeVectors = false;
+
+            return TestHarness.Json(TestHarness.Hit(distance: Math.PI / 3));
+        });
+
+        var results = await harness.Collection.SearchAsync(new float[] { 1, 0, 0 }, 1, options).Collect();
+        Assert.Equal(new[] { 1f, 0f, 0f }, Assert.Single(results).Record.Embedding.ToArray());
+    }
+
+    [Fact]
     public async Task Filter_UsesStorageNamesCapturedValuesAndEscapesStrings()
     {
         using var harness = new TestHarness((_, _) => TestHarness.Json("{\"root\":{\"children\":[]}}"));
@@ -138,8 +154,10 @@ public sealed class ConnectorTests
     public async Task NullFilter_FailsExplicitly()
     {
         using var harness = new TestHarness();
-        await Assert.ThrowsAsync<NotSupportedException>(() => harness.Collection.SearchAsync(
-            new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Title == null }).Collect());
+        using var collection = harness.Store.GetCollection<string, NullableRecord>("article");
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => collection.SearchAsync(
+            new float[] { 1, 0, 0 }, 1, new() { Filter = a => a.Count == null }).Collect());
+        Assert.Contains("null/missing-field", exception.Message);
         Assert.Empty(harness.Handler.Requests);
     }
 
@@ -157,7 +175,7 @@ public sealed class ConnectorTests
     public async Task ZeroAndNonfiniteVectors_AreRejected()
     {
         using var harness = new TestHarness();
-        foreach (var vector in new[] { new float[] { 0, 0, 0 }, new float[] { float.NaN, 0, 1 }, new float[] { float.PositiveInfinity, 0, 1 } })
+        foreach (var vector in new[] { new float[] { 0, 0, 0 }, new[] { float.NaN, 0, 1 }, new[] { float.PositiveInfinity, 0, 1 } })
             await Assert.ThrowsAsync<ArgumentException>(() => harness.Collection.SearchAsync(vector, 1).Collect());
         Assert.Empty(harness.Handler.Requests);
     }
@@ -226,6 +244,26 @@ public sealed class ConnectorTests
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.Collection.SearchAsync(
             new float[] { 1, 0, 0 }, 1, cancellationToken: cancellation.Token).Collect());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_ObservesEnumeratorCancellationBeforeValidation(bool hybrid)
+    {
+        using var harness = new TestHarness();
+        using var operationCancellation = new CancellationTokenSource();
+        using var enumerationCancellation = new CancellationTokenSource();
+        var collection = (VespaVectorStoreCollection<string, Article>)harness.Collection;
+        var vector = new float[] { 1, 0, 0 };
+        var results = hybrid
+            ? collection.HybridSearchAsync(vector, ["vespa"], 0, cancellationToken: operationCancellation.Token)
+            : collection.SearchAsync(vector, 0, cancellationToken: operationCancellation.Token);
+
+        enumerationCancellation.Cancel();
+        await using var enumerator = results.GetAsyncEnumerator(enumerationCancellation.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await enumerator.MoveNextAsync());
+        Assert.Empty(harness.Handler.Requests);
     }
 
     [Fact]

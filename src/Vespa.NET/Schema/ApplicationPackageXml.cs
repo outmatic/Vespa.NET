@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>Renders services.xml and hosts.xml for generated application packages.</summary>
 internal static class ApplicationPackageXml
 {
-    private static string XmlEscape(string value) => SecurityElement.Escape(value)!;
+    private static string XmlEscape(string value) => SecurityElement.Escape(value);
 
     internal static string GenerateServicesXml(
         IReadOnlyList<(string DocType, bool Global, DocumentMode Mode, string? Selection)> docInfos,
@@ -16,7 +17,19 @@ internal static class ApplicationPackageXml
         var multiNode = opts.NodeCount > 1;
         var sb = new StringBuilder();
         sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.Append("<services version=\"1.0\">\n");
+        sb.Append("<services version=\"1.0\"");
+        if (opts.MinimumRequiredVespaVersion is { } minimumVersion)
+            sb.Append(" minimum-required-vespa-version=\"").Append(minimumVersion).Append('"');
+        sb.Append(">\n");
+        AppendContainer(opts, sb, multiNode);
+        AppendContent(docInfos, opts, sb);
+        sb.Append("</services>\n");
+
+        return sb.ToString();
+    }
+
+    private static void AppendContainer(ApplicationPackageOptions opts, StringBuilder sb, bool multiNode)
+    {
         sb.Append("  <container id=\"default\" version=\"1.0\">\n");
         sb.Append("    <search/>\n");
         sb.Append("    <document-api/>\n");
@@ -36,6 +49,13 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("  </container>\n");
+    }
+
+    private static void AppendContent(
+        IReadOnlyList<(string DocType, bool Global, DocumentMode Mode, string? Selection)> docInfos,
+        ApplicationPackageOptions opts,
+        StringBuilder sb)
+    {
         sb.Append("  <content id=\"content\" version=\"1.0\">\n");
         sb.Append(CultureInfo.InvariantCulture, $"    <redundancy>{opts.Redundancy}</redundancy>\n");
 
@@ -55,8 +75,15 @@ internal static class ApplicationPackageXml
                 _ => "index"
             };
             var globalAttr = global ? " global=\"true\"" : "";
-            var selectionAttr = selection is not null ? $" selection=\"{XmlEscape(selection)}\"" : "";
-            sb.Append(CultureInfo.InvariantCulture, $"      <document type=\"{XmlEscape(docType)}\" mode=\"{mode}\"{globalAttr}{selectionAttr}/>\n");
+            sb.Append(CultureInfo.InvariantCulture, $"      <document type=\"{XmlEscape(docType)}\" mode=\"{mode}\"{globalAttr}");
+            if (selection is not null)
+            {
+                var escapedSelection = opts.DocumentSelections?.ContainsKey(docType) == true
+                    ? SelectionEscape(selection)
+                    : XmlEscape(selection);
+                sb.Append(" selection=\"").Append(escapedSelection).Append('"');
+            }
+            sb.Append("/>\n");
         }
 
         sb.Append("    </documents>\n");
@@ -72,9 +99,12 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("  </content>\n");
-        sb.Append("</services>\n");
-        return sb.ToString();
     }
+
+    private static string SelectionEscape(string selection) => XmlEscape(selection)
+        .Replace("\t", "&#x9;", StringComparison.Ordinal)
+        .Replace("\n", "&#xA;", StringComparison.Ordinal)
+        .Replace("\r", "&#xD;", StringComparison.Ordinal);
 
     internal static string GenerateHostsXml(ApplicationPackageOptions opts)
     {
@@ -91,6 +121,7 @@ internal static class ApplicationPackageXml
         }
 
         sb.Append("</hosts>\n");
+
         return sb.ToString();
     }
 }

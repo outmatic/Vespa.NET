@@ -64,6 +64,8 @@ public class VespaDocumentIdTests
     [InlineData("id:ns:type:bogus:user")]    // invalid key/value pair
     [InlineData("id:ns:type:n=abc:user")]    // non-numeric n=
     [InlineData("id:ns:type:g=:user")]       // empty group
+    [InlineData("id:ns:type:g=blue,n=1:user")]
+    [InlineData("id:ns:type:g=blue,g=red:user")]
     [InlineData("")]
     public void TryParse_InvalidOrBareIds_ReturnsFalse(string id)
     {
@@ -76,6 +78,10 @@ public class VespaDocumentIdTests
     [Theory]
     [InlineData("id:ns:type::doc-1", "doc-1")]
     [InlineData("id:ns:type:g=alice:doc:1", "doc:1")]
+    [InlineData("id:ns:type:n=42:user::part", "user::part")]
+    [InlineData("id:ns:type::", "")]
+    [InlineData("id:ns:type:doc-1", "id:ns:type:doc-1")]
+    [InlineData("id::::doc-1", "doc-1")]
     [InlineData("doc-1", "doc-1")]
     [InlineData("a::b", "a::b")]
     [InlineData("group:root:0", "group:root:0")]

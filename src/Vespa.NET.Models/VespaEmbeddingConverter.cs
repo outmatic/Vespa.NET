@@ -58,6 +58,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
     private static float[]? SkipAndKeep(ref Utf8JsonReader reader, float[]? current)
     {
         reader.Skip();
+
         return current;
     }
 
@@ -65,6 +66,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
     {
         var list = new List<float>();
         ReadArrayInto(ref reader, list);
+
         return list.ToArray();
     }
 
@@ -136,6 +138,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
                 throw new JsonException($"Invalid hex digits in embedding value: '{hex.Substring(i * 8, 8)}'");
             result[i] = BitConverter.UInt32BitsToSingle(bits);
         }
+
         return result;
     }
 
@@ -160,6 +163,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             else
                 reader.Skip();
         }
+
         return list.ToArray();
     }
 
@@ -168,6 +172,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
         if (value == null)
         {
             writer.WriteNullValue();
+
             return;
         }
 

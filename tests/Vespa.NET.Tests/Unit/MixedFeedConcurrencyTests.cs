@@ -25,6 +25,7 @@ public sealed partial class MixedFeedTests
                 firstStarted.TrySetResult();
                 await releaseFirst.Task.WaitAsync(token);
             }
+
             return Response();
         });
         FeedOperation[] operations =
@@ -66,6 +67,7 @@ public sealed partial class MixedFeedTests
             if (Interlocked.Increment(ref started) == 5)
                 allStarted.TrySetResult();
             await release.Task.WaitAsync(token);
+
             return Response();
         });
         FeedOperation[] operations =
@@ -111,6 +113,7 @@ public sealed partial class MixedFeedTests
                 retryStarted.TrySetResult();
                 await releaseRetry.Task.WaitAsync(token);
             }
+
             return Response();
         }, new() { DefaultNamespace = "tenant", EnableRetry = true, MaxRetryAttempts = 1, FeedRetryBaseDelay = TimeSpan.FromMilliseconds(1) });
         FeedOperation[] operations =
@@ -134,6 +137,7 @@ public sealed partial class MixedFeedTests
         var result = await feed.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(["POST", "POST"], beforeRelease.Select(request => request.Method));
+        Assert.Equal(operations.Length, result.TotalOperations);
         Assert.Equal(4, result.SuccessCount);
         Assert.Empty(result.Errors);
         var requests = harness.Requests.Where(request => request.Uri.AbsolutePath.EndsWith("/item", StringComparison.Ordinal)).ToArray();
@@ -168,6 +172,7 @@ public sealed partial class MixedFeedTests
             try
             {
                 await release.Task.WaitAsync(token);
+
                 return Response();
             }
             finally
@@ -181,6 +186,7 @@ public sealed partial class MixedFeedTests
             {
                 if (Interlocked.Increment(ref produced) == sourceLimit)
                     sourceBlocked.TrySetResult();
+
                 yield return Put(sameDocument ? "same" : $"item-{i}");
             }
         }
@@ -216,15 +222,19 @@ public sealed partial class MixedFeedTests
                 firstStarted.TrySetResult();
                 await release.Task.WaitAsync(token);
             }
+
             return Response();
         });
         async IAsyncEnumerable<FeedOperation> Source()
         {
             yield return Put("item");
             await firstStarted.Task;
+
             yield return FeedOperation.Update<Item>("item", update => update.Field(item => item.Price, FieldOp.Assign(20)));
+
             yield return FeedOperation.Delete<Item>("other");
             sourceFailed.TrySetResult();
+
             throw new InvalidDataException("source failed");
         }
         var feed = harness.Feed.FeedAsync(Source(), new() { MaxConcurrency = 2, BoundedCapacity = 3 });
@@ -275,6 +285,7 @@ public sealed partial class MixedFeedTests
             try
             {
                 await Task.Delay(Timeout.Infinite, token);
+
                 return Response();
             }
             finally

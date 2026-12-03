@@ -1,0 +1,19 @@
+root = true
+
+[*.cs]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+
+# C# code style
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_braces = false:suggestion
+csharp_style_var_for_built_in_types = true
+csharp_style_var_when_type_is_apparent = true
+csharp_style_var_elsewhere = true
+dotnet_diagnostic.IDE0007.severity = warning
+
+# Rider formatting
+resharper_csharp_blank_lines_before_control_transfer_statements = 1

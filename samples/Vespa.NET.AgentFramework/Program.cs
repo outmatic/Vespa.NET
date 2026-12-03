@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using OllamaSharp;
 using Vespa;
-using Vespa.AgentFrameworkSample;
+using Vespa.NET.AgentFramework;
 using Vespa.VectorData;
 
 var vespaEndpoint = Environment.GetEnvironmentVariable("VESPA_ENDPOINT") ?? "http://localhost:8080";
@@ -49,7 +49,7 @@ if (onDemand && !historyMemory && pattern != "text-search")
 if (pattern is not null && (historyMemory || args.Contains("--memory", StringComparer.Ordinal)))
     throw new ArgumentException("Choose --pattern, --history-memory or --memory for this run.");
 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-using var vespa = new VespaClient(new VespaClientOptions
+await using var vespa = new VespaClient(new VespaClientOptions
 {
     Endpoint = vespaEndpoint,
     ConfigServerEndpoint = configEndpoint,
@@ -59,12 +59,12 @@ using var vespa = new VespaClient(new VespaClientOptions
 if (args.Contains("--deploy", StringComparer.Ordinal) || args.Contains("--deploy-only", StringComparer.Ordinal))
 {
     Console.WriteLine($"Deploying the sample application to {configEndpoint}. This replaces the active application on that instance.");
-    using var config = new VespaClient(new VespaClientOptions { Endpoint = configEndpoint, Timeout = TimeSpan.FromSeconds(5) });
+    await using var config = new VespaClient(new VespaClientOptions { Endpoint = configEndpoint, Timeout = TimeSpan.FromSeconds(5) });
     while (!await config.IsReadyAsync(cancellation.Token))
         await Task.Delay(500, cancellation.Token);
 
     using var package = new MemoryStream();
-    ZipFile.CreateFromDirectory(Path.Combine(AppContext.BaseDirectory, "app"), package);
+    await ZipFile.CreateFromDirectoryAsync(Path.Combine(AppContext.BaseDirectory, "app"), package, cancellation.Token);
     package.Position = 0;
     await vespa.Admin.DeployAsync(package, cancellationToken: cancellation.Token);
     while (!await vespa.IsReadyAsync(cancellation.Token))
@@ -123,6 +123,7 @@ if (historyMemory)
     Console.WriteLine(await historyAgent.RunAsync(string.IsNullOrWhiteSpace(question)
         ? "Which programming language should you use for my code examples?" : question,
         cancellationToken: cancellation.Token));
+
     return;
 }
 
@@ -137,6 +138,7 @@ if (args.Contains("--memory", StringComparer.Ordinal))
     Console.WriteLine(await memoryAgent.RunAsync(string.IsNullOrWhiteSpace(question)
         ? "Which programming language should you use for my code examples?" : question,
         cancellationToken: cancellation.Token));
+
     return;
 }
 
@@ -165,7 +167,7 @@ if (args.Contains("--seed", StringComparer.Ordinal))
     var expectedIds = Enumerable.Range(1, texts.Length).Select(i => $"agent-framework-{i}").ToHashSet(StringComparer.Ordinal);
     while (true)
     {
-        HashSet<string> visible = new(StringComparer.Ordinal);
+        var visible = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var article in articles.GetAsync(a => a.Category == sampleCategory, texts.Length,
             cancellationToken: cancellation.Token))
             visible.Add(article.Id);
@@ -182,6 +184,7 @@ if (pattern is not null)
     await ConversationPatterns.RunAsync(pattern, compaction, args.Contains("--reduce-history", StringComparer.Ordinal), onDemand,
         args.Contains("--stream", StringComparer.Ordinal), string.IsNullOrWhiteSpace(question) ? "Continue our conversation." : question,
         vespa, patternChat, embeddings, store, cancellation.Token, retrieval);
+
     return;
 }
 
@@ -193,6 +196,7 @@ async (string query, CancellationToken cancellationToken) =>
         List<string> passages = [];
         foreach (var hit in await documentation.SearchAsync(query, cancellationToken))
             passages.Add($"[{hit.Id}] {hit.Fields?.Title}\n{hit.Fields?.Body}");
+
         return string.Join("\n", passages);
     }, "search_vespa");
 
@@ -211,5 +215,6 @@ string? ReadOption(string name)
         return null;
     if (index + 1 == args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
         throw new ArgumentException($"{name} requires a value.");
+
     return args[index + 1];
 }

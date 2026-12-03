@@ -38,6 +38,7 @@ public sealed class TensorDimension
     public static TensorDimension Indexed(string name, int size)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+
         return new TensorDimension(name, size);
     }
 

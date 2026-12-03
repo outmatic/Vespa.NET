@@ -5,52 +5,54 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.VectorData;
 using Vespa;
+using Vespa.Benchmarks;
 using Vespa.Feed;
 using Vespa.Models;
+using Vespa.NET.VectorData.Benchmarks;
 using Vespa.VectorData;
-using Vespa.VectorData.Benchmarks;
 
 if (args is ["--self-test"])
 {
     Metrics.SelfTest();
+
     return;
 }
 if (args.Length == 0 || args is ["--help"])
 {
     Console.WriteLine("""
-        ANN benchmark against an explicitly selected, dedicated Vespa application.
-        --endpoint URL                      Required query/document endpoint.
-        --deploy --config-endpoint URL      Replace the WHOLE application with the benchmark schema.
-        --feed                              Write the corpus (otherwise reuse the identical corpus).
-        --dataset FILE                      JSON {documents:[{id,vector,bucket,text}],queries:[[...]]}.
-        --documents 10000 --dimensions 128 --queries 100 --seed 1729
-                                            Synthetic clustered vectors if --dataset is absent.
-        --k 10 --repeats 3 --warmup 5        Samples = queries * repeats per configuration.
-        --explore 0,32,64,128                 HNSW additional hits; exact baseline always included.
-        --selectivity 100,10,1               Filters bucket < value; actual counts are reported.
-        --summaries vector_data,default      Compare data-only versus default backend summaries.
-        --feed-concurrency 16                Corpus preparation only, not a feed benchmark.
-        --server-label TEXT                  Record actual image digest/version and hardware context.
-        --out DIRECTORY                      Default: ignored artifacts/vector-search-benchmarks/...
-        --self-test                          Check metrics and deterministic corpus without I/O.
-        See docs/vector-search-benchmarks.md. No production throughput or optimal-HNSW claims.
-        """);
+                      ANN benchmark against an explicitly selected, dedicated Vespa application.
+                      --endpoint URL                      Required query/document endpoint.
+                      --deploy --config-endpoint URL      Replace the WHOLE application with the benchmark schema.
+                      --feed                              Write the corpus (otherwise reuse the identical corpus).
+                      --dataset FILE                      JSON {documents:[{id,vector,bucket,text}],queries:[[...]]}.
+                      --documents 10000 --dimensions 128 --queries 100 --seed 1729
+                                                          Synthetic clustered vectors if --dataset is absent.
+                      --k 10 --repeats 3 --warmup 5        Samples = queries * repeats per configuration.
+                      --explore 0,32,64,128                 HNSW additional hits; exact baseline always included.
+                      --selectivity 100,10,1               Filters bucket < value; actual counts are reported.
+                      --summaries vector_data,default      Compare data-only versus default backend summaries.
+                      --feed-concurrency 16                Corpus preparation only, not a feed benchmark.
+                      --server-label TEXT                  Record actual image digest/version and hardware context.
+                      --out DIRECTORY                      Default: ignored artifacts/vector-search-benchmarks/...
+                      --self-test                          Check metrics and deterministic corpus without I/O.
+                      See docs/vector-search-benchmarks.md. No production throughput or optimal-HNSW claims.
+                      """);
+
     return;
 }
 
 var settings = Settings.Parse(args);
 var corpus = settings.Dataset is { } path
     ? JsonSerializer.Deserialize<Corpus>(await File.ReadAllTextAsync(path), Corpus.Json)
-        ?? throw new ArgumentException("Dataset JSON is null.")
+      ?? throw new ArgumentException("Dataset JSON is null.")
     : Corpus.Synthetic(settings.Documents, settings.Dimensions, settings.Queries, settings.Seed);
 corpus.Validate();
 var runId = corpus.Fingerprint;
 const string schema = "vector_benchmark";
 const string documentNamespace = "vector_benchmark";
-using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-var token = cancellation.Token;
-using var client = new VespaClient(new VespaClientOptions
+using var benchmark = new BenchmarkRun(TimeSpan.FromHours(1));
+var token = benchmark.Token;
+await using var client = new VespaClient(new VespaClientOptions
 {
     Endpoint = settings.Endpoint,
     ConfigServerEndpoint = settings.ConfigEndpoint,
@@ -80,12 +82,12 @@ await File.WriteAllTextAsync(Path.Combine(settings.Output, "schema.sd"), schemaT
 if (settings.Deploy)
 {
     Console.WriteLine($"Replacing application at {settings.ConfigEndpoint} with the dedicated benchmark application.");
-    using var config = new VespaClient(new VespaClientOptions { Endpoint = settings.ConfigEndpoint!, Timeout = TimeSpan.FromSeconds(5) });
-    await WaitUntilAsync(() => config.IsReadyAsync(token), "config server", token);
+    await using var config = new VespaClient(new VespaClientOptions { Endpoint = settings.ConfigEndpoint!, Timeout = TimeSpan.FromSeconds(5) });
+    await benchmark.WaitUntilAsync(() => config.IsReadyAsync(token), "config server");
     using var package = BenchmarkApplication.Package(schemaText);
     await client.Admin.DeployAsync(package, cancellationToken: token);
 }
-await WaitUntilAsync(() => client.IsReadyAsync(token), "query endpoint", token);
+await benchmark.WaitUntilAsync(() => client.IsReadyAsync(token), "query endpoint");
 if (settings.Feed)
 {
     Console.WriteLine($"Feeding {corpus.Documents.Length} documents; corpus {runId}.");
@@ -102,11 +104,11 @@ if (settings.Feed)
     }), schema, documentNamespace, settings.FeedConcurrency, token);
     if (!result.IsSuccess || result.HadIgnoredFields)
         throw new InvalidOperationException($"Corpus feed failed: {result.FailureCount} errors; ignored fields={result.HadIgnoredFields}. " +
-            string.Join("; ", result.Errors.Take(3).Select(e => e.Message)));
+                                            string.Join("; ", result.Errors.Take(3).Select(e => e.Message)));
     Console.WriteLine($"Corpus preparation: {result.SuccessCount} writes in {result.Duration.TotalSeconds:F2}s (not a feed benchmark).");
 }
 
-await WaitUntilAsync(async () =>
+await benchmark.WaitUntilAsync(async () =>
 {
     var response = await client.Search.SearchAsync<Dictionary<string, JsonElement>>(new VespaSearchRequest
     {
@@ -116,8 +118,9 @@ await WaitUntilAsync(async () =>
     }.WithTimeout(TimeSpan.FromSeconds(60)), token);
     if (response.Root.Errors is { Count: > 0 } errors)
         throw new InvalidOperationException(string.Join("; ", errors.Select(e => e.Message)));
+
     return response.Root.Coverage is { Full: true } && response.Root.Fields?.TotalCount == corpus.Documents.Length;
-}, "complete corpus visibility (use --feed for a new dataset)", token);
+}, "complete corpus visibility (use --feed for a new dataset)");
 
 var activeSelectivity = settings.Selectivity.Where(p => corpus.Documents.Any(d => d.Bucket < p)).ToArray();
 if (activeSelectivity.Length == 0)
@@ -182,7 +185,7 @@ var aggregates = measurements.GroupBy(m => new { m.Mode, m.Explore, m.Summary, m
     P95Milliseconds = Metrics.Percentile(group.Select(m => m.Milliseconds), 0.95),
     MeanProcessAllocatedBytes = group.Average(m => m.ProcessAllocatedBytes),
     MeanReturnedHits = group.Average(m => m.Hits)
-}).OrderBy(g => g.Selectivity).ThenBy(g => g.Summary).ThenBy(g => g.Mode).ThenBy(g => g.Explore).ToArray();
+}).OrderBy(g => g.Selectivity).ThenBy(g => g.Summary, StringComparer.Ordinal).ThenBy(g => g.Mode, StringComparer.Ordinal).ThenBy(g => g.Explore).ToArray();
 var report = new
 {
     CompletedAtUtc = DateTimeOffset.UtcNow,
@@ -190,7 +193,7 @@ var report = new
     DatasetKind = settings.Dataset is null ? "synthetic clustered Gaussian; not semantic relevance evidence" : "external precomputed embeddings",
     DatasetSha256 = runId,
     Documents = corpus.Documents.Length,
-    Dimensions = corpus.Dimensions,
+    corpus.Dimensions,
     Queries = corpus.Queries.Length,
     Runtime = RuntimeInformation.FrameworkDescription,
     OS = RuntimeInformation.OSDescription,
@@ -233,6 +236,7 @@ VespaVectorStore CreateStore(bool approximate, int explore, string summary) => n
 VectorSearchOptions<BenchmarkRecord> Options(int selectivity)
 {
     Expression<Func<BenchmarkRecord, bool>> filter = record => record.RunId == runId && record.Bucket < selectivity;
+
     return new() { Filter = filter, IncludeVectors = false };
 }
 
@@ -241,32 +245,25 @@ async Task<string[]> SearchAsync(VectorStoreCollection<string, BenchmarkRecord> 
     List<string> result = [];
     await foreach (var hit in collection.SearchAsync(vector, settings.K, options, token))
         result.Add(hit.Record.Id);
+
     return result.ToArray();
 }
 
-static async Task WaitUntilAsync(Func<Task<bool>> probe, string description, CancellationToken token)
+namespace Vespa.NET.VectorData.Benchmarks
 {
-    var start = Stopwatch.GetTimestamp();
-    while (!await probe())
+    internal sealed class BenchmarkRecord
     {
-        if (Stopwatch.GetElapsedTime(start) > TimeSpan.FromMinutes(5))
-            throw new TimeoutException($"Timed out waiting for {description}.");
-        await Task.Delay(500, token);
+        public string Id { get; set; } = "";
+        public string RunId { get; set; } = "";
+        public int Bucket { get; set; }
+        public string Text { get; set; } = "";
+        public ReadOnlyMemory<float> Vector { get; set; }
     }
-}
 
-internal sealed class BenchmarkRecord
-{
-    public string Id { get; set; } = "";
-    public string RunId { get; set; } = "";
-    public int Bucket { get; set; }
-    public string Text { get; set; } = "";
-    public ReadOnlyMemory<float> Vector { get; set; }
+    internal sealed record Scenario(int Selectivity, string Summary, int? Explore)
+    {
+        internal string Mode => Explore.HasValue ? "approximate" : "exact";
+    }
+    internal sealed record Measurement(string Mode, int? Explore, string Summary, int Selectivity, int Query, int Repeat,
+        double Milliseconds, long ProcessAllocatedBytes, double RecallAtK, int Hits);
 }
-
-internal sealed record Scenario(int Selectivity, string Summary, int? Explore)
-{
-    internal string Mode => Explore.HasValue ? "approximate" : "exact";
-}
-internal sealed record Measurement(string Mode, int? Explore, string Summary, int Selectivity, int Query, int Repeat,
-    double Milliseconds, long ProcessAllocatedBytes, double RecallAtK, int Hits);

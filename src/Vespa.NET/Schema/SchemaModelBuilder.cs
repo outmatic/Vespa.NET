@@ -1,16 +1,20 @@
 using System.Reflection;
+using Vespa.Models;
 using Vespa.Models.Attributes;
+using Vespa.Models.Schema;
 
-namespace Vespa.Models.Schema;
+namespace Vespa.Schema;
 
 /// <summary>
 /// Builds a <see cref="SchemaModel"/> from an attributed CLR type in a single
 /// reflection pass, performing all schema validation up front.
 /// </summary>
-internal sealed class SchemaModelBuilder
+internal sealed class SchemaModelBuilder(Func<Type, PropertyInfo[]> getProperties)
 {
     private readonly List<SchemaStructModel> _structs = [];
     private readonly Dictionary<Type, SchemaStructModel> _structIndex = [];
+    private readonly Dictionary<string, (Type Type, string Field, SchemaStructModel Model)> _structsByName =
+        new(StringComparer.Ordinal);
     private readonly HashSet<Type> _structsInProgress = [];
 
     private sealed record ResolvedFieldType(
@@ -20,7 +24,15 @@ internal sealed class SchemaModelBuilder
         string? MapValueType = null,
         Type? MapValueStructType = null);
 
-    public static SchemaModel Build(Type type)
+    private readonly record struct FieldIndexing(
+        string? Indexing,
+        IReadOnlyList<(string Path, string Indexing)>? StructFields = null,
+        int? PredicateArity = null,
+        long? PredicateLowerBound = null,
+        long? PredicateUpperBound = null);
+
+    public static SchemaModel Build(
+        Type type, Func<Type, PropertyInfo[]> getProperties, ApplicationPackageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(type);
 
@@ -28,15 +40,16 @@ internal sealed class SchemaModelBuilder
             ?? throw new InvalidOperationException(
                 $"Type '{type.Name}' must be decorated with [VespaDocument].");
 
-        return new SchemaModelBuilder().BuildCore(type, docAttr);
+        return new SchemaModelBuilder(getProperties).BuildCore(type, docAttr, options);
     }
 
-    private SchemaModel BuildCore(Type type, VespaDocumentAttribute docAttr)
+    private SchemaModel BuildCore(
+        Type type, VespaDocumentAttribute docAttr, ApplicationPackageOptions? options)
     {
         var fields = new List<SchemaFieldModel>();
         var tensorInputs = new List<(string QueryName, string TensorType)>();
 
-        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var prop in getProperties(type))
         {
             // [VespaExtraFields] is a catch-all bag for unmapped fields — skip in schema generation
             if (prop.GetCustomAttribute<VespaExtraFieldsAttribute>() is not null)
@@ -62,9 +75,28 @@ internal sealed class SchemaModelBuilder
             Constants = [.. type.GetCustomAttributes<VespaConstantAttribute>()],
             OnnxModels = [.. type.GetCustomAttributes<VespaOnnxModelAttribute>()],
             FieldSets = [.. type.GetCustomAttributes<VespaFieldSetAttribute>()],
-            DocumentSummaries = [.. type.GetCustomAttributes<VespaDocumentSummaryAttribute>()],
-            RankProfiles = BuildRankProfiles(type, tensorInputs)
+            DocumentSummaries = BuildDocumentSummaries(type, options?.DocumentSummaries?.GetValueOrDefault(type)),
+            RankProfiles = BuildRankProfiles(type, tensorInputs, options?.RankProfiles?.GetValueOrDefault(type))
         };
+    }
+
+    private static List<DocumentSummaryDefinition> BuildDocumentSummaries(
+        Type type, IReadOnlyList<DocumentSummaryDefinition>? configured)
+    {
+        var summaries = type.GetCustomAttributes<VespaDocumentSummaryAttribute>()
+            .Select(summary => new DocumentSummaryDefinition(summary.Name, summary.Inherits, summary.Fields)).ToList();
+        if (configured is null)
+            return summaries;
+
+        foreach (var summary in configured)
+        {
+            if (summaries.Exists(existing => existing.Name == summary.Name))
+                throw new InvalidOperationException(
+                    $"Document summary '{summary.Name}' already has an attribute declaration on type '{type.Name}'.");
+            summaries.Add(summary);
+        }
+
+        return summaries;
     }
 
     // ── Fields ────────────────────────────────────────────────────────────────
@@ -77,6 +109,7 @@ internal sealed class SchemaModelBuilder
                 $"Field '{prop.Name}' on type '{prop.DeclaringType?.Name}' resolves to Vespa field name 'id', " +
                 "which conflicts with the document identifier. Use [VespaId] for the document ID, " +
                 "or choose a different field name.");
+
         return name;
     }
 
@@ -86,102 +119,105 @@ internal sealed class SchemaModelBuilder
         var context = $"property '{prop.Name}' on type '{prop.DeclaringType?.Name}'";
         var resolved = ResolveDeclaredType(prop, fieldAttr, context);
         var mode = fieldAttr.IndexingMode;
+        if (fieldAttr.EnableBm25 && ((mode & IndexingMode.Index) == 0 ||
+            resolved.VespaType is not ("string" or "array<string>" or "weightedset<string>")))
+            throw new InvalidOperationException($"EnableBm25 requires an indexed string field ({context}).");
 
-        string? indexing = null;
-        IReadOnlyList<(string, string)> structFields = [];
-        int? predicateArity = null;
-        long? predicateLower = null;
-        long? predicateUpper = null;
-
-        if (resolved.Shape is not FieldShape.Simple)
+        var indexing = resolved.Shape switch
         {
-            // Struct, array-of-struct and map fields: attribute/index are invalid on the
-            // outer field; Summary maps to `indexing: summary`, Attribute to struct-field blocks.
-            var kind = resolved.Shape is FieldShape.Map ? "map" : "struct";
-            if ((mode & IndexingMode.Index) != 0)
-                throw new InvalidOperationException(
-                    $"IndexingMode.Index is not supported for {kind} fields in indexed search ({context}). " +
-                    "Use IndexingMode.Summary, optionally combined with IndexingMode.Attribute to generate " +
-                    "struct-field attribute blocks for primitive-typed struct members.");
-            if (fieldAttr.FastSearch)
-                throw new InvalidOperationException(
-                    $"FastSearch cannot be set on a {kind} field ({context}): fast-search applies to " +
-                    "attribute fields only, and the outer field of a struct/map cannot be an attribute.");
-
-            // Vespa's ComplexFieldsWithStructFieldAttributesValidator only accepts
-            // struct-field attributes on array-of-struct and map fields; a single
-            // struct field with attributed members fails deployment.
-            if ((mode & IndexingMode.Attribute) != 0 && resolved.Shape is FieldShape.Struct)
-                throw new InvalidOperationException(
-                    $"IndexingMode.Attribute is not supported for single struct fields in indexed search ({context}): " +
-                    "Vespa allows struct-field attributes only on array-of-struct and map fields. " +
-                    "Set IndexingMode = IndexingMode.Summary explicitly (the default AttributeSummary includes Attribute).");
-
-            if ((mode & IndexingMode.Summary) != 0)
-                indexing = "summary";
-            if ((mode & IndexingMode.Attribute) != 0)
-                structFields = BuildStructFieldEntries(resolved);
-        }
-        else if (resolved.VespaType == "predicate")
-        {
-            if (fieldAttr.PredicateArity < 1)
-                throw new InvalidOperationException(
-                    $"Predicate field '{name}' ({context}) requires PredicateArity >= 1 — " +
-                    "Vespa mandates `index { arity: N }` on predicate fields.");
-            if ((mode & IndexingMode.Index) != 0)
-                throw new InvalidOperationException(
-                    $"IndexingMode.Index is not supported for predicate fields ({context}); " +
-                    "predicates use an implicit attribute-backed index configured via PredicateArity.");
-            if ((mode & IndexingMode.Attribute) == 0)
-                throw new InvalidOperationException(
-                    $"Predicate field '{name}' ({context}) must include IndexingMode.Attribute — " +
-                    "predicate fields are stored as attributes.");
-
-            indexing = BuildIndexingString(mode);
-            predicateArity = fieldAttr.PredicateArity;
-            if (fieldAttr.PredicateLowerBound != long.MinValue)
-                predicateLower = fieldAttr.PredicateLowerBound;
-            if (fieldAttr.PredicateUpperBound != long.MaxValue)
-                predicateUpper = fieldAttr.PredicateUpperBound;
-        }
-        else if (mode != IndexingMode.None)
-        {
-            indexing = BuildIndexingString(mode);
-        }
+            not FieldShape.Simple => BuildComplexFieldIndexing(resolved, fieldAttr, context),
+            _ when resolved.VespaType == "predicate" => BuildPredicateFieldIndexing(fieldAttr, name, context),
+            _ => new FieldIndexing(mode == IndexingMode.None ? null : BuildIndexingString(mode))
+        };
 
         if (fieldAttr.PredicateArity != 0 && resolved.VespaType != "predicate")
             throw new InvalidOperationException(
                 $"PredicateArity is set on non-predicate field '{name}' ({context}); " +
                 "it only applies to FieldType = VespaFieldType.Predicate.");
 
-        var (rank, rankTypeName) = fieldAttr.RankType switch
+        (string? Rank, string? RankTypeName) ranking = fieldAttr.RankType switch
         {
-            RankType.Filter => ("filter", (string?)null),
-            RankType.Default => ("normal", (string?)null),
-            RankType.Identity => ((string?)null, "identity"),
-            RankType.About => ((string?)null, "about"),
-            RankType.Tags => ((string?)null, "tags"),
-            RankType.Empty => ((string?)null, "empty"),
-            _ => ((string?)null, (string?)null)
+            RankType.Filter => ("filter", null),
+            RankType.Default => ("normal", null),
+            RankType.Identity => (null, "identity"),
+            RankType.About => (null, "about"),
+            RankType.Tags => (null, "tags"),
+            RankType.Empty => (null, "empty"),
+            _ => (null, null)
         };
 
         return new SchemaFieldModel
         {
             Name = name,
             VespaType = resolved.VespaType,
-            Indexing = indexing,
+            Indexing = indexing.Indexing,
             Match = ToVespaMatchName(fieldAttr.MatchMode),
             Stemming = ToVespaStemmingName(fieldAttr.Stemming),
             Bolding = fieldAttr.Bolding,
             FastSearch = fieldAttr.FastSearch,
+            EnableBm25 = fieldAttr.EnableBm25,
             Normalizing = fieldAttr.Normalizing,
-            Rank = rank,
-            RankTypeName = rankTypeName,
-            StructFields = structFields,
-            PredicateArity = predicateArity,
-            PredicateLowerBound = predicateLower,
-            PredicateUpperBound = predicateUpper
+            Rank = ranking.Rank,
+            RankTypeName = ranking.RankTypeName,
+            StructFields = indexing.StructFields ?? [],
+            PredicateArity = indexing.PredicateArity,
+            PredicateLowerBound = indexing.PredicateLowerBound,
+            PredicateUpperBound = indexing.PredicateUpperBound
         };
+    }
+
+    private FieldIndexing BuildComplexFieldIndexing(
+        ResolvedFieldType resolved, VespaFieldAttribute fieldAttr, string context)
+    {
+        // Struct, array-of-struct and map fields: attribute/index are invalid on the
+        // outer field; Summary maps to `indexing: summary`, Attribute to struct-field blocks.
+        var mode = fieldAttr.IndexingMode;
+        var kind = resolved.Shape is FieldShape.Map ? "map" : "struct";
+        if ((mode & IndexingMode.Index) != 0)
+            throw new InvalidOperationException(
+                $"IndexingMode.Index is not supported for {kind} fields in indexed search ({context}). " +
+                "Use IndexingMode.Summary, optionally combined with IndexingMode.Attribute to generate " +
+                "struct-field attribute blocks for primitive-typed struct members.");
+        if (fieldAttr.FastSearch)
+            throw new InvalidOperationException(
+                $"FastSearch cannot be set on a {kind} field ({context}): fast-search applies to " +
+                "attribute fields only, and the outer field of a struct/map cannot be an attribute.");
+
+        // Vespa's ComplexFieldsWithStructFieldAttributesValidator only accepts
+        // struct-field attributes on array-of-struct and map fields; a single
+        // struct field with attributed members fails deployment.
+        var hasAttributes = (mode & IndexingMode.Attribute) != 0;
+        if (hasAttributes && resolved.Shape is FieldShape.Struct)
+            throw new InvalidOperationException(
+                $"IndexingMode.Attribute is not supported for single struct fields in indexed search ({context}): " +
+                "Vespa allows struct-field attributes only on array-of-struct and map fields. " +
+                "Set IndexingMode = IndexingMode.Summary explicitly (the default AttributeSummary includes Attribute).");
+
+        return new FieldIndexing(
+            (mode & IndexingMode.Summary) != 0 ? "summary" : null,
+            hasAttributes ? BuildStructFieldEntries(resolved) : null);
+    }
+
+    private static FieldIndexing BuildPredicateFieldIndexing(VespaFieldAttribute fieldAttr, string name, string context)
+    {
+        var mode = fieldAttr.IndexingMode;
+        if (fieldAttr.PredicateArity < 1)
+            throw new InvalidOperationException(
+                $"Predicate field '{name}' ({context}) requires PredicateArity >= 1 — " +
+                "Vespa mandates `index { arity: N }` on predicate fields.");
+        if ((mode & IndexingMode.Index) != 0)
+            throw new InvalidOperationException(
+                $"IndexingMode.Index is not supported for predicate fields ({context}); " +
+                "predicates use an implicit attribute-backed index configured via PredicateArity.");
+        if ((mode & IndexingMode.Attribute) == 0)
+            throw new InvalidOperationException(
+                $"Predicate field '{name}' ({context}) must include IndexingMode.Attribute — " +
+                "predicate fields are stored as attributes.");
+
+        return new FieldIndexing(BuildIndexingString(mode),
+            PredicateArity: fieldAttr.PredicateArity,
+            PredicateLowerBound: fieldAttr.PredicateLowerBound != long.MinValue ? fieldAttr.PredicateLowerBound : null,
+            PredicateUpperBound: fieldAttr.PredicateUpperBound != long.MaxValue ? fieldAttr.PredicateUpperBound : null);
     }
 
     private static SchemaFieldModel BuildTensorField(
@@ -192,6 +228,8 @@ internal sealed class SchemaModelBuilder
     {
         var name = ResolveFieldName(prop, fieldAttr);
         var context = $"property '{prop.Name}' on type '{prop.DeclaringType?.Name}'";
+        if (fieldAttr?.EnableBm25 == true)
+            throw new InvalidOperationException($"EnableBm25 requires an indexed string field ({context}).");
         var typeStr = tensorAttr.GetTensorTypeString();
         var mode = fieldAttr?.IndexingMode ?? IndexingMode.None;
 
@@ -210,7 +248,7 @@ internal sealed class SchemaModelBuilder
         if (wantsSummary)
             indexingParts.Add("summary");
 
-        tensorInputs.Add(($"query(query_{name})", typeStr));
+        tensorInputs.Add(($"query_{name}", typeStr));
 
         return new SchemaFieldModel
         {
@@ -261,6 +299,7 @@ internal sealed class SchemaModelBuilder
             var target = fieldAttr.ReferenceDocumentType
                 ?? throw new InvalidOperationException(
                     $"Field '{prop.Name}' has FieldType=Reference but ReferenceDocumentType is not set.");
+
             return new ResolvedFieldType($"reference<{target}>", FieldShape.Simple);
         }
 
@@ -282,7 +321,7 @@ internal sealed class SchemaModelBuilder
             return new ResolvedFieldType(scalar, FieldShape.Simple);
 
         if (type.GetCustomAttribute<VespaStructAttribute>() is not null)
-            return new ResolvedFieldType(CollectStruct(type).Name, FieldShape.Struct, type);
+            return new ResolvedFieldType(CollectStruct(type, context).Name, FieldShape.Struct, type);
 
         if (VespaTypeMapper.TryGetDictionaryTypes(type, out var keyType, out var valueType))
         {
@@ -294,12 +333,14 @@ internal sealed class SchemaModelBuilder
             var unwrappedValue = Nullable.GetUnderlyingType(valueType) ?? valueType;
             if (unwrappedValue.GetCustomAttribute<VespaStructAttribute>() is not null)
             {
-                var structModel = CollectStruct(unwrappedValue);
+                var structModel = CollectStruct(unwrappedValue, context);
+
                 return new ResolvedFieldType(
                     $"map<{key},{structModel.Name}>", FieldShape.Map, MapValueStructType: unwrappedValue);
             }
 
             var value = ResolveClrType(valueType, context).VespaType;
+
             return key == "string" && value == "int"
                 ? new ResolvedFieldType("weightedset<string>", FieldShape.Simple)
                 : new ResolvedFieldType($"map<{key},{value}>", FieldShape.Map, MapValueType: value);
@@ -310,7 +351,7 @@ internal sealed class SchemaModelBuilder
             var element = Nullable.GetUnderlyingType(elementType) ?? elementType;
             if (element.GetCustomAttribute<VespaStructAttribute>() is not null)
                 return new ResolvedFieldType(
-                    $"array<{CollectStruct(element).Name}>", FieldShape.StructCollection, element);
+                    $"array<{CollectStruct(element, context).Name}>", FieldShape.StructCollection, element);
 
             return new ResolvedFieldType(
                 $"array<{ResolveClrType(element, context).VespaType}>", FieldShape.Simple);
@@ -323,7 +364,7 @@ internal sealed class SchemaModelBuilder
             "collections/dictionaries of these, or a [VespaStruct]-annotated type.");
     }
 
-    private SchemaStructModel CollectStruct(Type structType)
+    private SchemaStructModel CollectStruct(Type structType, string context)
     {
         if (_structIndex.TryGetValue(structType, out var existing))
             return existing;
@@ -337,7 +378,7 @@ internal sealed class SchemaModelBuilder
         var structName = structAttr.Name ?? VespaNaming.ToSnakeCase(structType.Name);
 
         var members = new List<(string Name, string VespaType)>();
-        foreach (var prop in structType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var prop in getProperties(structType))
         {
             var fieldAttr = prop.GetCustomAttribute<VespaFieldAttribute>();
             var memberName = fieldAttr?.Name ?? VespaNaming.ToSnakeCase(prop.Name);
@@ -350,11 +391,26 @@ internal sealed class SchemaModelBuilder
 
         _structsInProgress.Remove(structType);
 
+        if (_structsByName.TryGetValue(structName, out var named))
+        {
+            if (!named.Model.Fields.SequenceEqual(members))
+                throw new NotSupportedException(
+                    $"Vespa struct '{structName}' has different members on CLR types '{named.Type}' " +
+                    $"({named.Field}) and '{structType}' ({context}). " +
+                    "Give one type a different [VespaStruct] name or use separate schemas.");
+
+            _structIndex[structType] = named.Model;
+
+            return named.Model;
+        }
+
         // Nested structs were collected during member resolution, so dependencies
         // land in _structs before their containing struct.
         var model = new SchemaStructModel(structName, members);
         _structIndex[structType] = model;
+        _structsByName.Add(structName, (structType, context, model));
         _structs.Add(model);
+
         return model;
     }
 
@@ -362,7 +418,8 @@ internal sealed class SchemaModelBuilder
 
     private static List<RankProfileModel> BuildRankProfiles(
         Type type,
-        List<(string QueryName, string TensorType)> tensorInputs)
+        List<(string QueryName, string TensorType)> tensorInputs,
+        IReadOnlyList<RankProfileDefinition>? runtimeProfiles)
     {
         var profiles = new List<RankProfileModel>();
 
@@ -382,29 +439,83 @@ internal sealed class SchemaModelBuilder
                 DiversityAttribute = rp.DiversityAttribute,
                 DiversityMinGroups = rp.DiversityMinGroups
             };
-#pragma warning disable CS0618 // Functions is obsolete but still honored
-            profile.Functions.AddRange(ParseFunctionsDsl(rp.Functions, rp.Name));
-#pragma warning restore CS0618
             profiles.Add(profile);
         }
 
-        // Auto-generate a "default" profile carrying the tensor query inputs, unless
-        // the user declared their own "default" (two same-name profiles fail deployment).
+        RankProfileModel? generatedDefault = null;
         if (tensorInputs.Count > 0 && !profiles.Any(p => p.Name == "default"))
-            profiles.Insert(0, new RankProfileModel { Name = "default" });
+        {
+            generatedDefault = new RankProfileModel { Name = "default" };
+            profiles.Insert(0, generatedDefault);
+        }
+
+        // Bind attribute functions before adding runtime profiles so implicit targets stay stable.
+        foreach (var fn in type.GetCustomAttributes<VespaRankFunctionAttribute>())
+            ResolveFunctionTarget(fn, profiles, type).Functions.Add(new RankFunctionModel(fn.Signature, fn.Expression));
+
+        if (runtimeProfiles is not null)
+            MergeRuntimeRankProfiles(type, tensorInputs, runtimeProfiles, profiles, generatedDefault);
 
         // Emit the tensor inputs into every profile that does not (transitively)
         // inherit them from another generated profile — a profile inheriting only
         // built-in/external profiles would otherwise get untyped query tensors.
+        // A same-name parent is resolved in an inherited schema, outside this list.
         var names = profiles.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var profile in profiles)
             profile.EmitInputs = tensorInputs.Count > 0
-                && (profile.Inherits is null || !names.Contains(profile.Inherits));
-
-        foreach (var fn in type.GetCustomAttributes<VespaRankFunctionAttribute>())
-            ResolveFunctionTarget(fn, profiles, type).Functions.Add(new RankFunctionModel(fn.Signature, fn.Expression));
+                && profile.Inherits?.Split(',', StringSplitOptions.TrimEntries)
+                    .Any(parent => parent != profile.Name && names.Contains(parent)) != true;
 
         return profiles;
+    }
+
+    private static void MergeRuntimeRankProfiles(
+        Type type,
+        List<(string QueryName, string TensorType)> tensorInputs,
+        IReadOnlyList<RankProfileDefinition> runtimeProfiles,
+        List<RankProfileModel> profiles,
+        RankProfileModel? generatedDefault)
+    {
+        foreach (var definition in runtimeProfiles)
+        {
+            var existing = profiles.FindIndex(profile => profile.Name == definition.Name);
+            if (existing >= 0 && (profiles[existing] != generatedDefault || profiles[existing].Functions.Count > 0))
+                throw new InvalidOperationException(
+                    $"Rank profile '{definition.Name}' already has an attribute declaration on type '{type.Name}'.");
+
+            foreach (var input in definition.QueryInputs)
+            {
+                if (tensorInputs.Exists(tensor => tensor.QueryName == input.Name && tensor.TensorType != input.Type))
+                    throw new InvalidOperationException(
+                        $"Query input '{input.Name}' in rank profile '{definition.Name}' conflicts with a generated tensor input.");
+            }
+
+            var profile = new RankProfileModel
+            {
+                Name = definition.Name,
+                Inherits = definition.Inherits,
+                FirstPhase = definition.FirstPhase,
+                FirstPhaseRankScoreDropLimit = definition.FirstPhaseRankScoreDropLimit,
+                SecondPhase = definition.SecondPhase,
+                SecondPhaseRankScoreDropLimit = definition.SecondPhaseRankScoreDropLimit,
+                SecondPhaseRerankCount = definition.SecondPhaseRerankCount,
+                SecondPhaseTotalRerankCount = definition.SecondPhaseTotalRerankCount,
+                GlobalPhase = definition.GlobalPhase,
+                GlobalPhaseRankScoreDropLimit = definition.GlobalPhaseRankScoreDropLimit,
+                GlobalPhaseRerankCount = definition.GlobalPhaseRerankCount,
+                MatchFeatures = definition.MatchFeatures,
+                SummaryFeatures = definition.SummaryFeatures,
+                MatchPhase = definition.MatchPhase,
+                KeepRankCount = definition.KeepRankCount,
+                WeakAnd = definition.WeakAnd,
+                QueryInputs = definition.QueryInputs
+            };
+            profile.Functions.AddRange(definition.Functions);
+            if (existing >= 0)
+                profiles[existing] = profile;
+            else
+                profiles.Add(profile);
+        }
     }
 
     private static RankProfileModel ResolveFunctionTarget(
@@ -431,24 +542,6 @@ internal sealed class SchemaModelBuilder
         };
     }
 
-    private static IEnumerable<RankFunctionModel> ParseFunctionsDsl(string? functions, string profileName)
-    {
-        if (functions is null)
-            yield break;
-
-        foreach (var entry in functions.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var colonIdx = entry.IndexOf(':');
-            if (colonIdx <= 0 || colonIdx == entry.Length - 1)
-                throw new InvalidOperationException(
-                    $"Invalid Functions entry '{entry}' in rank profile '{profileName}': " +
-                    "expected 'signature: expression'. Prefer [VespaRankFunction(signature, expression)], " +
-                    "which also supports expressions containing ':' or ';'.");
-
-            yield return new RankFunctionModel(entry[..colonIdx].Trim(), entry[(colonIdx + 1)..].Trim());
-        }
-    }
-
     // ── Name tables ───────────────────────────────────────────────────────────
 
     private static string BuildIndexingString(IndexingMode mode)
@@ -457,6 +550,7 @@ internal sealed class SchemaModelBuilder
         if ((mode & IndexingMode.Index) != 0) parts.Add("index");
         if ((mode & IndexingMode.Attribute) != 0) parts.Add("attribute");
         if ((mode & IndexingMode.Summary) != 0) parts.Add("summary");
+
         return string.Join(" | ", parts);
     }
 
@@ -494,10 +588,8 @@ internal sealed class SchemaModelBuilder
         DistanceMetric.DotProduct => "dotproduct",
         DistanceMetric.Hamming => "hamming",
         DistanceMetric.Geodesic => "geodegrees",
-#pragma warning disable CS0618 // mapped to its successor for backward compatibility
-        DistanceMetric.InnerProduct => "prenormalized-angular",
-#pragma warning restore CS0618
-        DistanceMetric.PrenormalizedAngular => "prenormalized-angular",
+        // Compiled attributes and saved numeric settings can still contain the former InnerProduct value.
+        (DistanceMetric)6 or DistanceMetric.PrenormalizedAngular => "prenormalized-angular",
         _ => null
     };
 

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
 using Vespa.Models.Attributes;
@@ -17,7 +16,6 @@ public class DocumentOperationsTests : IDisposable
 {
     private readonly Mock<HttpMessageHandler> _mockHandler;
     private readonly HttpClient _httpClient;
-    private readonly VespaClientOptions _options;
     private readonly DocumentOperations _documentOps;
 
     public DocumentOperationsTests()
@@ -27,12 +25,12 @@ public class DocumentOperationsTests : IDisposable
         {
             BaseAddress = new Uri("http://localhost:8080")
         };
-        _options = new VespaClientOptions
+        var options = new VespaClientOptions
         {
             Endpoint = "http://localhost:8080",
             DefaultNamespace = "test"
         };
-        _documentOps = new DocumentOperations(_httpClient, _options);
+        _documentOps = new DocumentOperations(_httpClient, options);
     }
 
     public void Dispose()
@@ -223,8 +221,10 @@ public class DocumentOperationsTests : IDisposable
     // levels — /docid/{user} would address a *different* document
     [InlineData("id:test:testdoc:g=group1:doc:1", "/document/v1/test/testdoc/group/group1/doc%3A1")]
     [InlineData("id:test:testdoc:n=1234:doc-1", "/document/v1/test/testdoc/number/1234/doc-1")]
+    [InlineData("id:test:testdoc:n=9223372036854775807:doc-1", "/document/v1/test/testdoc/number/9223372036854775807/doc-1")]
     // Bare IDs that merely contain "::" are not full Vespa IDs and must not be truncated
     [InlineData("a::b", "/document/v1/test/testdoc/docid/a%3A%3Ab")]
+    [InlineData("id:short", "/document/v1/test/testdoc/docid/id%3Ashort")]
     public async Task GetAsync_NormalizesId_WithoutCorruptingUserPart(string docId, string expectedUrl)
     {
         SetupGetSuccessResponse(new VespaDocument<TestDocument>
@@ -236,6 +236,33 @@ public class DocumentOperationsTests : IDisposable
         await _documentOps.GetAsync<TestDocument>(docId, "testdoc");
 
         VerifyHttpCall(HttpMethod.Get, expectedUrl);
+    }
+
+    [Theory]
+    [InlineData("id:other:other:n=oops:doc-1")]
+    [InlineData("id:test:testdoc:n=9223372036854775808:doc-1")]
+    [InlineData("id:test:testdoc:n=-1:doc-1")]
+    [InlineData("id:test:testdoc:g=:doc-1")]
+    [InlineData("id:test:testdoc:g=blue,n=1:doc-1")]
+    [InlineData("id::testdoc::doc-1")]
+    public async Task Crud_WithMalformedFullId_SendsNoRequest(string id)
+    {
+        var fields = new Dictionary<string, FieldOperation> { ["name"] = FieldOp.Assign("name") };
+
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.GetAsync<TestDocument>(id, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.PutAsync(id, new TestDocument(), "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.UpdateFieldsAsync(id, fields, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.DeleteAsync(id, "testdoc"));
+        Assert.Empty(_mockHandler.Invocations);
+    }
+
+    [Fact]
+    public void NumericAddresses_RejectNegativeNumbersLocally()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("number", () => { _ = _documentOps.GetByNumberAsync<TestDocument>(-1, "doc-1", "testdoc"); });
+        Assert.Throws<ArgumentOutOfRangeException>("options", () => _documentOps.VisitAsync<TestDocument>("testdoc", options: new() { Number = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>("requestOptions", () => { _ = _documentOps.DeleteBySelectionAsync("true", "testdoc", cluster: "content", requestOptions: new() { Number = -1 }); });
+        Assert.Empty(_mockHandler.Invocations);
     }
 
     [Theory]
@@ -342,7 +369,7 @@ public class DocumentOperationsTests : IDisposable
     public async Task UpdateFieldsAsync_WithNullFieldOperations_ThrowsArgumentNullException()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            _documentOps.UpdateFieldsAsync("doc-1", (Dictionary<string, FieldOperation>)null!, "testdoc"));
+            _documentOps.UpdateFieldsAsync("doc-1", null!, "testdoc"));
     }
 
     [Fact]
@@ -468,14 +495,14 @@ public class DocumentOperationsTests : IDisposable
     #region URL escaping of namespace/documentType and create-on-put
 
     [Fact]
-    public async Task PutAsync_EscapesNamespaceAndDocumentType()
+    public async Task PutAsync_EscapesNamespaceWithAValidDocumentType()
     {
         var doc = new { field = "value" };
         SetupSuccessResponse();
 
-        await _documentOps.PutAsync("doc-1", doc, "type/../sneaky", "ns?x=1");
+        await _documentOps.PutAsync("doc-1", doc, "testdoc", "ns?x=1");
 
-        VerifyHttpCall(HttpMethod.Post, "/document/v1/ns%3Fx%3D1/type%2F..%2Fsneaky/docid/doc-1");
+        VerifyHttpCall(HttpMethod.Post, "/document/v1/ns%3Fx%3D1/testdoc/docid/doc-1");
     }
 
     [Fact]
@@ -622,7 +649,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByGroupAsync("g1", "lid-1",
-            new Dictionary<string, FieldOperation> { ["quantity"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["quantity"] = FieldOp.Increment() },
             "testdoc", createIfMissing: true);
 
         _mockHandler.Protected().Verify(
@@ -640,7 +667,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByGroupAsync("g1", "lid-1",
-            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment() },
             "testdoc");
 
         VerifyHttpCall(HttpMethod.Put, "/document/v1/test/testdoc/group/g1/lid-1");
@@ -652,7 +679,7 @@ public class DocumentOperationsTests : IDisposable
         SetupSuccessResponse();
 
         await _documentOps.UpdateFieldsByNumberAsync(7L, "lid-1",
-            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment(1) },
+            new Dictionary<string, FieldOperation> { ["count"] = FieldOp.Increment() },
             "testdoc");
 
         VerifyHttpCall(HttpMethod.Put, "/document/v1/test/testdoc/number/7/lid-1");
@@ -774,6 +801,7 @@ public class DocumentOperationsTests : IDisposable
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
+
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json)
@@ -811,6 +839,7 @@ public class DocumentOperationsTests : IDisposable
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
+
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json)

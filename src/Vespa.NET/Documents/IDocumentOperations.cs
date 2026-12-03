@@ -202,6 +202,7 @@ public interface IDocumentOperations
     /// <summary>
     /// Update all documents matching a selection expression (no docId required).
     /// Maps to <c>PUT /document/v1/{namespace}/{type}/docid/?selection=expr&amp;cluster=…</c>.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Vespa processes selection ops in time-bounded chunks and returns a <c>continuation</c>
     /// token; this method automatically loops until all chunks are processed, summing
     /// <c>documentCount</c> into <see cref="VespaResponse.DocumentCount"/>.
@@ -219,6 +220,7 @@ public interface IDocumentOperations
     /// <summary>
     /// Delete all documents matching a selection expression (no docId required).
     /// Maps to <c>DELETE /document/v1/{namespace}/{type}/docid/?selection=expr&amp;cluster=…</c>.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Loops internally on <c>continuation</c> tokens until all chunks are processed.
     /// </summary>
     Task<VespaResponse> DeleteBySelectionAsync(
@@ -255,6 +257,7 @@ public interface IDocumentOperations
 
     /// <summary>
     /// Single-chunk variant of <see cref="UpdateBySelectionAsync"/> for crash-safe manual pagination.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// Performs one HTTP call and returns <see cref="SelectionPageResult"/>; pass
     /// <see cref="SelectionPageResult.Continuation"/> back in the next call to resume.
     /// </summary>
@@ -271,6 +274,7 @@ public interface IDocumentOperations
 
     /// <summary>
     /// Single-chunk variant of <see cref="DeleteBySelectionAsync"/> for crash-safe manual pagination.
+    /// Supply the content cluster in <paramref name="cluster"/>.
     /// </summary>
     Task<SelectionPageResult> DeleteBySelectionPageAsync(
         string selection,
@@ -296,6 +300,42 @@ public interface IDocumentOperations
         CancellationToken cancellationToken = default
     );
 
+    /// <summary>Deletes matching documents across namespaces and document types in the specified cluster, following continuation tokens.</summary>
+    Task<VespaResponse> DeleteAllBySelectionAsync(
+        string selection,
+        string cluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection deletes.");
+
+    /// <summary>Deletes one root-level selection chunk and returns its count and continuation token.</summary>
+    Task<SelectionPageResult> DeleteAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection deletes.");
+
+    /// <summary>Copies matching documents across namespaces and document types between content clusters, following continuation tokens.</summary>
+    Task<VespaResponse> CopyAllBySelectionAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection copies.");
+
+    /// <summary>Copies one root-level selection chunk and returns its count and continuation token.</summary>
+    Task<SelectionPageResult> CopyAllBySelectionPageAsync(
+        string selection,
+        string cluster,
+        string destinationCluster,
+        string? continuation = null,
+        SelectionRequestOptions? requestOptions = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This document operations implementation does not support root-level selection copies.");
+
     /// <summary>
     /// Iterate over all documents using JSONL streaming (<c>stream=true</c>,
     /// <c>Accept: application/jsonl</c>). More efficient than <see cref="VisitAsync{T}"/>
@@ -316,6 +356,18 @@ public interface IDocumentOperations
         VisitOptions? options = null,
         CancellationToken cancellationToken = default
     ) where T : class;
+
+    /// <summary>Streams documents and intermediate checkpoints for a JSONL visit.</summary>
+    /// <remarks>Pass a saved token as <paramref name="continuation"/> with the same target, selection and visit options.</remarks>
+    IAsyncEnumerable<VisitJsonlEvent<T>> VisitJsonlEventsAsync<T>(
+        string documentType,
+        string? selection = null,
+        string? cluster = null,
+        string? @namespace = null,
+        string? continuation = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support JSONL visit checkpoints.");
 
     /// <summary>
     /// Visit a single page of documents. Makes one HTTP request without following
@@ -376,4 +428,23 @@ public interface IDocumentOperations
         VisitOptions? options = null,
         CancellationToken cancellationToken = default
     ) where T : class;
+
+    /// <summary>Streams a root-level visit in JSONL across namespaces and document types in the specified cluster.</summary>
+    /// <remarks>Requires Vespa 8.593 or newer. Use a result type compatible with the fields of the selected documents.</remarks>
+    IAsyncEnumerable<VespaDocument<T>> VisitAllJsonlAsync<T>(
+        string cluster,
+        string? selection = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support root-level JSONL visits.");
+
+    /// <summary>Streams documents and intermediate checkpoints for a root-level JSONL visit.</summary>
+    /// <remarks>Pass a saved token as <paramref name="continuation"/> with the same cluster, selection and visit options.</remarks>
+    IAsyncEnumerable<VisitJsonlEvent<T>> VisitAllJsonlEventsAsync<T>(
+        string cluster,
+        string? selection = null,
+        string? continuation = null,
+        VisitOptions? options = null,
+        CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This document operations implementation does not support JSONL visit checkpoints.");
 }

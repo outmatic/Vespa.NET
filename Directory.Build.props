@@ -4,8 +4,10 @@
     <!-- Shared language/compiler settings -->
     <LangVersion>latest</LangVersion>
 
-    <!-- Shared version across all packages -->
-    <VersionPrefix>3.1.1</VersionPrefix>
+    <!-- Shared version for the core, Models and Testcontainers packages -->
+    <VersionPrefix>4.0.0</VersionPrefix>
+    <!-- Remove the preview suffix for the stable 4.0.0 release. -->
+    <VersionSuffix>preview.1</VersionSuffix>
     <Authors>outmatic</Authors>
     <Company>outmatic</Company>
     <Copyright>Copyright © 2026 outmatic</Copyright>

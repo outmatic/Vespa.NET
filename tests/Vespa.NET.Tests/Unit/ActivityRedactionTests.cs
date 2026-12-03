@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using Moq;
 using Moq.Protected;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Models;
 using Vespa.Search;
@@ -32,7 +31,7 @@ public class ActivityRedactionTests : IDisposable
         _listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == VespaActivitySource.Name,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            Sample = static (ref _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = activity =>
             {
                 lock (_activities)
@@ -86,7 +85,8 @@ public class ActivityRedactionTests : IDisposable
         {
             var match = _activities.FirstOrDefault(a => a.OperationName == name && a.TraceId == traceId);
             Assert.NotNull(match);
-            return match!;
+
+            return match;
         }
     }
 
@@ -146,8 +146,5 @@ public class ActivityRedactionTests : IDisposable
         Assert.Equal("user-42", tag.Value);
     }
 
-    private sealed class TestDoc
-    {
-        public string? Title { get; set; }
-    }
+    private sealed class TestDoc;
 }

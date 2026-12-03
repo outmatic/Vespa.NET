@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
-using Vespa;
 using Vespa.Documents;
 using Vespa.Feed;
 using Vespa.Models;
@@ -16,7 +15,7 @@ internal static class Program
 {
     private static readonly string[] Categories = ["groceries", "fuel", "restaurant", "pharmacy", "electronics"];
 
-    private static async Task Main(string[] args)
+    private static async Task Main()
     {
         OutputFormatter.PrintHeader();
 
@@ -33,11 +32,9 @@ internal static class Program
             MaxRetryAttempts = 2
         };
 
-        using var httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(options.Endpoint)
-        };
-        var client = new VespaClient(httpClient, options, logger);
+        using var httpClient = new HttpClient();
+        httpClient.BaseAddress = new Uri(options.Endpoint);
+        await using var client = new VespaClient(httpClient, options, logger);
 
         if (!await DeployAndWaitAsync(client, options))
             return;
@@ -75,6 +72,7 @@ internal static class Program
             AnsiConsole.MarkupLine($"[red]Schema deploy failed:[/] {ex.Message}");
             AnsiConsole.MarkupLine("[dim]Is the config server running on port 19071?[/]");
             AnsiConsole.MarkupLine("[blue]docker run --detach --name vespa --publish 8080:8080 --publish 19071:19071 vespaengine/vespa[/]");
+
             return false;
         }
 
@@ -97,6 +95,7 @@ internal static class Program
         if (!isHealthy)
         {
             AnsiConsole.MarkupLine("[red bold]Vespa did not become ready within 120s.[/]");
+
             return false;
         }
 
@@ -165,12 +164,12 @@ internal static class Program
         AnsiConsole.MarkupLine($"[green]Query returned[/] {result.Root.Children.Count} hits " +
                                $"[dim](totalCount={result.Root.Fields?.TotalCount})[/]");
 
-        // M7: NearestNeighbor with annotations (label, approximate, distanceThreshold)
+        // NearestNeighbor with an explicit search mode, label and distance threshold.
         var nnYql = YqlBuilder
             .Select()
             .From<Transaction>()
             .Where(w => w.NearestNeighbor("embedding", "q",
-                targetHits: 5, label: "txEmb", approximate: true, distanceThreshold: 100.0))
+                targetHits: 5, label: "txEmb", mode: NearestNeighborMode.Approximate, distanceThreshold: 100.0))
             .Build();
         AnsiConsole.MarkupLine($"[dim]NN+annotations:[/] [yellow]{Markup.Escape(nnYql)}[/]");
 

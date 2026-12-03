@@ -3,14 +3,15 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.1.0</Version>
+    <Version>2.0.0-preview.1</Version>
     <RootNamespace>Vespa.AgentFramework</RootNamespace>
     <Description>Vespa persistence for Microsoft Agent Framework sessions, ordered chat history and file memory.</Description>
-    <PackageReleaseNotes>Searches file memory from one snapshot, skips unchanged file writes and unchanged before-retrieval history reductions, and retains Microsoft glob, line, timeout and cancellation semantics.</PackageReleaseNotes>
+    <PackageReleaseNotes>Requires Vespa.NET 4.0. Supports generated JSON metadata for trimmed and Native AOT applications.</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Vespa.NET.AgentFramework.Tests" />
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
     <ProjectReference Include="../Vespa.NET/Vespa.NET.csproj" />
