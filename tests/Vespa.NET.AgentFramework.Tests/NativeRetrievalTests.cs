@@ -19,6 +19,15 @@ public sealed class NativeRetrievalTests
         Assert.DoesNotContain("x[768]", schema, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void VectorDataBenchmarkSchema_UsesTheDatasetDimensionAndBothHybridRerankBudgets()
+    {
+        var schema = EvaluationApplication.Schema(384, 37);
+
+        Assert.Contains("query(query_embedding) tensor<float>(x[384])", schema, StringComparison.Ordinal);
+        Assert.Equal(2, schema.Split('\n').Count(line => line.Trim() == "rerank-count: 37"));
+    }
+
     [Theory]
     [InlineData("lexical")]
     [InlineData("semantic")]

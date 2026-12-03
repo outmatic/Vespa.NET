@@ -1,0 +1,5 @@
+rank-profile semantic {
+    inputs { query(query_embedding) tensor<float>(x[{{dimensions}}]) }
+    first-phase { expression: closeness(field, embedding) }
+    match-features: distance(field, embedding)
+}

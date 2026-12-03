@@ -57,16 +57,25 @@ internal static class EvaluationApplication
         return profile.Replace(sampleTensorType, string.Create(CultureInfo.InvariantCulture, $"tensor<float>(x[{dimensions}])"), StringComparison.Ordinal);
     }
 
-    private static string ReadNativeProfile(string name)
+    private static string ReadNativeProfile(string name) => ReadProfile($"native.{name}.profile");
+
+    private static string ReadProfile(string resource)
     {
-        using var stream = typeof(EvaluationApplication).Assembly.GetManifestResourceStream($"RetrievalRankProfiles.{name}.profile")
-            ?? throw new InvalidOperationException($"Missing sample rank profile '{name}'.");
+        using var stream = typeof(EvaluationApplication).Assembly.GetManifestResourceStream($"RetrievalRankProfiles.{resource}")
+            ?? throw new InvalidOperationException($"Missing rank profile '{resource}'.");
         using var reader = new StreamReader(stream);
 
         return reader.ReadToEnd().TrimEnd();
     }
 
-    internal static string Schema(int dimensions, int rerankCount) => $$"""
+    internal static string Schema(int dimensions, int rerankCount)
+    {
+        string Profile(string name) => ReadProfile($"vectordata.{name}.profile.template")
+            .Replace("{{dimensions}}", dimensions.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{rerankCount}}", rerankCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\n", "\n    ", StringComparison.Ordinal);
+
+        return $$"""
         schema retrieval_evaluation {
             document retrieval_evaluation {
                 field language type string { indexing: "en" | set_language }
@@ -90,33 +99,13 @@ internal static class EvaluationApplication
                 summary run_id {}
                 summary text {}
             }
-            rank-profile lexical {
-                first-phase { expression: bm25(text) }
-            }
-            rank-profile semantic {
-                inputs { query(query_embedding) tensor<float>(x[{{dimensions}}]) }
-                first-phase { expression: closeness(field, embedding) }
-                match-features: distance(field, embedding)
-            }
-            rank-profile hybrid_normalized inherits semantic {
-                first-phase { expression: log(1 + bm25(text)) + closeness(field, embedding) }
-                global-phase {
-                    expression: normalize_linear(bm25(text)) + normalize_linear(closeness(field, embedding))
-                    rerank-count: {{rerankCount}}
-                }
-            }
-            rank-profile hybrid_rrf inherits hybrid_normalized {
-                inputs { query(rrf_k) double: 60 }
-                global-phase {
-                    expression {
-                        (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(bm25(text), 60)) - 60))) +
-                        (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(closeness(field, embedding), 60)) - 60)))
-                    }
-                    rerank-count: {{rerankCount}}
-                }
-            }
+            {{Profile("lexical")}}
+            {{Profile("semantic")}}
+            {{Profile("hybrid_normalized")}}
+            {{Profile("hybrid_rrf")}}
         }
         """;
+    }
 
     internal static MemoryStream Package(string schema)
     {

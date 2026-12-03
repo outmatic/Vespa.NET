@@ -10,6 +10,6 @@
     <Compile Include="../BenchmarkRun.cs" Link="BenchmarkRun.cs" />
     <ProjectReference Include="../../src/Vespa.NET.VectorData/Vespa.NET.VectorData.csproj" />
     <Compile Include="../../samples/Vespa.NET.AgentFramework/NativeRetrieval.cs" Link="NativeRetrieval.cs" />
-    <EmbeddedResource Include="../../samples/Vespa.NET.AgentFramework/app/schemas/article/*.profile" LogicalName="RetrievalRankProfiles.%(Filename)%(Extension)" />
   </ItemGroup>
+  <Import Project="rank-profiles/RankProfiles.props" />
 </Project>

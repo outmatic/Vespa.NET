@@ -1,0 +1,10 @@
+rank-profile hybrid_rrf inherits hybrid_normalized {
+    inputs { query(rrf_k) double: 60 }
+    global-phase {
+        expression {
+            (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(bm25(text), 60)) - 60))) +
+            (1 / (query(rrf_k) + (floor(0.5 + 1 / reciprocal_rank(closeness(field, embedding), 60)) - 60)))
+        }
+        rerank-count: {{rerankCount}}
+    }
+}

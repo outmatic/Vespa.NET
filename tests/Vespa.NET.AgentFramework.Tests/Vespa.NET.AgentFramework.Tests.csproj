@@ -8,7 +8,6 @@
   <ItemGroup>
     <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationApplication.cs" Link="EvaluationApplication.cs" />
     <Compile Include="../../benchmarks/Vespa.NET.RetrievalEvaluation/EvaluationCorpus.cs" Link="EvaluationCorpus.cs" />
-    <EmbeddedResource Include="../../samples/Vespa.NET.AgentFramework/app/schemas/article/*.profile" LogicalName="RetrievalRankProfiles.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="xunit" />
@@ -19,4 +18,5 @@
     <None Include="../../samples/Vespa.NET.AgentFramework/app/**/*" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/RankProfiles/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../../benchmarks/Vespa.NET.RetrievalEvaluation/rank-profiles/RankProfiles.props" />
 </Project>
