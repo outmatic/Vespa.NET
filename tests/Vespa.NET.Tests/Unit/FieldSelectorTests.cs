@@ -109,6 +109,10 @@ public sealed class FieldSelectorTests
     [Fact]
     public void BasePropertyExpressions_UseTheModelsVirtualOverride()
     {
+        // Warm the base bindings before selecting the same members on the derived model.
+        Assert.Equal("base:ignored,base_name",
+            DocumentFieldSet.ForDocumentType<VirtualBase>("base", p => p.Ignored, p => p.Renamed));
+
         var parameter = Expression.Parameter(typeof(Overrides), "p");
         var ignored = Expression.Property(parameter, typeof(VirtualBase).GetProperty(nameof(VirtualBase.Ignored))!);
         var ignoredSelector = Expression.Lambda<Func<Overrides, object?>>(ignored, parameter);
