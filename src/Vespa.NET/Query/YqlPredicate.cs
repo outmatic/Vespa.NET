@@ -22,13 +22,13 @@ internal abstract class YqlPredicate
                 return $"{field} contains ({prefix}\"{QuotedQueryString.EscapeContent(value)}\")";
             }
 
-            return $"""{field} contains "{QuotedQueryString.EscapeContent(value)}" """.TrimEnd();
+            return $"{field} contains \"{QuotedQueryString.EscapeContent(value)}\"";
         }
     }
 
     internal sealed class Matches(string field, string regex) : YqlPredicate
     {
-        public override string Build() => $"""{field} matches "{QuotedQueryString.EscapeContent(regex)}" """.TrimEnd();
+        public override string Build() => $"{field} matches \"{QuotedQueryString.EscapeContent(regex)}\"";
     }
 
     internal sealed class Comparison(string field, string op, object value) : YqlPredicate
@@ -386,22 +386,12 @@ internal abstract class YqlPredicate
 
     internal sealed class And(IReadOnlyList<YqlPredicate> operands) : YqlPredicate
     {
-        public override string Build()
-        {
-            var parts = operands.Select(p => Parenthesize(p)).ToList();
-
-            return string.Join(" and ", parts);
-        }
+        public override string Build() => string.Join(" and ", operands.Select(Parenthesize));
     }
 
     internal sealed class Or(IReadOnlyList<YqlPredicate> operands) : YqlPredicate
     {
-        public override string Build()
-        {
-            var parts = operands.Select(p => Parenthesize(p)).ToList();
-
-            return string.Join(" or ", parts);
-        }
+        public override string Build() => string.Join(" or ", operands.Select(Parenthesize));
     }
 
     // --- Linguistics-based operator ---
