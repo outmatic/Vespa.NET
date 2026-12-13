@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 
 namespace Vespa.Models;
 
@@ -75,8 +74,8 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
                     if (fields.TokenType != JsonTokenType.None)
                         return null;
                     fields = probe;
-                    document = ScanFields(ref probe);
-                    continue;
+                    if (probe.TokenType == JsonTokenType.StartObject)
+                        document = ScanFields(ref probe);
                 }
                 probe.Skip();
             }
@@ -86,21 +85,12 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
             reader = probe;
             var element = document?.RootElement ?? default;
 
-            return new SearchHit<T>
-            {
-                FullId = id.TokenType == JsonTokenType.String ? id.GetString()! : string.Empty,
-                Relevance = relevance.TokenType is JsonTokenType.None or JsonTokenType.Null
-                    ? 0 : JsonSerializer.Deserialize(ref relevance, GetTypeInfo<double>(options)),
-                Source = source.TokenType == JsonTokenType.String ? source.GetString() : null,
-                Fields = fields.TokenType switch
-                {
-                    JsonTokenType.None or JsonTokenType.Null => null,
-                    _ when document is not null => element.Deserialize(GetTypeInfo<T>(options)),
-                    _ => JsonSerializer.Deserialize(ref fields, GetTypeInfo<T>(options))
-                },
-                MatchFeatures = document is null ? null : ReadFeatureMap(element, default, "matchfeatures"),
-                SummaryFeatures = document is null ? null : ReadFeatureMap(element, default, "summaryfeatures")
-            };
+            return Create(
+                id.TokenType == JsonTokenType.String ? id.GetString()! : string.Empty,
+                ReadValue<double>(ref relevance, options),
+                source.TokenType == JsonTokenType.String ? source.GetString() : null,
+                document is null ? ReadValue<T>(ref fields, options) : element.Deserialize(options.GetTypeInfo<T>()),
+                element);
         }
         finally
         {
@@ -108,16 +98,13 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
         }
     }
 
-    // Advance past fields, retaining a document only when we also need the raw feature maps.
+    private static TValue? ReadValue<TValue>(ref Utf8JsonReader reader, JsonSerializerOptions options) =>
+        reader.TokenType is JsonTokenType.None or JsonTokenType.Null
+            ? default : JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<TValue>());
+
+    // Stop at the first feature and materialize only the fields object.
     private static JsonDocument? ScanFields(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            reader.Skip();
-
-            return null;
-        }
-
         var start = reader;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
@@ -139,54 +126,49 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
     internal static SearchHit<T> Read(
         JsonElement root, JsonSerializerOptions options, Func<JsonElement, string, T?>? readFields = null)
     {
-        var fullId = string.Empty;
-        var relevance = 0.0;
-        string? source = null;
+        var fullId = root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+            ? id.GetString()! : string.Empty;
+        var relevance = root.TryGetProperty("relevance", out var rel) && rel.ValueKind != JsonValueKind.Null
+            ? rel.Deserialize(options.GetTypeInfo<double>()) : 0;
+        var source = root.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.String
+            ? src.GetString() : null;
         T? fields = null;
-
-        if (root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
-            fullId = id.GetString()!;
-        if (root.TryGetProperty("relevance", out var rel) && rel.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
-            relevance = rel.Deserialize(GetTypeInfo<double>(options));
-        if (root.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.String)
-            source = src.GetString();
-
         if (root.TryGetProperty("fields", out var fieldsElement) && fieldsElement.ValueKind != JsonValueKind.Null)
             fields = readFields is null
-                ? fieldsElement.Deserialize(GetTypeInfo<T>(options))
+                ? fieldsElement.Deserialize(options.GetTypeInfo<T>())
                 : readFields(fieldsElement, fullId);
 
-        return new SearchHit<T>
+        return Create(fullId, relevance, source, fields, root, fieldsElement);
+    }
+
+    private static SearchHit<T> Create(string fullId, double relevance, string? source, T? fields,
+        JsonElement root, JsonElement fieldsElement = default) => new()
         {
             FullId = fullId,
             Relevance = relevance,
             Source = source,
             Fields = fields,
-            MatchFeatures = ReadFeatureMap(root, fieldsElement, "matchfeatures"),
-            SummaryFeatures = ReadFeatureMap(root, fieldsElement, "summaryfeatures")
+            MatchFeatures = root.ValueKind == JsonValueKind.Undefined ? null : ReadFeatureMap(root, fieldsElement, "matchfeatures"),
+            SummaryFeatures = root.ValueKind == JsonValueKind.Undefined ? null : ReadFeatureMap(root, fieldsElement, "summaryfeatures")
         };
-    }
 
     public override void Write(Utf8JsonWriter writer, SearchHit<T> value, JsonSerializerOptions options)
     {
         writer.WriteStartObject();
         writer.WriteString("id", value.FullId);
         writer.WritePropertyName("relevance");
-        JsonSerializer.Serialize(writer, value.Relevance, GetTypeInfo<double>(options));
+        JsonSerializer.Serialize(writer, value.Relevance, options.GetTypeInfo<double>());
         if (value.Source is not null)
             writer.WriteString("source", value.Source);
         if (value.Fields is not null)
         {
             writer.WritePropertyName("fields");
-            JsonSerializer.Serialize(writer, value.Fields, GetTypeInfo<T>(options));
+            JsonSerializer.Serialize(writer, value.Fields, options.GetTypeInfo<T>());
         }
         WriteFeatureMap(writer, "matchfeatures", value.MatchFeatures);
         WriteFeatureMap(writer, "summaryfeatures", value.SummaryFeatures);
         writer.WriteEndObject();
     }
-
-    private static JsonTypeInfo<TValue> GetTypeInfo<TValue>(JsonSerializerOptions options) =>
-        options.GetTypeInfo<TValue>();
 
     private static Dictionary<string, JsonElement>? ReadFeatureMap(JsonElement root, JsonElement fields, string name)
     {
