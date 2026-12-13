@@ -9,6 +9,12 @@ namespace Vespa.Query;
 /// </summary>
 public sealed class TypedYqlWhereClause<T>(YqlWhereClause inner) where T : class
 {
+    /// <summary>Start a predicate on the named field.</summary>
+    public YqlFieldClause<TypedYqlWhereClause<T>> this[string fieldName] => Field(fieldName);
+
+    /// <summary>Start a predicate on the selected property, respecting its Vespa field name.</summary>
+    public YqlFieldClause<TypedYqlWhereClause<T>> this[Expression<Func<T, object?>> selector] => Field(selector);
+
     /// <summary>
     /// Start a predicate whose field name is resolved from <c>[VespaField]</c> on the
     /// selected property (falls back to the property name).

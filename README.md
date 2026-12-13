@@ -221,15 +221,14 @@ using Vespa.Query;
 
 var yql = YqlBuilder<Product>
     .Select(p => p.Name, p => p.Price)
-    .Where(w =>
-    {
-        w.Field(p => p.Price).GreaterThan(10);
-        w.Field(p => p.Name).Contains("laptop");
-    })
+    .Where(w => w[p => p.Price].GreaterThan(10)
+        [p => p.Name].Contains("laptop"))
     .OrderBy(p => p.Price, SortDirection.Descending)
     .Limit(20)
     .Build();
 ```
+
+Both builders accept `w["price"]` as shorthand for `w.Field("price")`. With a typed builder, `w[p => p.Price]` also honors `[VespaField]` mappings. You can mix indexers and `.Field()` in the same chain.
 
 Fluent request builder captures YQL + ranking in one chain:
 
