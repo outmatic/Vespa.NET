@@ -7,7 +7,7 @@ Follow-up to [PR #12](https://github.com/outmatic/Vespa.NET/pull/12). Each item 
 - [x] 3. Detect mismatched Vespa and generated JSON field names at registration. Retain trimming support.
 - [x] 4. Expose routing ignores separately from ignored fields and count them in feeds. Preserve HTTP success semantics.
 - [x] 5. Reject typed retention policies bound to a different CLR model with the same document type before building the package.
-- [ ] 6. Publish and execute trimmed and Native AOT smoke tests in CI against candidate packages.
+- [x] 6. Publish and execute trimmed and Native AOT smoke tests in CI against candidate packages.
 - [ ] 7. Check Release builds, tests, packaged consumers and live Vespa coverage on 8.640.27 and 8.788.13. Record outstanding checks before tagging.
 
 Protocol references: [visit removals](https://docs.vespa.ai/en/reference/api/document-v1.html#includeRemoves) and [routing headers](https://docs.vespa.ai/en/reference/api/document-v1.html#http-response-headers).

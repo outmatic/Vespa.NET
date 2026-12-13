@@ -39,9 +39,10 @@ def read_feed(feed, package_id, candidate):
         versions = {packages[name][1].findtext("version") for name in CORE_PACKAGES}
         require(len(versions) == 1, "Core candidate packages must share a version.")
         core_version = versions.pop()
-        for name, dependency in (("Vespa.NET", "Vespa.NET.Models"),
-                                 ("Vespa.NET.Testcontainers", "Vespa.NET"),
-                                 (package_id, "Vespa.NET")):
+        dependencies = {"Vespa.NET": "Vespa.NET.Models", "Vespa.NET.Testcontainers": "Vespa.NET"}
+        if package_id not in CORE_PACKAGES:
+            dependencies[package_id] = "Vespa.NET"
+        for name, dependency in dependencies.items():
             groups = packages[name][1].findall("dependencies/group")
             require(len(groups) == len(FRAMEWORKS), f"Expected both target frameworks in {name}.")
             for group in groups:
