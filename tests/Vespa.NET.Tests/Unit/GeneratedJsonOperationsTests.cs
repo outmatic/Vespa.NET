@@ -12,6 +12,17 @@ namespace Vespa.Tests.Unit;
 public sealed class GeneratedJsonOperationsTests
 {
     [Fact]
+    public void RegistrationRejectsDifferentVespaAndJsonNames()
+    {
+        var models = new VespaJsonModels();
+        var error = Assert.Throws<InvalidOperationException>(() => models.With(TestModelJson.Default.ConflictingNames));
+        Assert.Contains("state", error.Message);
+        Assert.Contains("status", error.Message);
+        Assert.Throws<InvalidOperationException>(() => models.With(TestModelJson.Default.ImplicitName));
+        models.With(TestModelJson.Default.MatchingNames);
+    }
+
+    [Fact]
     public async Task TensorRegistrationWithoutConverterFailsBeforeSendingAnyRequest()
     {
         using var handler = new MockHttpMessageHandler();
@@ -463,6 +474,13 @@ internal sealed record GeneratedRuntimePayload(
     [property: JsonPropertyName("payload")] object Payload,
     [property: JsonPropertyName("extra")] JsonElement Extra);
 
+internal sealed record ConflictingNames([property: VespaField(Name = "state"), JsonPropertyName("status")] int Status);
+internal sealed record ImplicitName([property: VespaField(Name = "state")] int Status);
+internal sealed record MatchingNames([property: VespaField(Name = "state"), JsonPropertyName("state")] int Status);
+
+[JsonSerializable(typeof(ConflictingNames))]
+[JsonSerializable(typeof(ImplicitName))]
+[JsonSerializable(typeof(MatchingNames))]
 [JsonSerializable(typeof(GeneratedTensorWithoutConverter))]
 [JsonSerializable(typeof(GeneratedTensorWithConverter))]
 [JsonSerializable(typeof(GeneratedNestedTensorWithoutConverter))]

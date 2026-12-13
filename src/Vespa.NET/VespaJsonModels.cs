@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Vespa.Models;
+using Vespa.Models.Attributes;
 using Vespa.Models.Tensors;
 
 namespace Vespa;
@@ -30,16 +33,42 @@ public sealed class VespaJsonModels
     /// <param name="typeInfo">JSON metadata for the fields model.</param>
     /// <param name="applyId">Optional function that applies Vespa's short ID to the model returned by a read.</param>
     /// <exception cref="InvalidOperationException">A tensor reachable through the registered metadata has no Vespa tensor converter.</exception>
-    public VespaJsonModels With<T>(JsonTypeInfo<T> typeInfo, Func<T, string, T>? applyId = null) where T : class
+    public VespaJsonModels With<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(JsonTypeInfo<T> typeInfo, Func<T, string, T>? applyId = null) where T : class
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
 
+        ValidateFieldNames(typeInfo);
         ValidateTensorConverters(typeInfo);
 
         return new VespaJsonModels(new Dictionary<Type, object>(_models)
         {
             [typeof(T)] = new ModelJson<T>(typeInfo, applyId)
         });
+    }
+
+    private static void ValidateFieldNames<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
+        JsonTypeInfo<T> metadata)
+    {
+        if (metadata.Kind != JsonTypeInfoKind.Object)
+            return;
+
+        foreach (var property in typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (property.GetCustomAttribute<VespaFieldAttribute>(false)?.Name is not { } expected ||
+                property.GetCustomAttribute<JsonIgnoreAttribute>(false)?.Condition == JsonIgnoreCondition.Always)
+                continue;
+
+            // Source-generated contracts can omit AttributeProvider. In that case use
+            // the name produced by the context, including its naming policy.
+            var defaultName = property.GetCustomAttribute<JsonPropertyNameAttribute>(false)?.Name
+                ?? metadata.Options.PropertyNamingPolicy?.ConvertName(property.Name) ?? property.Name;
+            var binding = metadata.Properties.FirstOrDefault(p => property.Equals(p.AttributeProvider))
+                ?? metadata.Properties.FirstOrDefault(p => p.AttributeProvider is null && p.Name == defaultName);
+            if (binding is not null && binding.Name != expected)
+                throw new InvalidOperationException(
+                    $"Property '{typeof(T)}.{property.Name}' maps to '{expected}' in Vespa and '{binding.Name}' in JSON. " +
+                    "Use a matching JsonPropertyName or update the JSON contract.");
+        }
     }
 
     private static void ValidateTensorConverters(JsonTypeInfo root)

@@ -101,7 +101,7 @@ internal sealed partial class ProductJsonContext : JsonSerializerContext;
 
 Use the JSON attributes and converters in your context to match the schema. The optional function receives the short Vespa ID on reads. When you use `JsonModels`, register each fields type before sending a request, including projections. For custom query parameters or field update values, pass a `JsonElement` made with `JsonSerializer.SerializeToElement(value, typeInfo)`.
 
-Set `PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower` to match the client's default field names, and declare any custom field names with `[JsonPropertyName]` in the generated model.
+Set `PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower` to match the client's default field names, and declare any custom field names with `[JsonPropertyName]` in the generated model. For example, pair `[VespaField(Name = "state")]` with `[JsonPropertyName("state")]`. Registration checks explicit Vespa names on public properties of the registered object against the JSON contract. Generic wrappers around `With<T>` must preserve public properties for trimming.
 
 To read grouping outputs with generated metadata, pass your context's `Options` to `GetAggregation<T>` or `TryGetAggregation<T>`. Include each result type in that context.
 
