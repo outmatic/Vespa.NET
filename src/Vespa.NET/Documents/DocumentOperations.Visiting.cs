@@ -333,7 +333,8 @@ public sealed partial class DocumentOperations
         if (root.TryGetProperty("remove", out var removeElem))
             return new VespaDocument<T>
             {
-                FullId = removeElem.GetString() ?? string.Empty
+                FullId = removeElem.GetString() ?? string.Empty,
+                IsRemoved = true
             };
 
         string? id = null;

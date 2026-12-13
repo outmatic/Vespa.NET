@@ -436,7 +436,10 @@ await foreach (var doc in client.Documents.VisitAsync<Product>(
         IncludeRemoves = true
     }))
 {
-    Process(doc.Fields);
+    if (doc.IsRemoved)
+        Remove(doc.FullId);
+    else
+        Process(doc.Fields);
 }
 ```
 

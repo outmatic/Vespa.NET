@@ -29,6 +29,20 @@ public sealed record VespaDocument<T> where T : class
         init => _id = value;
     }
 
+    /// <summary>True for a removal returned by a visit with IncludeRemoves enabled.</summary>
+    [JsonIgnore]
+    public bool IsRemoved { get; init; }
+
+    [JsonInclude, JsonPropertyName("remove")]
+    internal string RemovedId
+    {
+        init
+        {
+            FullId = value;
+            IsRemoved = true;
+        }
+    }
+
     [JsonPropertyName("fields")]
     public T? Fields { get; init; }
 

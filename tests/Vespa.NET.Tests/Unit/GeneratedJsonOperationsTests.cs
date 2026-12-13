@@ -267,6 +267,33 @@ public sealed class GeneratedJsonOperationsTests
         Assert.Equal(42, json.RootElement.GetProperty("custom.payload").GetProperty("limit").GetInt32());
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VisitsDistinguishRemovalsFromDocumentsWithoutFields(bool generated, bool root)
+    {
+        using var handler = new MockHttpMessageHandler();
+        handler.QueueResponse(Json("""
+            {"documentCount":2,"documents":[{"id":"id:ns:product::live"},{"remove":"id:ns:product:g=team:old:1"}]}
+            """));
+        using var http = new HttpClient(handler);
+        using var client = generated ? CreateClient(http) : new VespaClient(http, new VespaClientOptions { Endpoint = "http://vespa.test" });
+        var options = new VisitOptions { IncludeRemoves = true };
+        var page = root
+            ? await client.Documents.VisitAllPageAsync<GeneratedJsonProduct>("content", options: options)
+            : await client.Documents.VisitPageAsync<GeneratedJsonProduct>("product", options: options);
+
+        Assert.Collection(page.Documents, live => Assert.False(live.IsRemoved), removed =>
+        {
+            Assert.True(removed.IsRemoved);
+            Assert.Equal("id:ns:product:g=team:old:1", removed.FullId);
+            Assert.Equal("old:1", removed.Id);
+            Assert.Null(removed.Fields);
+        });
+    }
+
     [Fact]
     public async Task VisitsUseRegisteredMetadataForPagesAndJsonlLines()
     {
@@ -300,6 +327,7 @@ public sealed class GeneratedJsonOperationsTests
 
         Assert.Collection(streamed, entry => Assert.Equal(product, entry.Fields), entry =>
         {
+            Assert.True(entry.IsRemoved);
             Assert.Equal("two", entry.Id);
             Assert.Null(entry.Fields);
         });
