@@ -169,7 +169,7 @@ internal sealed class FieldOperationConverter : JsonConverter<FieldOperation>
             case MatchPayload match:
                 writer.WriteStartObject();
                 writer.WritePropertyName("element");
-                JsonSerializer.Serialize(writer, match.Key, options.GetTypeInfo(typeof(object)));
+                JsonSerializer.Serialize(writer, match.Key, options.GetTypeInfo<object>());
                 WriteOperation(writer, match.InnerOp, options);
                 writer.WriteEndObject();
                 break;
@@ -200,7 +200,7 @@ internal sealed class FieldOperationConverter : JsonConverter<FieldOperation>
                 break;
 
             default:
-                JsonSerializer.Serialize(writer, value.Value, options.GetTypeInfo(typeof(object)));
+                JsonSerializer.Serialize(writer, value.Value, options.GetTypeInfo<object>());
                 break;
         }
     }

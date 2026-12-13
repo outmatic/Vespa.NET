@@ -17,7 +17,7 @@ Each connector sets its own version in its project file.
 
 ## Verify a candidate locally
 
-Pack the solution into a new empty directory. From the repository root, run `python3 scripts/verify-sdk-publish.py <directory>` with a Native AOT toolchain installed. The script restores the local SDK in isolation and executes a trimmed and a Native AOT consumer on both target frameworks. Check [the preview 2 checklist](preview-2.md) for the live matrix.
+Pack the solution into a new empty directory. From the repository root, run `python3 scripts/verify-sdk-publish.py <directory>` with a Native AOT toolchain installed. The script restores the local SDK in isolation and executes a trimmed and a Native AOT consumer on all three target frameworks. Check [the preview 2 checklist](preview-2.md) for the live matrix.
 
 ## Publish from a reviewed commit
 

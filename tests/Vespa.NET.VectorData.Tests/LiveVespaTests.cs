@@ -370,11 +370,11 @@ public sealed class LiveVespaTests(ITestOutputHelper output)
     private static async Task DeploySampleAsync(VespaClient client, int dimensions, CancellationToken cancellationToken)
     {
         using var package = new MemoryStream();
-        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "app"), "*", SearchOption.AllDirectories))
             {
                 var entry = archive.CreateEntry(Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "app"), path).Replace('\\', '/'));
-                await using var stream = await entry.OpenAsync(cancellationToken);
+                await using var stream = entry.Open();
                 await using var writer = new StreamWriter(stream, leaveOpen: true);
                 var contents = (await File.ReadAllTextAsync(path, cancellationToken)).Replace("[768]", $"[{dimensions}]", StringComparison.Ordinal);
                 // Relax the shared Docker disk threshold only for this disposable test application.

@@ -95,7 +95,7 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
     }
 
     private static JsonTypeInfo<TValue> GetTypeInfo<TValue>(JsonSerializerOptions options) =>
-        (JsonTypeInfo<TValue>)options.GetTypeInfo(typeof(TValue));
+        options.GetTypeInfo<TValue>();
 
     private static Dictionary<string, JsonElement>? ReadFeatureMap(JsonElement root, JsonElement fields, string name)
     {

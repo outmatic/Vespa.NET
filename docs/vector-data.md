@@ -6,7 +6,7 @@ This guide and the package README describe version `3.0.0-preview.1`, including 
 
 ## Release process
 
-The CI workflow runs the live connector tests and checks the packed candidate on .NET 8 and .NET 10. A VectorData release uses `vectordata-v<PackageVersion>` and publishes only `Vespa.NET.VectorData` after verification against the published core. [Release process](release-process.md)
+The CI workflow runs the live connector tests and checks the packed candidate on .NET 8, 10 and 11. A VectorData release uses `vectordata-v<PackageVersion>` and publishes only `Vespa.NET.VectorData` after verification against the published core. [Release process](release-process.md)
 
 ## Package boundary
 
@@ -70,7 +70,7 @@ dotnet pack src/Vespa.NET.VectorData -c Release
 
 The default tests read actual HTTP request bodies and cover mapping, filters, numeric conversions, errors, lifetime, cancellation and an Agent Framework tool loop with deterministic model/embedding doubles. Native memory tests use Microsoft's unmodified `ChatHistoryMemoryProvider` in automatic and on-demand modes, plus `TextSearchProvider` alongside session reuse and serialization. Docker tests are reported skipped until enabled. Each creates and disposes a dedicated Vespa container; they never deploy to another running application. Set `VESPA_VECTOR_DATA_IMAGE` to pin an image.
 
-One Docker test checks CRUD, search, score conversion, filtering and Agent Framework, including preference persistence and recall with fresh agents, updates and user filters. The other publishes the Agent Framework sample, runs its `--deploy-only` command, then extracts the README's complete C# example, builds it in a temporary consumer project, executes it against the deployed 768-dimensional schema, and verifies document cleanup. Running this test requires the .NET 10 SDK as well as Docker. The test application's relaxed disk threshold is not applied to the sample application distributed to users.
+One Docker test checks CRUD, search, score conversion, filtering and Agent Framework, including preference persistence and recall with fresh agents, updates and user filters. The other publishes the Agent Framework sample, runs its `--deploy-only` command, then extracts the README's complete C# example, builds it in a temporary consumer project, executes it against the deployed 768-dimensional schema, and verifies document cleanup. Running this test requires the .NET 11 SDK as well as Docker. The test application's relaxed disk threshold is not applied to the sample application distributed to users.
 
 Additional Docker tests exercise schema checks (including empty and undeployed schemas) and Microsoft's native memory provider: message persistence, automatic recall, on-demand retrieval, case-sensitive user scopes and `Guid` CRUD. `LiveFeatureTests` exercises expanded mappings, metric scores/thresholds, membership, ordering and hybrid lexical-only candidates with scope filtering. These describe coverage scenarios, not a guarantee that the current checkout has passed a run; record unit and enabled-live results separately when reviewing changes.
 
@@ -91,6 +91,6 @@ done
 python3 scripts/verify-vector-data-package.py artifacts/candidate-feed --candidate
 ```
 
-The verifier checks the package metadata, both target frameworks and the embedded README. It then runs the existing non-Docker tests against the actual package on .NET 8 and .NET 10, restoring the local connector, client and models into an isolated cache. It requires Python 3, both .NET runtimes, the .NET 10 SDK and network access.
+The verifier checks the package metadata, all three target frameworks and the embedded README. It then runs the existing non-Docker tests against the actual package on .NET 8, 10 and 11, restoring the local connector, client and models into an isolated cache. It requires Python 3, all three .NET runtimes, the .NET 11 SDK and network access.
 
 The manual **Package VectorData** workflow verifies the connector against published dependencies and uploads its archive for inspection.

@@ -23,11 +23,11 @@ public sealed class CompactionTests
             "truncation" => new TruncationCompactionStrategy(CompactionTriggers.MessagesExceed(3), minimumPreservedGroups: 1),
             "tools" => new ToolResultCompactionStrategy(CompactionTriggers.Always, minimumPreservedGroups: 1),
             "summary" => new SummarizationCompactionStrategy(summarizer, CompactionTriggers.Always, minimumPreservedGroups: 1),
-            "pipeline" => new PipelineCompactionStrategy(
+            "pipeline" => new PipelineCompactionStrategy([
                 new ToolResultCompactionStrategy(CompactionTriggers.Always, minimumPreservedGroups: 1),
                 new SummarizationCompactionStrategy(summarizer, CompactionTriggers.Always, minimumPreservedGroups: 1),
                 new SlidingWindowCompactionStrategy(CompactionTriggers.TurnsExceed(1)),
-                new TruncationCompactionStrategy(CompactionTriggers.MessagesExceed(3), minimumPreservedGroups: 1)),
+                new TruncationCompactionStrategy(CompactionTriggers.MessagesExceed(3), minimumPreservedGroups: 1)]),
             _ => new ChatReducerCompactionStrategy(new MessageCountingChatReducer(3), CompactionTriggers.Always)
         };
         ChatMessage[] original =

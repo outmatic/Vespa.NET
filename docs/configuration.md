@@ -109,7 +109,7 @@ Typed document selectors inspect the model's inheritance chain to resolve overri
 
 ### Trimming and Native AOT
 
-Use `Vespa.NET` and `Vespa.NET.Models` 4.0 with registered JSON metadata in trimmed and Native AOT applications. We verified the installed packages in self-contained .NET 8 and .NET 10 applications on macOS Arm64 and Linux x64, with Linux x64 run under emulation. JSON reflection was disabled in all runs. The HTTP fixture covers document operations, search, visits, grouping, feed, dependency injection and package generation with registered schema types.
+Use `Vespa.NET` and `Vespa.NET.Models` 4.0 with registered JSON metadata in trimmed and Native AOT applications. We verified the installed packages in self-contained .NET 8 and .NET 10 applications on macOS Arm64 and Linux x64, with Linux x64 run under emulation. We also verified .NET 11 on macOS Arm64. JSON reflection was disabled in all runs. The HTTP fixture covers document operations, search, visits, grouping, feed, dependency injection and package generation with registered schema types.
 
 Compatibility applies to the paths that use registered metadata. Runtime discovery through `VespaSchemaBuilder` and direct JSON deserialization of `SearchHit<T>` still use reflection or runtime code generation. `Vespa.NET.Testcontainers` was part of the installed dependency graph, and its Docker helper is exercised in the JIT integration tests. [Search response deserialization](search.md#read-a-response-with-generated-json-metadata)
 

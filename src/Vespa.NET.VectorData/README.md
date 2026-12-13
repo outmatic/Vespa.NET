@@ -2,7 +2,7 @@
 
 Use an existing Vespa application through the standalone `Microsoft.Extensions.VectorData` abstractions: write typed or dictionary records, retrieve them by key, and search their vectors with application-defined filters. The same collection can supply retrieval tools to Microsoft Agent Framework, including application-defined preference tools and Microsoft's `ChatHistoryMemoryProvider`.
 
-This optional package targets .NET 8 and .NET 10. It depends on `Vespa.NET` and `Microsoft.Extensions.VectorData.Abstractions`. On .NET 8 it also requires `System.Text.Json` 10.0.16 or later. Agent Framework and the embedding provider are configured by the consuming application.
+This optional package targets .NET 8, 10 and 11. It depends on `Vespa.NET` and `Microsoft.Extensions.VectorData.Abstractions`. On .NET 8 it also requires `System.Text.Json` 10.0.16 or later. Agent Framework and the embedding provider are configured by the consuming application.
 
 ## Install
 
@@ -42,7 +42,7 @@ dotnet new console --output ../VespaVectorQuickstart --framework net10.0
 dotnet add ../VespaVectorQuickstart reference src/Vespa.NET.VectorData/Vespa.NET.VectorData.csproj
 ```
 
-The connector also targets `net8.0`; the Agent Framework sample below requires .NET 10. To produce a local NuGet package instead, pack only the connector:
+The connector also targets `net8.0` and `net11.0`; the Agent Framework sample below requires .NET 10. To produce a local NuGet package instead, pack only the connector:
 
 ```sh
 dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages

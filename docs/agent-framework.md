@@ -7,7 +7,7 @@ Two optional packages serve different parts of this integration:
 - `Vespa.NET.VectorData`: typed/dictionary vector collections, retrieval and semantic memory.
 - `Vespa.NET.AgentFramework`: complete session snapshots, chronological history and file memory.
 
-The base Vespa.NET client acquires neither dependency. The sample runs on .NET 10; both libraries target .NET 8 and .NET 10.
+The base Vespa.NET client acquires neither dependency. The sample runs on .NET 10; both libraries target .NET 8, 10 and 11.
 
 ## Pattern map
 
@@ -349,6 +349,6 @@ python3 scripts/verify-vector-data-package.py artifacts/vector-data
 python3 scripts/verify-agent-framework-package.py artifacts/agent-framework
 ```
 
-Each verifier installs the package in a fresh consumer and runs tests on .NET 8 and .NET 10. For the 4.0 candidate, use the local candidate feed produced from the same checkout and run both verifiers with `--candidate`. The 4.0 pull request builds and tests that feed in CI. The Agent Framework package checks cover history, compaction, file memory and the Harness tool loop. The repository suite also covers the sample, retrieval benchmark fixtures and live Vespa.
+Each verifier installs the package in a fresh consumer and runs tests on .NET 8, 10 and 11. For the 4.0 candidate, use the local candidate feed produced from the same checkout and run both verifiers with `--candidate`. The 4.0 pull request builds and tests that feed in CI. The Agent Framework package checks cover history, compaction, file memory and the Harness tool loop. The repository suite also covers the sample, retrieval benchmark fixtures and live Vespa.
 
 To release only Agent Framework, push `agentframework-v<PackageVersion>` at the reviewed commit once its core dependency is available on NuGet. CI also verifies the selected archive against the published core before releasing it. [Release process](release-process.md)

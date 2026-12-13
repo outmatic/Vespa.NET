@@ -9,7 +9,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from package_verification import (
-    FRAMEWORKS, adapter_dependencies, read_feed, require, restore_consumer, verify_candidate_restore,
+    FRAMEWORKS, adapter_dependencies, read_feed, require, require_frameworks, require_runtimes,
+    restore_consumer, verify_candidate_restore,
 )
 
 
@@ -51,7 +52,7 @@ def main():
             for extension in ("dll", "xml"):
                 require(f"lib/{framework}/Vespa.NET.AgentFramework.{extension}" in archive.namelist(), "Missing assembly or API documentation.")
         groups = metadata.findall("dependencies/group")
-        require(len(groups) == 2, "Expected two target framework groups.")
+        require_frameworks(groups, package_id)
         globbing_version = versions["Microsoft.Extensions.FileSystemGlobbing"]
         for group in groups:
             dependencies = adapter_dependencies(group)
@@ -59,8 +60,7 @@ def main():
                     "Unexpected package dependencies.")
             require(dependencies["Microsoft.Extensions.FileSystemGlobbing"] == globbing_version,
                     "Unexpected file-system globbing dependency version.")
-    runtimes = subprocess.check_output(["dotnet", "--list-runtimes"], text=True, timeout=30)
-    require(all(f"Microsoft.NETCore.App {major}." in runtimes for major in (8, 10)), "Install .NET 8 and .NET 10 runtimes.")
+    require_runtimes()
     with tempfile.TemporaryDirectory(prefix="vespa-agent-package-") as temporary:
         workspace = Path(temporary)
         consumer = workspace / "consumer"
@@ -70,8 +70,7 @@ def main():
         # repository test project also references samples and benchmark sources.
         test_project = ET.Element("Project", Sdk="Microsoft.NET.Sdk")
         properties = ET.SubElement(test_project, "PropertyGroup")
-        ET.SubElement(properties, "TargetFrameworks").text = "net8.0;net10.0"
-        ET.SubElement(properties, "LangVersion").text = "latest"
+        ET.SubElement(properties, "TargetFrameworks").text = ";".join(FRAMEWORKS)
         ET.SubElement(properties, "ImplicitUsings").text = "enable"
         ET.SubElement(properties, "Nullable").text = "enable"
         ET.SubElement(properties, "IsPackable").text = "false"
@@ -96,7 +95,7 @@ def main():
                             "--no-restore", "--disable-build-servers", "--",
                             f"RunConfiguration.DotNetHostPath={shutil.which('dotnet')}",
                             "RunConfiguration.TreatNoTestsAsError=true"], cwd=consumer, check=True, timeout=300)
-    print("Agent Framework package verified on .NET 8 and .NET 10. Nothing was published.")
+    print("Agent Framework package verified on .NET 8, 10 and 11. Nothing was published.")
 
 
 if __name__ == "__main__":

@@ -53,6 +53,6 @@ internal static class GroupingAggregation
         if (options?.TypeInfoResolver is null)
             throw new InvalidOperationException("Pass options with generated JSON metadata to read this grouping aggregation.");
 
-        return element.Deserialize((JsonTypeInfo<TValue>)options.GetTypeInfo(typeof(TValue)));
+        return element.Deserialize(options.GetTypeInfo<TValue>());
     }
 }
