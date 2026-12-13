@@ -1,6 +1,6 @@
 # Conversations and memory with Microsoft Agent Framework
 
-The examples target the .NET patterns in Microsoft's [conversation overview](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/), [context providers](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/context-providers), [storage](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/storage), [sessions](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/session) and [compaction](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/compaction) guides. Code is compiled and tested against Microsoft.Agents.AI and Microsoft.Agents.AI.Harness 1.26.0.
+The examples target the .NET patterns in Microsoft's [conversation overview](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/), [context providers](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/context-providers), [storage](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/storage), [sessions](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/session) and [compaction](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/conversations/compaction) guides. Code is compiled and tested against Microsoft.Agents.AI and Microsoft.Agents.AI.Harness 1.28.0.
 
 Two optional packages serve different parts of this integration:
 

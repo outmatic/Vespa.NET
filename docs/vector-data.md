@@ -18,7 +18,7 @@ The package has its own version, independent of the base client's `4.0.0-preview
 
 ## Implementation and capability boundaries
 
-The provider targets `Microsoft.Extensions.VectorData.Abstractions` 10.11.0. Its supported records and filters are provider-specific; adding a capability interface does not imply that every VectorData mapping or optional pattern works. Microsoft's [VectorData guide](https://learn.microsoft.com/en-us/dotnet/ai/vector-stores/how-to/use-vector-stores) describes the shared abstraction, create-if-missing expectation and separate hybrid capability; the provider-specific boundaries below take precedence for this connector.
+The provider targets `Microsoft.Extensions.VectorData.Abstractions` 10.11.1. Its supported records and filters are provider-specific; adding a capability interface does not imply that every VectorData mapping or optional pattern works. Microsoft's [VectorData guide](https://learn.microsoft.com/en-us/dotnet/ai/vector-stores/how-to/use-vector-stores) describes the shared abstraction, create-if-missing expectation and separate hybrid capability; the provider-specific boundaries below take precedence for this connector.
 
 | Surface | Implementation / boundary |
 |---|---|

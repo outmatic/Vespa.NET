@@ -440,7 +440,7 @@ dotnet run --project samples/Vespa.NET.AgentFramework -- --history-memory --on-d
 
 Each run has a new session ID. Storage includes that session; search spans sessions for the configured application, agent and user. The provider searches before model invocation by default. `--on-demand` exposes its retrieval function to the model. Messages are saved after the response; search visibility can lag behind document writes. `VESPA_MEMORY_USER` selects the demo user, as in preference mode.
 
-Compatibility is tested with Microsoft.Agents.AI 1.26.0:
+Compatibility is tested with Microsoft.Agents.AI 1.28.0:
 
 | Agent Framework use | Support |
 |---|---|

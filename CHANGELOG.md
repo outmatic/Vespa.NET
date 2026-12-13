@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [4.0.0-preview.2] - Unreleased
 
+- Updated NuGet dependencies for .NET 8 and .NET 10. The .NET 8 adapters require `System.Text.Json` 10.0.16 or later. Compatibility tests use Agent Framework 1.28.0 and VectorData abstractions 10.11.1.
 - Paged and JSONL visits preserve the IDs of recent removals. Check `VespaDocument<T>.IsRemoved` to distinguish a tombstone from a document fetched without fields.
 - Search rejects conflicting streaming locations before sending the request, including conflicts introduced by `WithParameter` or `with`.
 - Registering a JSON model checks explicit Vespa field names against the object's JSON contract. Generic wrappers around `VespaJsonModels.With<T>` must preserve public properties when trimming.
