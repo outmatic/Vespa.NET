@@ -102,6 +102,25 @@ public sealed partial class MixedFeedTests
     }
 
     [Fact]
+    public async Task RoutingIgnoresAreASubsetOfHttpSuccesses()
+    {
+        using var harness = new Harness((request, _) =>
+        {
+            var response = Response();
+            if (request.Method == "POST")
+                response.Headers.Add("X-Vespa-Ignored-Operation", "true");
+
+            return Task.FromResult(response);
+        });
+        var result = await harness.Feed.FeedAsync([Put("one"), Put("two"), FeedOperation.Delete<Item>("three")]);
+
+        Assert.Equal(3, result.SuccessCount);
+        Assert.Equal(2, result.IgnoredCount);
+        Assert.False(result.HadIgnoredFields);
+        Assert.Equal(3, harness.Requests.Count);
+    }
+
+    [Fact]
     public async Task MixedFeed_FailuresAreCountedPerOperationWithSourceIdentity()
     {
         using var harness = new Harness((request, _) => Task.FromResult(request.Method == "PUT"

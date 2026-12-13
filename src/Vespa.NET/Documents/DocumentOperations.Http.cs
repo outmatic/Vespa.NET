@@ -12,7 +12,10 @@ public sealed partial class DocumentOperations
     /// <c>true</c> when the operation contained ignored fields; it never lists them.
     /// </summary>
     private static bool HasIgnoredFields(HttpResponseMessage response) =>
-        response.Headers.TryGetValues("X-Vespa-Ignored-Fields", out var headerValues) &&
+        HasTrueHeader(response, "X-Vespa-Ignored-Fields");
+
+    private static bool HasTrueHeader(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var headerValues) &&
         headerValues.Any(v => string.Equals(v.Trim(), "true", StringComparison.OrdinalIgnoreCase));
 
     private static async Task<VespaResponse> ParseResponseAsync(
@@ -26,6 +29,7 @@ public sealed partial class DocumentOperations
         {
             IsSuccess = true,
             StatusCode = (int)response.StatusCode,
+            WasIgnored = HasTrueHeader(response, "X-Vespa-Ignored-Operation"),
             Message = "Operation completed successfully",
             HadIgnoredFields = HasIgnoredFields(response)
         };

@@ -21,6 +21,9 @@ public sealed class FeedResult
     /// <summary>Number of successful operations.</summary>
     public int SuccessCount { get; init; }
 
+    /// <summary>Subset of SuccessCount that Vespa explicitly reported as ignored during routing.</summary>
+    public int IgnoredCount { get; init; }
+
     /// <summary>Number of failed operations (exact, unaffected by the error cap).</summary>
     public int FailureCount { get; init; }
 
