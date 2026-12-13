@@ -766,7 +766,18 @@ public class VespaTensorConverterTests
         Assert.Equal((sbyte)1, tensor.Cells![0].Value);
     }
 
+    [Fact]
+    public void Read_WrappedInt8Values_FlattensThreeDimensionsInOrder()
+    {
+        var json = """{"type":"tensor<int8>(x[2],y[2],z[2])","values":[[[-128.0,-1],[0,1]],[[2,3],[4,127.0]]]}""";
+
+        var tensor = JsonSerializer.Deserialize<VespaTensor>(json, _jsonOptions);
+
+        Assert.Equal(new sbyte[] { -128, -1, 0, 1, 2, 3, 4, 127 }, tensor!.GetDenseValues<sbyte>());
+    }
+
     [Theory]
+    [InlineData("""{"type":"tensor<int8>(x[1],y[2])","values":[[1,2.7]]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[200.0]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[-300.0]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[2.7]}""")]

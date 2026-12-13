@@ -210,27 +210,39 @@ internal static class TensorJsonReader
         if (element.ValueKind != JsonValueKind.Array)
             throw new JsonException($"Expected an array or hex string for tensor values, got {element.ValueKind}");
 
-        var flat = new List<JsonElement>();
-        FlattenValues(element, flat);
-
         if (valueType == typeof(float))
-            return flat.Select(e => e.GetSingle()).ToArray();
-
+            return ReadValues(element, static e => e.GetSingle());
         if (valueType == typeof(sbyte))
-            return flat.Select(e => ToInt8(e.GetDouble())).ToArray();
+            return ReadValues(element, static e => ToInt8(e.GetDouble()));
 
-        return flat.Select(e => e.GetDouble()).ToArray();
+        return ReadValues(element, static e => e.GetDouble());
     }
 
-    private static void FlattenValues(JsonElement array, List<JsonElement> output)
+    private static T[] ReadValues<T>(JsonElement array, Func<JsonElement, T> read)
     {
-        foreach (var item in array.EnumerateArray())
+        var values = new T[CountValues(array)];
+        var index = 0;
+        Fill(array);
+
+        return values;
+
+        void Fill(JsonElement current)
         {
-            if (item.ValueKind == JsonValueKind.Array)
-                FlattenValues(item, output);
-            else
-                output.Add(item);
+            foreach (var item in current.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.Array)
+                    Fill(item);
+                else
+                    values[index++] = read(item);
         }
+    }
+
+    private static int CountValues(JsonElement array)
+    {
+        var count = 0;
+        foreach (var item in array.EnumerateArray())
+            count += item.ValueKind == JsonValueKind.Array ? CountValues(item) : 1;
+
+        return count;
     }
 
     private static VespaTensor ParseCellsAndBlocks(JsonElement arrayElem, Type valueType, string? tensorType)
