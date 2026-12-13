@@ -234,6 +234,25 @@ public class ResponseModelTests
     }
 
     [Fact]
+    public void SearchHit_FeaturesPreserveNestedValuesAndLastDuplicateAfterDocumentDisposal()
+    {
+        var hit = JsonSerializer.Deserialize<SearchHit<TestFields>>("""
+            {
+                "summaryfeatures": {"fallback": 42},
+                "fields": {
+                    "matchfeatures": {"score": 1, "vector": {"values": [2, 3]}, "score": 4},
+                    "summaryfeatures": {}
+                }
+            }
+            """)!;
+
+        Assert.Empty(hit.SummaryFeatures!);
+        Assert.Equal(2, hit.MatchFeatures!.Count);
+        Assert.Equal(4, hit.MatchFeatures["score"].GetInt32());
+        Assert.Equal(3, hit.MatchFeatures["vector"].GetProperty("values")[1].GetInt32());
+    }
+
+    [Fact]
     public void SearchHit_MatchFeatures_AtHitLevel_StillRead()
     {
         // Custom renderers may put the features at hit level; keep reading them there.

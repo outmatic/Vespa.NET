@@ -106,9 +106,20 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
                 return null;
         }
 
-        var map = new Dictionary<string, JsonElement>();
+#if NET10_0_OR_GREATER
+        var count = element.GetPropertyCount();
+#else
+        var count = 0;
+        foreach (var _ in element.EnumerateObject())
+            count++;
+#endif
+        // Keep values alive after the hit document is disposed, sharing one copy for multiple features.
+        if (count > 1)
+            element = element.Clone();
+
+        var map = new Dictionary<string, JsonElement>(count);
         foreach (var property in element.EnumerateObject())
-            map[property.Name] = property.Value.Clone(); // must outlive the parsed document
+            map[property.Name] = count == 1 ? property.Value.Clone() : property.Value;
 
         return map;
     }
