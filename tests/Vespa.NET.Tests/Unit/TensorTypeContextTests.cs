@@ -148,6 +148,32 @@ public sealed class TensorTypeContextTests
     }
 
     [Fact]
+    public void NumericValues_LaterTypeOverridesDeclaredInt8AndPreservesNextField()
+    {
+        var model = JsonSerializer.Deserialize<TypedTensors>("""
+            {"int8_vector":{"values":[1.25,300],"type":"tensor<double>(x[2])"},
+             "float_vector":{"values":[3,4],"type":"tensor<float>(x[2])"}}
+            """, VespaJsonOptions.Default)!;
+
+        Assert.Equal("tensor<double>(x[2])", model.Int8Vector!.Type);
+        Assert.Equal(new double[] { 1.25, 300 }, model.Int8Vector.GetDenseValues<double>());
+        Assert.Equal(new float[] { 3, 4 }, model.FloatVector!.GetDenseValues<float>());
+    }
+
+    [Fact]
+    public void NumericValues_GrowingBufferPreservesOrderAndOwnership()
+    {
+        var options = new JsonSerializerOptions { Converters = { new VespaTensorConverter() } };
+        var expected = Enumerable.Range(0, 1536).Select(i => (float)i).ToArray();
+        var json = JsonSerializer.Serialize(new { type = "tensor<float>(x[3],y[512])", values = expected.Chunk(512) });
+        var first = JsonSerializer.Deserialize<VespaTensor>(json, options)!;
+        var second = JsonSerializer.Deserialize<VespaTensor>(json, options)!;
+        second.GetDenseValues<float>()![0] = -1;
+
+        Assert.Equal(expected, first.GetDenseValues<float>());
+    }
+
+    [Fact]
     public void DeclaredMixedTensor_StillReadsWrappedBlocks()
     {
         var model = JsonSerializer.Deserialize<TypedTensors>("""
