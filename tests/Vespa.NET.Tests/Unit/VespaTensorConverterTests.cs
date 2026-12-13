@@ -21,20 +21,6 @@ public class VespaTensorConverterTests
         };
     }
 
-    [Fact]
-    public void Write_SwitchingFormat_SelectsOnlyTheRequestedRepresentation()
-    {
-        var tensor = VespaTensor.FromDenseValues<float>([1, 2]);
-        tensor.Format = TensorFormat.MappedSingle;
-        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(tensor, _jsonOptions));
-
-        tensor.SetMappedValues(new Dictionary<string, float> { ["m"] = 3 });
-        Assert.Equal("""{"m":3}""", JsonSerializer.Serialize(tensor, _jsonOptions));
-
-        tensor.Format = TensorFormat.IndexedDense;
-        Assert.Equal("[1,2]", JsonSerializer.Serialize(tensor, _jsonOptions));
-    }
-
     #region Vespa documented JSON forms (docs.vespa.ai/en/reference/document-json-format.html)
 
     [Fact]

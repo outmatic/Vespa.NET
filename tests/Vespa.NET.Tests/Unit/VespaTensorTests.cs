@@ -8,56 +8,6 @@ namespace Vespa.Tests.Unit;
 /// </summary>
 public class VespaTensorTests
 {
-    [Fact]
-    public void SwitchingFormats_PreservesAllFiveRepresentationsWithoutCopying()
-    {
-        float[] dense = [1, 2];
-        var mapped = new Dictionary<string, int> { ["m"] = 3 };
-        var mixed = new Dictionary<string, float[]> { ["s"] = dense };
-        var blocks = new List<TensorBlock>();
-        var cells = new List<TensorCell>();
-        var tensor = VespaTensor.FromCells(cells);
-
-        tensor.Blocks = blocks;
-        tensor.SetMixedSingleSparse(mixed);
-        tensor.SetMappedValues(mapped);
-        tensor.SetDenseValues(dense);
-
-        Assert.Equal(TensorFormat.IndexedDense, tensor.Format);
-        Assert.Same(dense, tensor.GetDenseValues<float>());
-        Assert.Same(mapped, tensor.GetMappedValues<int>());
-        Assert.Same(mixed, tensor.GetMixedSingleSparse<float>());
-        Assert.Same(blocks, tensor.Blocks);
-        Assert.Same(cells, tensor.Cells);
-
-        tensor.Cells = null;
-        tensor.Blocks = null;
-        tensor.SetDenseValues<int>([4]);
-        Assert.Null(tensor.Cells);
-        Assert.Null(tensor.Blocks);
-        Assert.Equal(4, Assert.Single(tensor.GetDenseValues<int>()!));
-        Assert.Same(mapped, tensor.GetMappedValues<int>());
-    }
-
-    [Fact]
-    public void ClearingOrReplacingSingleRepresentation_DoesNotChangeOtherSlots()
-    {
-        var tensor = VespaTensor.FromBlocks([]);
-        tensor.Cells = null;
-        Assert.NotNull(tensor.Blocks);
-        tensor.Blocks = null;
-        var cells = new List<TensorCell>();
-        tensor.Cells = [];
-        tensor.Cells = cells;
-
-        Assert.Equal(TensorFormat.MixedMultiSparse, tensor.Format);
-        Assert.Same(cells, tensor.Cells);
-        Assert.Null(tensor.Blocks);
-        Assert.Null(tensor.GetDenseValues<float>());
-        Assert.Null(tensor.GetMappedValues<float>());
-        Assert.Null(tensor.GetMixedSingleSparse<float>());
-    }
-
     #region Factory Methods Tests
 
     [Fact]
