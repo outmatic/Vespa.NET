@@ -48,11 +48,36 @@ internal static class TensorJsonWriter
         if (tensor.InternalDenseValues == null)
             throw new JsonException("InternalDenseValues is null for IndexedDense format");
 
+        WriteValues(writer, tensor.InternalDenseValues);
+    }
+
+    private static void WriteValues(Utf8JsonWriter writer, Array values)
+    {
         writer.WriteStartArray();
-
-        foreach (var val in tensor.InternalDenseValues)
-            WriteNumber(writer, val);
-
+        switch (values)
+        {
+            case float[] floats:
+                foreach (var value in floats)
+                    writer.WriteNumberValue(value);
+                break;
+            case double[] doubles:
+                foreach (var value in doubles)
+                    writer.WriteNumberValue(value);
+                break;
+            // The CLR also matches byte[] against sbyte[]. Preserve unsigned values.
+            case sbyte[] signed when values.GetType() == typeof(sbyte[]):
+                foreach (var value in signed)
+                    writer.WriteNumberValue(value);
+                break;
+            case Half[] halves:
+                foreach (var value in halves)
+                    writer.WriteNumberValue((float)value);
+                break;
+            default:
+                foreach (var value in values)
+                    WriteNumber(writer, value);
+                break;
+        }
         writer.WriteEndArray();
     }
 
@@ -110,51 +135,14 @@ internal static class TensorJsonWriter
 
         writer.WriteStartObject();
 
-        // Fast paths for the storage types produced by this converter
         if (tensor.InternalMixedSingleSparse is Dictionary<string, float[]> floatDict)
-        {
-            foreach (var kvp in floatDict)
-            {
-                writer.WritePropertyName(kvp.Key);
-                writer.WriteStartArray();
-                foreach (var val in kvp.Value)
-                    writer.WriteNumberValue(val);
-                writer.WriteEndArray();
-            }
-        }
+            WriteEntries(writer, floatDict);
         else if (tensor.InternalMixedSingleSparse is Dictionary<string, double[]> doubleDict)
-        {
-            foreach (var kvp in doubleDict)
-            {
-                writer.WritePropertyName(kvp.Key);
-                writer.WriteStartArray();
-                foreach (var val in kvp.Value)
-                    writer.WriteNumberValue(val);
-                writer.WriteEndArray();
-            }
-        }
+            WriteEntries(writer, doubleDict);
         else if (tensor.InternalMixedSingleSparse is Dictionary<string, sbyte[]> sbyteDict)
-        {
-            foreach (var kvp in sbyteDict)
-            {
-                writer.WritePropertyName(kvp.Key);
-                writer.WriteStartArray();
-                foreach (var val in kvp.Value)
-                    writer.WriteNumberValue(val);
-                writer.WriteEndArray();
-            }
-        }
+            WriteEntries(writer, sbyteDict);
         else if (tensor.InternalMixedSingleSparse is Dictionary<string, Half[]> halfDict)
-        {
-            foreach (var kvp in halfDict)
-            {
-                writer.WritePropertyName(kvp.Key);
-                writer.WriteStartArray();
-                foreach (var val in kvp.Value)
-                    writer.WriteNumberValue((float)val);
-                writer.WriteEndArray();
-            }
-        }
+            WriteEntries(writer, halfDict);
         else if (tensor.InternalMixedSingleSparse is IDictionary genericDict)
         {
             // Fallback for any other numeric element type set via SetMixedSingleSparse<T>
@@ -167,10 +155,7 @@ internal static class TensorJsonWriter
                     throw new NotSupportedException(
                         $"Mixed tensor values must be arrays, got {entry.Value?.GetType().ToString() ?? "null"}.");
                 writer.WritePropertyName(key);
-                writer.WriteStartArray();
-                foreach (var val in values)
-                    WriteNumber(writer, val!);
-                writer.WriteEndArray();
+                WriteValues(writer, values);
             }
         }
         else
@@ -178,6 +163,15 @@ internal static class TensorJsonWriter
                 $"Mixed tensor values of type {tensor.InternalMixedSingleSparse.GetType()} cannot be serialized.");
 
         writer.WriteEndObject();
+    }
+
+    private static void WriteEntries<T>(Utf8JsonWriter writer, Dictionary<string, T[]> entries)
+    {
+        foreach (var (key, values) in entries)
+        {
+            writer.WritePropertyName(key);
+            WriteValues(writer, values);
+        }
     }
 
     private static void WriteMixedMultiSparse(Utf8JsonWriter writer, VespaTensor tensor)
@@ -200,10 +194,7 @@ internal static class TensorJsonWriter
             writer.WriteEndObject();
 
             writer.WritePropertyName("values");
-            writer.WriteStartArray();
-            foreach (var val in block.InternalValues)
-                WriteNumber(writer, val);
-            writer.WriteEndArray();
+            WriteValues(writer, block.InternalValues);
 
             writer.WriteEndObject();
         }

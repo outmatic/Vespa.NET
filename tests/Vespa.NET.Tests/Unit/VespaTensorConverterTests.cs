@@ -153,6 +153,29 @@ public class VespaTensorConverterTests
     }
 
     [Fact]
+    public void Write_IndexedDense_PreservesSignedAndUnsignedBytes()
+    {
+        var signed = VespaTensor.FromDenseValues<sbyte>([-128, -1, 0, 127]);
+        var unsigned = VespaTensor.FromDenseValues<byte>([0, 127, 128, 255]);
+
+        Assert.Equal("[-128,-1,0,127]", JsonSerializer.Serialize(signed, _jsonOptions));
+        Assert.Equal("[0,127,128,255]", JsonSerializer.Serialize(unsigned, _jsonOptions));
+    }
+
+    [Fact]
+    public void Write_HalfValues_UseTheSameNumbersInMixedArraysAndBlocks()
+    {
+        Half[] values = [(Half)1.5f, (Half)(-2.25f)];
+        var mixed = VespaTensor.FromMixedSingleSparse(new Dictionary<string, Half[]> { ["a"] = values });
+        var block = new TensorBlock { Address = new() { ["x"] = "a", ["y"] = "b" } };
+        block.SetValues(values);
+
+        Assert.Equal("""{"a":[1.5,-2.25]}""", JsonSerializer.Serialize(mixed, _jsonOptions));
+        Assert.Equal("""{"blocks":[{"address":{"x":"a","y":"b"},"values":[1.5,-2.25]}]}""",
+            JsonSerializer.Serialize(VespaTensor.FromBlocks([block]), _jsonOptions));
+    }
+
+    [Fact]
     public void RoundTrip_IndexedDense_Float_PreservesData()
     {
         // Arrange
