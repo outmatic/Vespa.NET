@@ -33,7 +33,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             if (reader.TokenType != JsonTokenType.PropertyName)
                 continue;
 
-            if (reader.GetString() is "values" or "cells")
+            if (reader.ValueTextEquals("values"u8) || reader.ValueTextEquals("cells"u8))
             {
                 reader.Read();
                 result = reader.TokenType switch
@@ -101,7 +101,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             if (reader.TokenType != JsonTokenType.PropertyName)
                 continue;
 
-            if (reader.GetString() == "value")
+            if (reader.ValueTextEquals("value"u8))
             {
                 reader.Read();
                 if (reader.TokenType == JsonTokenType.Number)

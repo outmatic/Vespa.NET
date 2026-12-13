@@ -77,6 +77,14 @@ public class VespaEmbeddingConverterTests
     }
 
     [Fact]
+    public void Read_EscapedPropertyNames_PreserveValuesAndFollowingFields()
+    {
+        var result = Deserialize("""{"embedding":{"c\u0065lls":[{"address":{"x":"0"},"v\u0061lue":2.0}]},"name":"x"}""");
+        Assert.Equal([2f], result!.Embedding!);
+        Assert.Equal("x", result.Name);
+    }
+
+    [Fact]
     public void Read_Null_ReturnsNull()
     {
         var result = Deserialize("""{"embedding":null,"name":"x"}""");
