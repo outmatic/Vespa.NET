@@ -1,6 +1,8 @@
 using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Vespa.Models;
 using Vespa.Models.Attributes;
 using Vespa.Models.Tensors;
 using Xunit;
@@ -9,6 +11,31 @@ namespace Vespa.Tests.Unit;
 
 public sealed class TensorTypeContextTests
 {
+    [Theory]
+    [InlineData("""{"type":"tensor<float>(x[2])","values":"3f800000c0000000"}""")]
+    [InlineData("""{"v\u0061lues":"3f80\u0030000c0000000","type":"tensor<float>(x[2])"}""")]
+    [InlineData("""{"type":"tensor<float>(x[2])","values":[1.0e+0,-2.0]}""")]
+    public void DenseValues_AtEveryByteBoundary_ConsumeExactlyOneValue(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes($"[{json},42]");
+        var tensor = new VespaTensorConverter();
+        var embedding = new VespaEmbeddingConverter();
+        for (var split = 1; split < bytes.Length; split++)
+        {
+            var data = new Segment(bytes[..split]).Append(bytes[split..]);
+            var reader = new Utf8JsonReader(data);
+            Assert.True(reader.Read());
+            Assert.True(reader.Read());
+            var copy = reader;
+            var values = tensor.Read(ref reader, typeof(VespaTensor), JsonSerializerOptions.Default);
+            Assert.Equal(new float[] { 1, -2 }, values!.GetDenseValues<float>());
+            Assert.Equal(new float[] { 1, -2 }, embedding.Read(ref copy, typeof(float[]), JsonSerializerOptions.Default));
+            Assert.Equal(reader.BytesConsumed, copy.BytesConsumed);
+            Assert.True(reader.Read());
+            Assert.Equal(42, reader.GetInt32());
+        }
+    }
+
     [Fact]
     public void HexValue_SplitInsideCell_DecodesBothSegments()
     {
