@@ -131,15 +131,20 @@ public sealed class TensorTypeContextTests
         Assert.Equal(new float[] { 1, -2 }, model.Mixed!.GetMixedSingleSparse<float>()![label]);
     }
 
-    [Fact]
-    public void SelfDescribingHex_UsesResponseTypeInsteadOfDeclaredType()
+    [Theory]
+    [InlineData("""{"type":"tensor<double>(x[2])","values":"3FF0000000000000C000000000000000"}""")]
+    [InlineData("""{"values":"3FF0000000000000C000000000000000","type":"tensor<double>(x[2])"}""")]
+    [InlineData("""{"cells":"3FF0000000000000C000000000000000","type":"tensor<double>(x[2])"}""")]
+    [InlineData("""{"type":"tensor<double>(x[2])","values":"3FF0000000000000C000000000000000","extra":{}}""")]
+    public void SelfDescribingHex_UsesResponseTypeInsteadOfDeclaredType(string tensor)
     {
-        var model = JsonSerializer.Deserialize<TypedTensors>("""
-            {"float_vector":{"type":"tensor<double>(x[2])","values":"3FF0000000000000C000000000000000"}}
+        var model = JsonSerializer.Deserialize<TypedTensors>($$$"""
+            {"float_vector":{{{tensor}}},"int8_vector":{"values":"01FE"}}
             """, VespaJsonOptions.Default)!;
 
         Assert.Equal(new double[] { 1, -2 }, model.FloatVector!.GetDenseValues<double>());
         Assert.Equal("tensor<double>(x[2])", model.FloatVector.Type);
+        Assert.Equal(new sbyte[] { 1, -2 }, model.Int8Vector!.GetDenseValues<sbyte>());
     }
 
     [Fact]

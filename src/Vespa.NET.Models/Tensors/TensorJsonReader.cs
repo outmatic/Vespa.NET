@@ -125,6 +125,9 @@ internal static class TensorJsonReader
 
     private static VespaTensor ReadObjectFormat(ref Utf8JsonReader reader, string? declaredType)
     {
+        if (TryReadHexObject(ref reader, declaredType) is { } dense)
+            return dense;
+
         using var doc = JsonDocument.ParseValue(ref reader);
         var root = doc.RootElement;
         // In value-only forms, "type", "values", "cells" and "blocks" can be
@@ -163,6 +166,39 @@ internal static class TensorJsonReader
 
         // Could be mapped or mixed sparse
         return ParseMappedOrMixed(properties, valueType, tensorType);
+    }
+
+    // Probe a copy so ambiguous labels and other tensor forms still use the full parser.
+    private static VespaTensor? TryReadHexObject(ref Utf8JsonReader reader, string? declaredType)
+    {
+        var probe = reader;
+        Utf8JsonReader type = default, hex = default;
+        while (probe.Read() && probe.TokenType == JsonTokenType.PropertyName)
+        {
+            var isType = probe.ValueTextEquals("type"u8);
+            if (!isType && !probe.ValueTextEquals("values"u8) && !probe.ValueTextEquals("cells"u8))
+                return null;
+            if (!probe.Read() || probe.TokenType != JsonTokenType.String)
+                return null;
+
+            if (isType && type.TokenType == JsonTokenType.None)
+                type = probe;
+            else if (!isType && hex.TokenType == JsonTokenType.None)
+                hex = probe;
+            else
+                return null;
+        }
+
+        if (probe.TokenType != JsonTokenType.EndObject || hex.TokenType == JsonTokenType.None)
+            return null;
+
+        var tensorType = type.TokenType == JsonTokenType.String ? type.GetString() : declaredType;
+        if (tensorType is null || !tensorType.StartsWith("tensor", StringComparison.Ordinal) || tensorType.Contains('{'))
+            return null;
+
+        reader = probe;
+
+        return Read(ref hex, tensorType);
     }
 
     private static bool IsDenseBlockValue(JsonElement value) =>
