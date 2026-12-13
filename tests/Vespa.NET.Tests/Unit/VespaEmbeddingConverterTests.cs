@@ -120,6 +120,14 @@ public class VespaEmbeddingConverterTests
     }
 
     [Fact]
+    public void Read_EscapedHexString_DecodesLowercaseDigits()
+    {
+        var result = Deserialize("""{"embedding":{"values":"3\u0066800000c0000000"},"name":"x"}""");
+        Assert.Equal([1f, -2f], result!.Embedding!);
+        Assert.Equal("x", result.Name);
+    }
+
+    [Fact]
     public void Read_HexString_WrongLength_Throws()
     {
         Assert.Throws<JsonException>(() => Deserialize("""{"embedding":"3F8000","name":"x"}"""));

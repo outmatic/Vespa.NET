@@ -11,7 +11,7 @@ internal static class TensorJsonReader
         {
             JsonTokenType.Null => null,
             JsonTokenType.String => FromDenseArray(
-                TensorHexDecoder.Decode(reader.GetString()!, tensorType, VespaTensor.DetectValueType(tensorType)), tensorType),
+                new TensorHexDecoder(ref reader).Decode(tensorType, VespaTensor.DetectValueType(tensorType)), tensorType),
             JsonTokenType.StartArray => ReadArrayFormat(ref reader, tensorType),
             JsonTokenType.StartObject => ReadObjectFormat(ref reader, tensorType),
             _ => throw new JsonException($"Unexpected token type for tensor: {reader.TokenType}")
@@ -177,7 +177,7 @@ internal static class TensorJsonReader
 
         // Hex-encoded dense values (presentation.format.tensors=hex)
         if (cellsElem.ValueKind == JsonValueKind.String)
-            return FromDenseArray(TensorHexDecoder.Decode(cellsElem.GetString()!, tensorType, valueType), tensorType);
+            return FromDenseArray(new TensorHexDecoder(cellsElem.GetString()!).Decode(tensorType, valueType), tensorType);
 
         if (cellsElem.ValueKind != JsonValueKind.Array)
             throw new JsonException($"Unexpected JSON value for tensor 'cells': {cellsElem.ValueKind}");
@@ -205,7 +205,7 @@ internal static class TensorJsonReader
     private static Array ParseTypedValuesElement(JsonElement element, string? tensorType, Type valueType)
     {
         if (element.ValueKind == JsonValueKind.String)
-            return TensorHexDecoder.Decode(element.GetString()!, tensorType, valueType);
+            return new TensorHexDecoder(element.GetString()!).Decode(tensorType, valueType);
 
         if (element.ValueKind != JsonValueKind.Array)
             throw new JsonException($"Expected an array or hex string for tensor values, got {element.ValueKind}");

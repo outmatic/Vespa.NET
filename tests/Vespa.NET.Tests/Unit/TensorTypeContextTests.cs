@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vespa.Models.Attributes;
@@ -8,6 +9,33 @@ namespace Vespa.Tests.Unit;
 
 public sealed class TensorTypeContextTests
 {
+    [Fact]
+    public void HexValue_SplitInsideCell_DecodesBothSegments()
+    {
+        var first = new Segment("\"3f80"u8.ToArray());
+        var data = first.Append("0000c0000000\""u8.ToArray());
+        var reader = new Utf8JsonReader(data);
+        Assert.True(reader.Read());
+        Assert.True(reader.HasValueSequence);
+
+        var converter = new VespaTensorConverter("tensor<float>(x[2])");
+        var tensor = converter.Read(ref reader, typeof(VespaTensor), JsonSerializerOptions.Default);
+
+        Assert.Equal(new float[] { 1, -2 }, tensor!.GetDenseValues<float>());
+    }
+
+    private sealed class Segment : ReadOnlySequenceSegment<byte>
+    {
+        internal Segment(byte[] bytes) => Memory = bytes;
+
+        internal ReadOnlySequence<byte> Append(byte[] bytes)
+        {
+            Next = new Segment(bytes) { RunningIndex = Memory.Length };
+
+            return new ReadOnlySequence<byte>(this, 0, Next, bytes.Length);
+        }
+    }
+
     [Theory]
     [InlineData("tensor<float>(x[2])", "3F800000C0000000")]
     [InlineData("tensor<double>(x[2])", "3FF0000000000000C000000000000000")]
