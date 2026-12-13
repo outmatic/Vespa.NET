@@ -147,14 +147,13 @@ public sealed partial class FeedOperations
             {
                 if (_documents.TryGetValue(key, out var queue))
                 {
-                    queue.Pending.Enqueue(item);
+                    (queue.Pending ??= new()).Enqueue(item);
 
                     return;
                 }
 
                 // An existing queue is already ready or owned by a consumer.
-                queue = new MixedDocumentQueue(key);
-                queue.Pending.Enqueue(item);
+                queue = new MixedDocumentQueue(key, item);
                 _documents.Add(key, queue);
                 _ready.Writer.TryWrite(queue);
             }
@@ -162,12 +161,10 @@ public sealed partial class FeedOperations
 
         internal MixedFeedItem Take(MixedDocumentQueue queue)
         {
-            MixedFeedItem item;
-            lock (_gate)
-                item = queue.Pending.Dequeue();
+            // The ready channel transfers exclusive ownership of Current to this consumer.
             _slots.Release();
 
-            return item;
+            return queue.Current;
         }
 
         internal void CompleteOperation(MixedDocumentQueue queue)
@@ -175,8 +172,11 @@ public sealed partial class FeedOperations
             lock (_gate)
             {
                 // Return to the end of the ready channel after each operation for fairness.
-                if (queue.Pending.Count > 0)
+                if (queue.Pending?.TryDequeue(out var next) == true)
+                {
+                    queue.Current = next;
                     _ready.Writer.TryWrite(queue);
+                }
                 else
                     _documents.Remove(queue.Key);
 
@@ -203,10 +203,11 @@ public sealed partial class FeedOperations
         public void Dispose() => _slots.Dispose();
     }
 
-    private sealed class MixedDocumentQueue(FeedOperation.DocumentKey key)
+    private sealed class MixedDocumentQueue(FeedOperation.DocumentKey key, MixedFeedItem first)
     {
         internal FeedOperation.DocumentKey Key { get; } = key;
-        internal Queue<MixedFeedItem> Pending { get; } = new();
+        internal MixedFeedItem Current { get; set; } = first;
+        internal Queue<MixedFeedItem>? Pending { get; set; }
     }
 
     private readonly record struct MixedFeedItem(FeedOperation Operation, int Index);
