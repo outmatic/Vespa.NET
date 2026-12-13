@@ -7,7 +7,7 @@ namespace Vespa.Models.Tensors;
 /// Universal representation of a Vespa tensor that supports all formats and value types
 /// Supports: float, double, int8 (sbyte), bfloat16 (stored as float — lossless)
 /// </summary>
-public sealed class VespaTensor
+public sealed partial class VespaTensor
 {
     /// <summary>
     /// Tensor type specification (e.g., "tensor&lt;float&gt;(x[384])")
@@ -22,36 +22,26 @@ public sealed class VespaTensor
     public TensorFormat Format { get; set; }
 
     /// <summary>
-    /// Internal storage for dense values (can be float[], double[], sbyte[], or Half[])
-    /// </summary>
-    [JsonIgnore]
-    internal Array? InternalDenseValues { get; set; }
-
-    /// <summary>
-    /// Internal storage for mapped values (can be Dictionary&lt;string, T&gt; where T is numeric)
-    /// </summary>
-    [JsonIgnore]
-    internal object? InternalMappedValues { get; set; }
-
-    /// <summary>
-    /// Internal storage for mixed single sparse (can be Dictionary&lt;string, T[]&gt;)
-    /// </summary>
-    [JsonIgnore]
-    internal object? InternalMixedSingleSparse { get; set; }
-
-    /// <summary>
     /// Blocks for mixed tensor with multiple sparse dimensions
     /// Format: {"blocks": [{"address": {...}, "values": [...]}]}
     /// </summary>
     [JsonIgnore]
-    public List<TensorBlock>? Blocks { get; set; }
+    public List<TensorBlock>? Blocks
+    {
+        get => StoredBlocks;
+        set => StoredBlocks = value;
+    }
 
     /// <summary>
     /// Cells for verbose format (universal)
     /// Format: [{"address": {"x": "a"}, "value": 1.0}]
     /// </summary>
     [JsonIgnore]
-    public List<TensorCell>? Cells { get; set; }
+    public List<TensorCell>? Cells
+    {
+        get => StoredCells;
+        set => StoredCells = value;
+    }
 
     /// <summary>
     /// Get dense values as a typed array. Zero-copy when the stored element type matches
