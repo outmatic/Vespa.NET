@@ -18,7 +18,7 @@ public static class StreamingSearchExtensions
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(selection);
-        ValidateStreamingLocation(request);
+        ValidateStreamingLocation(request, settingSelection: true);
 
         return request with { StreamingSelection = DocumentSelection.For(selection) };
     }
@@ -34,7 +34,7 @@ public static class StreamingSearchExtensions
         ArgumentNullException.ThrowIfNull(groupNames);
         if (groupNames.Length == 0)
             throw new ArgumentException("Specify at least one streaming group.", nameof(groupNames));
-        ValidateStreamingLocation(request);
+        ValidateStreamingLocation(request, settingSelection: true);
         List<string> clauses = [];
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string? terminalBackslashClause = null;
@@ -104,12 +104,21 @@ public static class StreamingSearchExtensions
         value is '\t' or '\n' or '\r' ||
         value >= 0x20 && value is not (>= 0xFDD0 and <= 0xFDDF) && (value & 0xFFFF) < 0xFFFE;
 
-    private static void ValidateStreamingLocation(VespaSearchRequest request)
+    internal static void ValidateStreamingLocation(VespaSearchRequest request, bool settingSelection = false)
     {
+        var locations = settingSelection || request.StreamingSelection is not null ? 1 : 0;
         if (request.StreamingGroupName is not null)
-            throw new InvalidOperationException("A streaming selection cannot be combined with StreamingGroupName. Clear the group name before setting a selection.");
-        if (request.CustomParameters is { } parameters &&
-            (parameters.ContainsKey("streaming.selection") || parameters.ContainsKey("streaming.groupname") || parameters.ContainsKey("streaming.userid")))
-            throw new InvalidOperationException("Streaming location parameters in CustomParameters conflict with this selection. Remove those parameters before setting a selection.");
+            locations++;
+        if (request.CustomParameters is { } parameters)
+        {
+            if (parameters.ContainsKey("streaming.selection"))
+                locations++;
+            if (parameters.ContainsKey("streaming.groupname"))
+                locations++;
+            if (parameters.ContainsKey("streaming.userid"))
+                locations++;
+        }
+        if (locations > 1)
+            throw new InvalidOperationException("Specify only one streaming location across StreamingSelection, StreamingGroupName and CustomParameters.");
     }
 }

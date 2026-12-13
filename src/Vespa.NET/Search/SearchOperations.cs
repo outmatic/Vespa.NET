@@ -198,6 +198,7 @@ public sealed partial class SearchOperations(
         Justification = "The reflection-disabled path serializes the request using generated JsonTypeInfo.")]
     private static HttpContent CreateSearchContent(VespaSearchRequest request, bool useGeneratedMetadata)
     {
+        Query.StreamingSearchExtensions.ValidateStreamingLocation(request);
         if (VespaJsonReflection.IsEnabled && !useGeneratedMetadata)
             return JsonContent.Create(request, options: VespaJsonOptions.Default);
 
