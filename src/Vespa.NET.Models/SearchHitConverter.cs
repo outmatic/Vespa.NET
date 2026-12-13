@@ -40,10 +40,101 @@ internal sealed class SearchHitConverter<T> : JsonConverter<SearchHit<T>> where 
 {
     public override SearchHit<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        if (reader.TokenType == JsonTokenType.StartObject && TryReadHit(ref reader, options) is { } hit)
+            return hit;
+
         using var document = JsonDocument.ParseValue(ref reader);
 
         return Read(document.RootElement, options);
     }
+
+    // Defer converters until the hit is complete. Hit-level features and duplicate
+    // fields use the full parser without invoking custom converters twice.
+    private static SearchHit<T>? TryReadHit(ref Utf8JsonReader reader, JsonSerializerOptions options)
+    {
+        var probe = reader;
+        Utf8JsonReader id = default, relevance = default, source = default, fields = default;
+        JsonDocument? document = null;
+        try
+        {
+            while (probe.Read() && probe.TokenType == JsonTokenType.PropertyName)
+            {
+                if (IsFeatureMap(ref probe))
+                    return null;
+
+                var name = probe;
+                probe.Read();
+                if (name.ValueTextEquals("id"u8))
+                    id = probe;
+                else if (name.ValueTextEquals("relevance"u8))
+                    relevance = probe;
+                else if (name.ValueTextEquals("source"u8))
+                    source = probe;
+                else if (name.ValueTextEquals("fields"u8))
+                {
+                    if (fields.TokenType != JsonTokenType.None)
+                        return null;
+                    fields = probe;
+                    document = ScanFields(ref probe);
+                    continue;
+                }
+                probe.Skip();
+            }
+
+            if (probe.TokenType != JsonTokenType.EndObject)
+                return null;
+            reader = probe;
+            var element = document?.RootElement ?? default;
+
+            return new SearchHit<T>
+            {
+                FullId = id.TokenType == JsonTokenType.String ? id.GetString()! : string.Empty,
+                Relevance = relevance.TokenType is JsonTokenType.None or JsonTokenType.Null
+                    ? 0 : JsonSerializer.Deserialize(ref relevance, GetTypeInfo<double>(options)),
+                Source = source.TokenType == JsonTokenType.String ? source.GetString() : null,
+                Fields = fields.TokenType switch
+                {
+                    JsonTokenType.None or JsonTokenType.Null => null,
+                    _ when document is not null => element.Deserialize(GetTypeInfo<T>(options)),
+                    _ => JsonSerializer.Deserialize(ref fields, GetTypeInfo<T>(options))
+                },
+                MatchFeatures = document is null ? null : ReadFeatureMap(element, default, "matchfeatures"),
+                SummaryFeatures = document is null ? null : ReadFeatureMap(element, default, "summaryfeatures")
+            };
+        }
+        finally
+        {
+            document?.Dispose();
+        }
+    }
+
+    // Advance past fields, retaining a document only when we also need the raw feature maps.
+    private static JsonDocument? ScanFields(ref Utf8JsonReader reader)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+
+            return null;
+        }
+
+        var start = reader;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            if (IsFeatureMap(ref reader))
+            {
+                reader = start;
+
+                return JsonDocument.ParseValue(ref reader);
+            }
+            reader.Skip();
+        }
+
+        return null;
+    }
+
+    private static bool IsFeatureMap(ref Utf8JsonReader reader) =>
+        reader.ValueTextEquals("matchfeatures"u8) || reader.ValueTextEquals("summaryfeatures"u8);
 
     internal static SearchHit<T> Read(
         JsonElement root, JsonSerializerOptions options, Func<JsonElement, string, T?>? readFields = null)
