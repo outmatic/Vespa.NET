@@ -1,6 +1,6 @@
 # Vespa.NET.AgentFramework
 
-Vespa persistence for Microsoft Agent Framework: complete sessions, ordered chat history and file memory. Targets .NET 8 and .NET 10 and uses Microsoft.Agents.AI 1.26.0. Vespa.NET.AgentFramework 2.0.0-preview.1 requires Vespa.NET 4.0.0-preview.1 or later.
+Vespa persistence for Microsoft Agent Framework: complete sessions, ordered chat history and file memory. Targets .NET 8 and .NET 10 and uses Microsoft.Agents.AI 1.26.0. The .NET 8 package also requires `System.Text.Json` 10.0.16 or later. Vespa.NET.AgentFramework 2.0.0-preview.1 requires Vespa.NET 4.0.0-preview.1 or later.
 
 Version 1.1.0 skips the snapshot PUT when rewriting identical file content. File-memory searches read one snapshot for all files, with a five-second regex match budget and a ten-second overall search budget. Before-retrieval reducers only write a new history revision when content changes.
 

@@ -8,7 +8,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from package_verification import FRAMEWORKS, read_feed, require, restore_consumer, verify_candidate_restore
+from package_verification import (
+    FRAMEWORKS, adapter_dependencies, read_feed, require, restore_consumer, verify_candidate_restore,
+)
 
 
 PACKAGE_TEST_FILES = (
@@ -52,7 +54,7 @@ def main():
         require(len(groups) == 2, "Expected two target framework groups.")
         globbing_version = versions["Microsoft.Extensions.FileSystemGlobbing"]
         for group in groups:
-            dependencies = {d.get("id"): d.get("version") for d in group.findall("dependency")}
+            dependencies = adapter_dependencies(group)
             require(set(dependencies) == {"Vespa.NET", "Microsoft.Agents.AI", "Microsoft.Extensions.FileSystemGlobbing"},
                     "Unexpected package dependencies.")
             require(dependencies["Microsoft.Extensions.FileSystemGlobbing"] == globbing_version,

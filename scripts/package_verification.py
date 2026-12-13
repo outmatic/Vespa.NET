@@ -52,6 +52,18 @@ def read_feed(feed, package_id, candidate):
     return packages
 
 
+def adapter_dependencies(group):
+    dependencies = {item.get("id"): item.get("version") for item in group.findall("dependency")}
+    # .NET 10 uses the shared framework. The .NET 8 adapters need a patched NuGet version.
+    if group.get("targetFramework") == "net8.0":
+        versions = ET.parse(Path(__file__).resolve().parents[1] / "Directory.Packages.props")
+        expected = versions.find(".//PackageVersion[@Include='System.Text.Json']").get("Version")
+        require(dependencies.pop("System.Text.Json", None) == expected,
+                f"Expected System.Text.Json {expected} on net8.0.")
+
+    return dependencies
+
+
 def restore_consumer(consumer, cache, feed, local_packages):
     config = ET.Element("configuration")
     sources = ET.SubElement(config, "packageSources")

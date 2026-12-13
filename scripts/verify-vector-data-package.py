@@ -8,7 +8,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from package_verification import FRAMEWORKS, read_feed, require, restore_consumer, verify_candidate_restore
+from package_verification import (
+    FRAMEWORKS, adapter_dependencies, read_feed, require, restore_consumer, verify_candidate_restore,
+)
 
 
 def main():
@@ -36,8 +38,8 @@ def main():
         groups = metadata.findall("dependencies/group")
         require(len(groups) == 2, "Expected dependency groups for both target frameworks.")
         for group in groups:
-            dependencies = {item.get("id") for item in group.findall("dependency")}
-            require(dependencies == {"Vespa.NET", "Microsoft.Extensions.VectorData.Abstractions"},
+            dependencies = adapter_dependencies(group)
+            require(set(dependencies) == {"Vespa.NET", "Microsoft.Extensions.VectorData.Abstractions"},
                     f"Unexpected public dependencies: {dependencies}")
 
     # Reuse the existing behavior tests with package references instead of projects.
