@@ -51,7 +51,7 @@ Wait for the config server at `http://localhost:19071/ApplicationStatus` to resp
 ```bash
 dotnet new console --name VespaQuickstart --framework net10.0
 cd VespaQuickstart
-dotnet add package Vespa.NET --version 4.0.0-preview.1
+dotnet add package Vespa.NET --version 4.0.0-preview.2
 ```
 
 The example targets this preview. To select the latest available version including prereleases, use `dotnet add package Vespa.NET --prerelease`. To install the latest stable release, use `dotnet add package Vespa.NET`.

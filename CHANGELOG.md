@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [4.0.0-preview.2] - Unreleased
+
+- Paged and JSONL visits preserve the IDs of recent removals. Check `VespaDocument<T>.IsRemoved` to distinguish a tombstone from a document fetched without fields.
+- Search rejects conflicting streaming locations before sending the request, including conflicts introduced by `WithParameter` or `with`.
+- Registering a JSON model checks explicit Vespa field names against the object's JSON contract. Generic wrappers around `VespaJsonModels.With<T>` must preserve public properties when trimming.
+- Single writes expose `WasIgnored` when Vespa reports a routing ignore (8.680+). `FeedResult.IgnoredCount` counts those operations within `SuccessCount`.
+- Application packages reject a typed retention selection when a different CLR model uses the same document type.
+
 ## [4.0.0-preview.1] - 2026-12-03
 
 This is a preview. Breaking changes may still land before 4.0.0.

@@ -12,3 +12,10 @@ Follow-up to [PR #12](https://github.com/outmatic/Vespa.NET/pull/12). Each item 
 
 Protocol references: [visit removals](https://docs.vespa.ai/en/reference/api/document-v1.html#includeRemoves) and [routing headers](https://docs.vespa.ai/en/reference/api/document-v1.html#http-response-headers).
 See the [release process](release-process.md) for independent SDK and connector tags.
+
+## Candidate verification
+
+- Core unit tests passed on .NET 8 (1,787) and .NET 10 (1,788). Formatting passed.
+- Installed-package tests passed on both frameworks for VectorData (238 per framework) and Agent Framework (45 per framework).
+- The local macOS Arm64 consumer passed in trimmed and Native AOT mode on both frameworks. CI repeats these checks on Linux x64.
+- Live checks remain open. Local Docker reported out-of-memory events for both pinned Vespa images during the suites. Require successful core and connector jobs on the candidate commit before tagging.
