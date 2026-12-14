@@ -13,7 +13,15 @@ Follow-up to [PR #12](https://github.com/outmatic/Vespa.NET/pull/12). Each item 
 Protocol references: [visit removals](https://docs.vespa.ai/en/reference/api/document-v1.html#includeRemoves) and [routing headers](https://docs.vespa.ai/en/reference/api/document-v1.html#http-response-headers).
 See the [release process](release-process.md) for independent SDK and connector tags.
 
-## Candidate verification
+## SDK verification
+
+The SDK targets .NET 8, 10 and 11. The release tag is `sdk-v4.0.0-preview.2`. VectorData and Agent Framework have independent release tags.
+
+- Core unit tests passed on .NET 8 (1,809), 10 (1,810) and 11 (1,810), including segmented tensor values and one-byte HTTP reads.
+- The packaged consumer ran with JSON reflection disabled in trimmed and Native AOT builds on all three runtimes on macOS Arm64.
+- At `00b900e`, all 244 core integration cases passed on each runtime against Vespa 8.788.13 after rerunning timeouts and a Testcontainers startup failure. CI runs the full matrix against 8.640.27 and 8.788.13.
+
+## Earlier verification at `b1240ed`
 
 - Core unit tests passed on .NET 8 (1,787) and .NET 10 (1,788). Formatting passed.
 - Installed-package tests passed on both frameworks for VectorData (238 per framework) and Agent Framework (45 per framework).
