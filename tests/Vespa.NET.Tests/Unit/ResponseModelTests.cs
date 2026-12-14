@@ -76,6 +76,42 @@ public class ResponseModelTests
         Assert.Equal(0.5, hit.Relevance);
     }
 
+    [Fact]
+    public void SearchHit_PlainHitsPreserveReaderPositionAndNumberHandling()
+    {
+        var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+        var hits = JsonSerializer.Deserialize<SearchHit<TestFields>[]>("""
+            [
+              {"fields":{"Name":"first","other":{"matchfeatures":{"ignored":1}}},"id":"id:ns:music::1",
+               "unknown":[{"nested":true}],"relevance":"NaN","source":"music"},
+              {"fields":null,"relevance":null,"id":"second"}
+            ]
+            """, options)!;
+
+        Assert.Equal("1", hits[0].Id);
+        Assert.Equal("music", hits[0].Source);
+        Assert.Equal("first", hits[0].Fields!.Name);
+        Assert.True(double.IsNaN(hits[0].Relevance));
+        Assert.Null(hits[0].MatchFeatures);
+        Assert.Equal("second", hits[1].Id);
+        Assert.Null(hits[1].Fields);
+        Assert.Equal(0, hits[1].Relevance);
+    }
+
+    [Fact]
+    public void SearchHit_DuplicateFieldsAndLateFeatures_DeserializeOnlyTheWinningFields()
+    {
+        var hit = JsonSerializer.Deserialize<SearchHit<TestFields>>("""
+            {"fields":{"Name":42,"matchfeatures":{"old":1}},
+             "fields":{"Name":"last","match\u0066eatures":{"score":2}},
+             "matchfeatures":{"score":3},"summaryfeatures":{"rank":4}}
+            """)!;
+
+        Assert.Equal("last", hit.Fields!.Name);
+        Assert.Equal(2, hit.MatchFeatures!["score"].GetInt32());
+        Assert.Equal(4, hit.SummaryFeatures!["rank"].GetInt32());
+    }
+
     [Theory]
     // Non-document hit IDs (grouping results, index hits) must never be shortened
     [InlineData("group:root:0")]
@@ -231,6 +267,25 @@ public class ResponseModelTests
         Assert.Equal(2, hit.MatchFeatures!["score"].GetInt32());
         Assert.Equal(40, hit.SummaryFeatures!["summary"].GetInt32());
         Assert.False(hit.SummaryFeatures.ContainsKey("only_at_hit_level"));
+    }
+
+    [Fact]
+    public void SearchHit_FeaturesPreserveNestedValuesAndLastDuplicateAfterDocumentDisposal()
+    {
+        var hit = JsonSerializer.Deserialize<SearchHit<TestFields>>("""
+            {
+                "summaryfeatures": {"fallback": 42},
+                "fields": {
+                    "matchfeatures": {"score": 1, "vector": {"values": [2, 3]}, "score": 4},
+                    "summaryfeatures": {}
+                }
+            }
+            """)!;
+
+        Assert.Empty(hit.SummaryFeatures!);
+        Assert.Equal(2, hit.MatchFeatures!.Count);
+        Assert.Equal(4, hit.MatchFeatures["score"].GetInt32());
+        Assert.Equal(3, hit.MatchFeatures["vector"].GetProperty("values")[1].GetInt32());
     }
 
     [Fact]

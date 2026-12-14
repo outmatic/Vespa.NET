@@ -8,7 +8,10 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from package_verification import FRAMEWORKS, read_feed, require, restore_consumer, verify_candidate_restore
+from package_verification import (
+    FRAMEWORKS, adapter_dependencies, read_feed, require, require_frameworks, require_runtimes,
+    restore_consumer, verify_candidate_restore,
+)
 
 
 def main():
@@ -34,25 +37,23 @@ def main():
                 require(f"lib/{framework}/Vespa.NET.VectorData.{extension}" in package.namelist(),
                         f"Missing {framework} assembly or API documentation.")
         groups = metadata.findall("dependencies/group")
-        require(len(groups) == 2, "Expected dependency groups for both target frameworks.")
+        require_frameworks(groups, package_id)
         for group in groups:
-            dependencies = {item.get("id") for item in group.findall("dependency")}
-            require(dependencies == {"Vespa.NET", "Microsoft.Extensions.VectorData.Abstractions"},
+            dependencies = adapter_dependencies(group)
+            require(set(dependencies) == {"Vespa.NET", "Microsoft.Extensions.VectorData.Abstractions"},
                     f"Unexpected public dependencies: {dependencies}")
 
     # Reuse the existing behavior tests with package references instead of projects.
     # A fresh cache applies the source mapping even if the package was installed before.
-    runtimes = subprocess.check_output(["dotnet", "--list-runtimes"], text=True, timeout=30)
-    require(all(f"Microsoft.NETCore.App {major}." in runtimes for major in (8, 10)),
-            "Install both the .NET 8 and .NET 10 runtimes to execute the package tests.")
+    require_runtimes()
     with tempfile.TemporaryDirectory(prefix="vespa-vector-package-") as temporary:
         consumer = Path(temporary)
         tests = root / "tests/Vespa.NET.VectorData.Tests"
         tree = ET.parse(tests / "Vespa.NET.VectorData.Tests.csproj")
         properties = tree.find("PropertyGroup")
-        properties.remove(properties.find("TargetFramework"))
-        ET.SubElement(properties, "TargetFrameworks").text = "net8.0;net10.0"
-        ET.SubElement(properties, "LangVersion").text = "latest"
+        for target in properties.findall("TargetFrameworks"):
+            properties.remove(target)
+        ET.SubElement(properties, "TargetFrameworks").text = ";".join(FRAMEWORKS)
         for group in tree.findall("ItemGroup"):
             for item in list(group):
                 if item.tag in ("ProjectReference", "None"):
@@ -81,7 +82,7 @@ def main():
         subprocess.run(["dotnet", "test", "PackageTests.csproj", "-c", "Release", "--no-restore", "--disable-build-servers",
                         "--", f"RunConfiguration.DotNetHostPath={shutil.which('dotnet')}", "RunConfiguration.TreatNoTestsAsError=true"],
                        cwd=consumer, check=True, timeout=300)
-    print("Package verified on .NET 8 and .NET 10. Nothing was published.")
+    print("Package verified on .NET 8, 10 and 11. Nothing was published.")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,29 @@ namespace Vespa.Tests.Unit;
 public sealed class YqlNestedCompositionTests
 {
     [Fact]
+    public void Indexers_PreserveFieldMappingEscapingAndNestedChaining()
+    {
+        var typed = YqlBuilder<CatalogItem>.Select()
+            .Where(w => w[item => item.Category].Contains("a\"b")["price"].LessThan(30)
+                .Or(group => group[item => item.Price].GreaterThan(100)))
+            .Build();
+        var untyped = YqlBuilder.Select().From("catalog")
+            .Where(w => w["category_name"].Contains("a\"b").Field("price").LessThan(30)
+                .Or(group => group["price"].GreaterThan(100)))
+            .Build();
+
+        Assert.Equal("""select * from catalog where (category_name contains "a\"b" and price < 30) or price > 100""", typed);
+        Assert.Equal(typed, untyped);
+    }
+
+    [Fact]
+    public void FieldIndexers_RejectInvalidIdentifiers()
+    {
+        Assert.Throws<ArgumentException>(() => YqlBuilder.Select().From("catalog").Where(w => w["bad name"].EqualTo(1)));
+        Assert.Throws<ArgumentException>(() => YqlBuilder<CatalogItem>.Select().Where(w => w["bad name"].EqualTo(1)));
+    }
+
+    [Fact]
     public void TypedFieldPredicates_KeepTheModelThroughChaining()
     {
         var yql = YqlBuilder<CatalogItem>.Select()

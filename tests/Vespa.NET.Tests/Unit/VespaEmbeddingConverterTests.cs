@@ -77,6 +77,14 @@ public class VespaEmbeddingConverterTests
     }
 
     [Fact]
+    public void Read_EscapedPropertyNames_PreserveValuesAndFollowingFields()
+    {
+        var result = Deserialize("""{"embedding":{"c\u0065lls":[{"address":{"x":"0"},"v\u0061lue":2.0}]},"name":"x"}""");
+        Assert.Equal([2f], result!.Embedding!);
+        Assert.Equal("x", result.Name);
+    }
+
+    [Fact]
     public void Read_Null_ReturnsNull()
     {
         var result = Deserialize("""{"embedding":null,"name":"x"}""");
@@ -108,6 +116,14 @@ public class VespaEmbeddingConverterTests
         // hex-value renders the tensor content directly as a hex string
         var result = Deserialize("""{"embedding":"3F80000040000000","name":"x"}""");
         Assert.Equal([1f, 2f], result!.Embedding!);
+        Assert.Equal("x", result.Name);
+    }
+
+    [Fact]
+    public void Read_EscapedHexString_DecodesLowercaseDigits()
+    {
+        var result = Deserialize("""{"embedding":{"values":"3\u0066800000c0000000"},"name":"x"}""");
+        Assert.Equal([1f, -2f], result!.Embedding!);
         Assert.Equal("x", result.Name);
     }
 

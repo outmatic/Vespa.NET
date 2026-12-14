@@ -88,7 +88,7 @@ public sealed class VespaChatHistoryProvider : ChatHistoryProvider
     {
         // Keep the original serializer for application-defined message values in JIT apps with reflection.
         if (VespaJsonReflection.IsEnabled)
-            return (JsonTypeInfo<List<ChatMessage>>)JsonSerializerOptions.Default.GetTypeInfo(typeof(List<ChatMessage>));
+            return JsonSerializerOptions.Default.GetTypeInfo<List<ChatMessage>>();
 
         return AgentStorageJsonContext.Default.ListChatMessage;
     }

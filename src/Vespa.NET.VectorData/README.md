@@ -2,7 +2,7 @@
 
 Use an existing Vespa application through the standalone `Microsoft.Extensions.VectorData` abstractions: write typed or dictionary records, retrieve them by key, and search their vectors with application-defined filters. The same collection can supply retrieval tools to Microsoft Agent Framework, including application-defined preference tools and Microsoft's `ChatHistoryMemoryProvider`.
 
-This optional package targets .NET 8 and .NET 10. Its dependencies are `Vespa.NET` and `Microsoft.Extensions.VectorData.Abstractions`. Agent Framework and the embedding provider are configured by the consuming application.
+This optional package targets .NET 8, 10 and 11. It depends on `Vespa.NET` and `Microsoft.Extensions.VectorData.Abstractions`. On .NET 8 it also requires `System.Text.Json` 10.0.16 or later. Agent Framework and the embedding provider are configured by the consuming application.
 
 ## Install
 
@@ -42,7 +42,7 @@ dotnet new console --output ../VespaVectorQuickstart --framework net10.0
 dotnet add ../VespaVectorQuickstart reference src/Vespa.NET.VectorData/Vespa.NET.VectorData.csproj
 ```
 
-The connector also targets `net8.0`; the Agent Framework sample below requires .NET 10. To produce a local NuGet package instead, pack only the connector:
+The connector also targets `net8.0` and `net11.0`; the Agent Framework sample below requires .NET 10. To produce a local NuGet package instead, pack only the connector:
 
 ```sh
 dotnet pack src/Vespa.NET.VectorData -c Release -o artifacts/packages
@@ -440,7 +440,7 @@ dotnet run --project samples/Vespa.NET.AgentFramework -- --history-memory --on-d
 
 Each run has a new session ID. Storage includes that session; search spans sessions for the configured application, agent and user. The provider searches before model invocation by default. `--on-demand` exposes its retrieval function to the model. Messages are saved after the response; search visibility can lag behind document writes. `VESPA_MEMORY_USER` selects the demo user, as in preference mode.
 
-Compatibility is tested with Microsoft.Agents.AI 1.26.0:
+Compatibility is tested with Microsoft.Agents.AI 1.28.0:
 
 | Agent Framework use | Support |
 |---|---|

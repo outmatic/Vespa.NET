@@ -192,6 +192,8 @@ internal static class ApplicationPackageWriter
                 throw new ArgumentException($"Document selection target '{documentType}' is not included in the package.", nameof(opts));
             if (matches.Length > 1)
                 throw new InvalidOperationException($"Duplicate document type '{documentType}': two of the supplied types map to the same schema file.");
+            if (opts.SelectionModels?.TryGetValue(documentType, out var model) == true && !types.Contains(model))
+                throw new ArgumentException($"Selection for '{documentType}' requires the model '{model}' used by WithDocumentSelection.", nameof(opts));
             if (matches.Any(target => target!.Selection is not null))
                 throw new ArgumentException($"Document type '{documentType}' already declares an attribute selection; remove it before configuring a runtime selection.", nameof(opts));
         }

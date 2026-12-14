@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -10,6 +11,8 @@ namespace Vespa.Documents;
 /// <summary>Resolves a directly selected property that has its own document JSON binding.</summary>
 internal static class DocumentFieldSelector
 {
+    private static readonly ConcurrentDictionary<PropertyInfo, string> ValidatedNames = new();
+
     // Both linkers keep inherited interface members with All. Interfaces alone
     // keeps the interface types but can drop properties that hide a selected member.
     internal const DynamicallyAccessedMemberTypes ModelMembers = DynamicallyAccessedMemberTypes.All;
@@ -23,6 +26,10 @@ internal static class DocumentFieldSelector
             : (MemberExpression)selector.Body;
         var selected = (PropertyInfo)member.Member;
         var property = EffectiveProperty<T>(selected);
+
+        // Validate the selector and resolve overrides before reusing a document binding.
+        if (ValidatedNames.TryGetValue(property, out var cachedName))
+            return cachedName;
 
         if (property.IsDefined(typeof(VespaIdAttribute), inherit: false) ||
             property.IsDefined(typeof(VespaExtraFieldsAttribute), inherit: false) ||
@@ -47,7 +54,7 @@ internal static class DocumentFieldSelector
             throw new NotSupportedException(
                 $"Property '{property.Name}' maps to '{name}' in Vespa metadata but '{jsonName}' in document JSON. Declare a matching VespaField name on the property or use an explicit native expression or field name.");
 
-        return name;
+        return ValidatedNames.GetOrAdd(property, name);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2075",

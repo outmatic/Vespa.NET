@@ -153,6 +153,29 @@ public class VespaTensorConverterTests
     }
 
     [Fact]
+    public void Write_IndexedDense_PreservesSignedAndUnsignedBytes()
+    {
+        var signed = VespaTensor.FromDenseValues<sbyte>([-128, -1, 0, 127]);
+        var unsigned = VespaTensor.FromDenseValues<byte>([0, 127, 128, 255]);
+
+        Assert.Equal("[-128,-1,0,127]", JsonSerializer.Serialize(signed, _jsonOptions));
+        Assert.Equal("[0,127,128,255]", JsonSerializer.Serialize(unsigned, _jsonOptions));
+    }
+
+    [Fact]
+    public void Write_HalfValues_UseTheSameNumbersInMixedArraysAndBlocks()
+    {
+        Half[] values = [(Half)1.5f, (Half)(-2.25f)];
+        var mixed = VespaTensor.FromMixedSingleSparse(new Dictionary<string, Half[]> { ["a"] = values });
+        var block = new TensorBlock { Address = new() { ["x"] = "a", ["y"] = "b" } };
+        block.SetValues(values);
+
+        Assert.Equal("""{"a":[1.5,-2.25]}""", JsonSerializer.Serialize(mixed, _jsonOptions));
+        Assert.Equal("""{"blocks":[{"address":{"x":"a","y":"b"},"values":[1.5,-2.25]}]}""",
+            JsonSerializer.Serialize(VespaTensor.FromBlocks([block]), _jsonOptions));
+    }
+
+    [Fact]
     public void RoundTrip_IndexedDense_Float_PreservesData()
     {
         // Arrange
@@ -766,7 +789,18 @@ public class VespaTensorConverterTests
         Assert.Equal((sbyte)1, tensor.Cells![0].Value);
     }
 
+    [Fact]
+    public void Read_WrappedInt8Values_FlattensThreeDimensionsInOrder()
+    {
+        var json = """{"type":"tensor<int8>(x[2],y[2],z[2])","values":[[[-128.0,-1],[0,1]],[[2,3],[4,127.0]]]}""";
+
+        var tensor = JsonSerializer.Deserialize<VespaTensor>(json, _jsonOptions);
+
+        Assert.Equal(new sbyte[] { -128, -1, 0, 1, 2, 3, 4, 127 }, tensor!.GetDenseValues<sbyte>());
+    }
+
     [Theory]
+    [InlineData("""{"type":"tensor<int8>(x[1],y[2])","values":[[1,2.7]]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[200.0]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[-300.0]}""")]
     [InlineData("""{"type":"tensor<int8>(x[1])","values":[2.7]}""")]

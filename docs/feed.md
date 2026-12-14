@@ -250,7 +250,8 @@ Use `TotalDocuments` when constructing a `FeedResult` with an object initializer
 |---|---|
 | `TotalOperations` | Number of operations accepted from the source |
 | `TotalDocuments` | Same count, with an initializer for callers that construct results |
-| `SuccessCount` | Successful operations |
+| `SuccessCount` | HTTP successes, including operations ignored during routing |
+| `IgnoredCount` | Subset of successes marked with `X-Vespa-Ignored-Operation: true` (Vespa 8.680+). Single writes expose `VespaResponse.WasIgnored`. Older servers cannot report these ignores. |
 | `FailureCount` | Failed operations (always exact) |
 | `IsSuccess` | `true` if no failures |
 | `SuccessRate` | `SuccessCount / TotalOperations`, or zero for an empty feed |

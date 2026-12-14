@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Vespa.Models;
 
@@ -7,12 +8,18 @@ namespace Vespa.Documents;
 
 public sealed partial class DocumentOperations
 {
+    // Avoid parsing JsonContent's default header on write. Each request owns its mutable header.
+    private static MediaTypeHeaderValue CreateJsonMediaType() => new("application/json", "utf-8");
+
     /// <summary>
     /// <c>X-Vespa-Ignored-Fields</c> is a boolean flag header — Vespa sets it to
     /// <c>true</c> when the operation contained ignored fields; it never lists them.
     /// </summary>
     private static bool HasIgnoredFields(HttpResponseMessage response) =>
-        response.Headers.TryGetValues("X-Vespa-Ignored-Fields", out var headerValues) &&
+        HasTrueHeader(response, "X-Vespa-Ignored-Fields");
+
+    private static bool HasTrueHeader(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var headerValues) &&
         headerValues.Any(v => string.Equals(v.Trim(), "true", StringComparison.OrdinalIgnoreCase));
 
     private static async Task<VespaResponse> ParseResponseAsync(
@@ -26,6 +33,7 @@ public sealed partial class DocumentOperations
         {
             IsSuccess = true,
             StatusCode = (int)response.StatusCode,
+            WasIgnored = HasTrueHeader(response, "X-Vespa-Ignored-Operation"),
             Message = "Operation completed successfully",
             HadIgnoredFields = HasIgnoredFields(response)
         };
@@ -39,7 +47,7 @@ public sealed partial class DocumentOperations
     {
         var model = VespaJsonModels.Resolve<T>(_options.JsonModels, "document writes");
         using var content = VespaJsonReflection.IsEnabled && model is null
-            ? (HttpContent)JsonContent.Create(new { fields = document }, options: VespaJsonOptions.Default)
+            ? (HttpContent)JsonContent.Create(new { fields = document }, CreateJsonMediaType(), VespaJsonOptions.Default)
             : new DocumentJsonContent<T>(document, model!.TypeInfo);
         using var response = await _httpClient.PostAsync(url, content, cancellationToken);
 
@@ -61,9 +69,9 @@ public sealed partial class DocumentOperations
     private JsonContent CreateUpdateContent(Dictionary<string, FieldOperation> fieldOperations)
     {
         if (VespaJsonReflection.IsEnabled && _options.JsonModels is null)
-            return JsonContent.Create(new { fields = fieldOperations }, options: VespaJsonOptions.Default);
+            return JsonContent.Create(new { fields = fieldOperations }, CreateJsonMediaType(), VespaJsonOptions.Default);
 
-        return JsonContent.Create(new FieldUpdateWire(fieldOperations), VespaProtocolJsonContext.Default.FieldUpdateWire);
+        return JsonContent.Create(new FieldUpdateWire(fieldOperations), VespaProtocolJsonContext.Default.FieldUpdateWire, CreateJsonMediaType());
     }
 
     private async Task<VespaResponse> SendDeleteAsync(string url, CancellationToken cancellationToken)

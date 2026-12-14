@@ -233,7 +233,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
     private static async Task DeployAsync(VespaClient client, CancellationToken ct)
     {
         using var package = new MemoryStream();
-        await using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
             await WriteAsync(archive, "services.xml", """
                 <services version="1.0"><container id="default" version="1.0"><search/><document-api/></container>
@@ -336,7 +336,7 @@ public sealed class LiveFeatureTests(ITestOutputHelper output)
 
     private static async Task WriteAsync(ZipArchive archive, string path, string content, CancellationToken ct)
     {
-        await using var stream = await archive.CreateEntry(path).OpenAsync(ct);
+        await using var stream = archive.CreateEntry(path).Open();
         await using var writer = new StreamWriter(stream, leaveOpen: true);
         await writer.WriteAsync(content.AsMemory(), ct);
     }

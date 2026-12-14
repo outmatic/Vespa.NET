@@ -31,7 +31,7 @@ public class ActivityRedactionTests : IDisposable
         _listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == VespaActivitySource.Name,
-            Sample = static (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = activity =>
             {
                 lock (_activities)

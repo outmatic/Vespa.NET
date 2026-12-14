@@ -87,6 +87,11 @@ public static class ApplicationPackageOptionsExtensions
             : new Dictionary<string, string>(options.DocumentSelections, StringComparer.Ordinal);
         selections.Add(documentType, rendered);
 
-        return options with { DocumentSelections = selections };
+        var models = options.SelectionModels is null
+            ? new Dictionary<string, Type>(StringComparer.Ordinal)
+            : new Dictionary<string, Type>(options.SelectionModels, StringComparer.Ordinal);
+        models.Add(documentType, typeof(T));
+
+        return options with { DocumentSelections = selections, SelectionModels = models.ToFrozenDictionary(StringComparer.Ordinal) };
     }
 }

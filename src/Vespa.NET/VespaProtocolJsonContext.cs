@@ -45,13 +45,17 @@ internal sealed class DocumentWire
     [JsonPropertyName("pathId")]
     public string? PathId { get; set; }
 
+    [JsonPropertyName("remove")]
+    public string? RemovedId { get; set; }
+
     public JsonElement Fields { get; set; }
 
     internal VespaDocument<T> ToDocument<T>(ModelJson<T> model) where T : class => new()
     {
-        FullId = FullId,
+        FullId = RemovedId ?? FullId,
+        IsRemoved = RemovedId is not null,
         PathId = PathId,
-        Fields = model.ReadFields(Fields, FullId)
+        Fields = RemovedId is null ? model.ReadFields(Fields, FullId) : null
     };
 }
 

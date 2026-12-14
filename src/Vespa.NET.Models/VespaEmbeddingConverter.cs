@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Vespa.Models.Tensors;
 
 namespace Vespa.Models;
 
@@ -20,7 +21,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             JsonTokenType.StartArray => ReadArray(ref reader),
             JsonTokenType.StartObject => ReadObject(ref reader),
             // presentation.format.tensors=hex-value renders dense tensors as a bare hex string
-            JsonTokenType.String => ParseHexFloats(ref reader),
+            JsonTokenType.String => new TensorHexDecoder(ref reader).DecodeFloats(),
             _ => throw new JsonException($"Unexpected token type: {reader.TokenType}")
         };
 
@@ -33,7 +34,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             if (reader.TokenType != JsonTokenType.PropertyName)
                 continue;
 
-            if (reader.GetString() is "values" or "cells")
+            if (reader.ValueTextEquals("values"u8) || reader.ValueTextEquals("cells"u8))
             {
                 reader.Read();
                 result = reader.TokenType switch
@@ -42,7 +43,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
                     // Short form mapped cells: {"cells":{"a":1.0,"b":2.0}}
                     JsonTokenType.StartObject => ReadMappedCells(ref reader),
                     // Hex-encoded dense values: {"values":"3F8000004000000..."}
-                    JsonTokenType.String => ParseHexFloats(ref reader),
+                    JsonTokenType.String => new TensorHexDecoder(ref reader).DecodeFloats(),
                     _ => SkipAndKeep(ref reader, result)
                 };
             }
@@ -101,7 +102,7 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
             if (reader.TokenType != JsonTokenType.PropertyName)
                 continue;
 
-            if (reader.GetString() == "value")
+            if (reader.ValueTextEquals("value"u8))
             {
                 reader.Read();
                 if (reader.TokenType == JsonTokenType.Number)
@@ -114,32 +115,6 @@ public sealed class VespaEmbeddingConverter : JsonConverter<float[]?>
                 reader.Skip();
             }
         }
-    }
-
-    /// <summary>
-    /// Decodes the documented hex string form for dense tensor values. Since this
-    /// converter has no access to the tensor type, values are always decoded as
-    /// float32 (8 hex digits per value, big-endian bit pattern) — the only cell
-    /// type this converter supports. Use <c>VespaTensor</c> for other cell types.
-    /// </summary>
-    private static float[] ParseHexFloats(ref Utf8JsonReader reader)
-    {
-        var hex = reader.GetString()!;
-        if (hex.Length % 8 != 0)
-            throw new JsonException(
-                $"Hex embedding value length {hex.Length} is not a multiple of 8 hex digits per float32 value");
-
-        var result = new float[hex.Length / 8];
-        for (var i = 0; i < result.Length; i++)
-        {
-            if (!uint.TryParse(hex.AsSpan(i * 8, 8),
-                    System.Globalization.NumberStyles.HexNumber,
-                    System.Globalization.CultureInfo.InvariantCulture, out var bits))
-                throw new JsonException($"Invalid hex digits in embedding value: '{hex.Substring(i * 8, 8)}'");
-            result[i] = BitConverter.UInt32BitsToSingle(bits);
-        }
-
-        return result;
     }
 
     /// <summary>

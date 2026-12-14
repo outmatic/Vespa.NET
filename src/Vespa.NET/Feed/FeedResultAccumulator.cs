@@ -12,6 +12,7 @@ internal sealed class FeedResultAccumulator(int maxRetainedErrors)
     private readonly ConcurrentQueue<FeedError> _errors = new();
     private int _totalDocuments;
     private int _successCount;
+    private int _ignoredCount;
     private int _failureCount;
     private int _errorCount;
     private int _hadIgnoredFields;
@@ -22,7 +23,12 @@ internal sealed class FeedResultAccumulator(int maxRetainedErrors)
 
     public void SetTotalDocuments(int count) => Volatile.Write(ref _totalDocuments, count);
 
-    public void IncrementSuccess() => Interlocked.Increment(ref _successCount);
+    public void IncrementSuccess(bool wasIgnored = false)
+    {
+        Interlocked.Increment(ref _successCount);
+        if (wasIgnored)
+            Interlocked.Increment(ref _ignoredCount);
+    }
 
     /// <summary>Counts a failed operation and retains its details up to the configured limit.</summary>
     public void RecordFailure(string documentId, Exception exception, FeedOperationKind? operationKind = null,
@@ -52,6 +58,7 @@ internal sealed class FeedResultAccumulator(int maxRetainedErrors)
     {
         TotalDocuments = Volatile.Read(ref _totalDocuments),
         SuccessCount = SuccessCount,
+        IgnoredCount = Volatile.Read(ref _ignoredCount),
         FailureCount = FailureCount,
         Errors = [.. _errors],
         ErrorsTruncated = Volatile.Read(ref _errorCount) > maxRetainedErrors,

@@ -213,7 +213,7 @@ public sealed partial class DocumentOperations
             VisitJsonlCheckpoint? lastCheckpoint = null;
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var reader = new StreamReader(stream, leaveOpen: true);
+            using var reader = new StreamReader(stream, bufferSize: 8 * 1024, leaveOpen: true);
 
             while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {
@@ -333,7 +333,8 @@ public sealed partial class DocumentOperations
         if (root.TryGetProperty("remove", out var removeElem))
             return new VespaDocument<T>
             {
-                FullId = removeElem.GetString() ?? string.Empty
+                FullId = removeElem.GetString() ?? string.Empty,
+                IsRemoved = true
             };
 
         string? id = null;

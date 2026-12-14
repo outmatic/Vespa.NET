@@ -198,15 +198,17 @@ public sealed partial class SearchOperations(
         Justification = "The reflection-disabled path serializes the request using generated JsonTypeInfo.")]
     private static HttpContent CreateSearchContent(VespaSearchRequest request, bool useGeneratedMetadata)
     {
+        Query.StreamingSearchExtensions.ValidateStreamingLocation(request);
+        var mediaType = new MediaTypeHeaderValue("application/json", "utf-8");
         if (VespaJsonReflection.IsEnabled && !useGeneratedMetadata)
-            return JsonContent.Create(request, options: VespaJsonOptions.Default);
+            return JsonContent.Create(request, mediaType, VespaJsonOptions.Default);
 
         // Resolve any runtime parameter types before the transport starts the request.
         var json = JsonSerializer.SerializeToUtf8Bytes(request, VespaProtocolJsonContext.Default.VespaSearchRequest);
 
         return new ByteArrayContent(json)
         {
-            Headers = { ContentType = new MediaTypeHeaderValue("application/json", "utf-8") }
+            Headers = { ContentType = mediaType }
         };
     }
 

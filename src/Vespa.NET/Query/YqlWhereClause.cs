@@ -12,6 +12,9 @@ public sealed class YqlWhereClause
 
     internal YqlWhereClause() { }
 
+    /// <summary>Start a predicate on the named field.</summary>
+    public YqlFieldClause this[string fieldName] => Field(fieldName);
+
     /// <summary>Start building a predicate on the named field</summary>
     public YqlFieldClause Field(string fieldName) =>
         new(YqlIdentifier.Validate(fieldName, nameof(fieldName)), this);

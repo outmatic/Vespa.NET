@@ -5,6 +5,9 @@ namespace Vespa.Models;
 /// </summary>
 public sealed record VespaResponse
 {
+    /// <summary>True when Vespa reports a routing ignore via X-Vespa-Ignored-Operation (8.680+).</summary>
+    public bool WasIgnored { get; init; }
+
     public bool IsSuccess { get; init; }
     public int StatusCode { get; init; }
     public string? Message { get; init; }

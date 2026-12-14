@@ -101,7 +101,7 @@ internal sealed partial class ProductJsonContext : JsonSerializerContext;
 
 Use the JSON attributes and converters in your context to match the schema. The optional function receives the short Vespa ID on reads. When you use `JsonModels`, register each fields type before sending a request, including projections. For custom query parameters or field update values, pass a `JsonElement` made with `JsonSerializer.SerializeToElement(value, typeInfo)`.
 
-Set `PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower` to match the client's default field names, and declare any custom field names with `[JsonPropertyName]` in the generated model.
+Set `PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower` to match the client's default field names, and declare any custom field names with `[JsonPropertyName]` in the generated model. For example, pair `[VespaField(Name = "state")]` with `[JsonPropertyName("state")]`. Registration checks explicit Vespa names on public properties of the registered object against the JSON contract. Generic wrappers around `With<T>` must preserve public properties for trimming.
 
 To read grouping outputs with generated metadata, pass your context's `Options` to `GetAggregation<T>` or `TryGetAggregation<T>`. Include each result type in that context.
 
@@ -109,7 +109,7 @@ Typed document selectors inspect the model's inheritance chain to resolve overri
 
 ### Trimming and Native AOT
 
-Use `Vespa.NET` and `Vespa.NET.Models` 4.0 with registered JSON metadata in trimmed and Native AOT applications. We verified the installed packages in self-contained .NET 8 and .NET 10 applications on macOS Arm64 and Linux x64, with Linux x64 run under emulation. JSON reflection was disabled in all runs. The HTTP fixture covers document operations, search, visits, grouping, feed, dependency injection and package generation with registered schema types.
+Use `Vespa.NET` and `Vespa.NET.Models` 4.0 with registered JSON metadata in trimmed and Native AOT applications. We verified the installed packages in self-contained .NET 8 and .NET 10 applications on macOS Arm64 and Linux x64, with Linux x64 run under emulation. We also verified .NET 11 on macOS Arm64. JSON reflection was disabled in all runs. The HTTP fixture covers document operations, search, visits, grouping, feed, dependency injection and package generation with registered schema types.
 
 Compatibility applies to the paths that use registered metadata. Runtime discovery through `VespaSchemaBuilder` and direct JSON deserialization of `SearchHit<T>` still use reflection or runtime code generation. `Vespa.NET.Testcontainers` was part of the installed dependency graph, and its Docker helper is exercised in the JIT integration tests. [Search response deserialization](search.md#read-a-response-with-generated-json-metadata)
 

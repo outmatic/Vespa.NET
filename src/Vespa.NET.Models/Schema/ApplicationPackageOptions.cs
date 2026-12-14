@@ -9,6 +9,7 @@ public sealed record ApplicationPackageOptions
 {
     private readonly IReadOnlyDictionary<string, string>? _documentSelections;
 
+    internal IReadOnlyDictionary<string, Type>? SelectionModels { get; init; }
     internal IReadOnlyDictionary<Type, IReadOnlyList<RankProfileDefinition>>? RankProfiles { get; init; }
     internal IReadOnlyDictionary<Type, IReadOnlyList<DocumentSummaryDefinition>>? DocumentSummaries { get; init; }
 
@@ -21,8 +22,12 @@ public sealed record ApplicationPackageOptions
     public IReadOnlyDictionary<string, string>? DocumentSelections
     {
         get => _documentSelections;
-        init => _documentSelections = value is null ? null :
-            new Dictionary<string, string>(value, StringComparer.Ordinal).ToFrozenDictionary(StringComparer.Ordinal);
+        init
+        {
+            _documentSelections = value is null ? null :
+                new Dictionary<string, string>(value, StringComparer.Ordinal).ToFrozenDictionary(StringComparer.Ordinal);
+            SelectionModels = null;
+        }
     }
 
     /// <summary>

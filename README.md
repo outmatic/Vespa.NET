@@ -2,9 +2,9 @@
 
 # Vespa.NET
 
-**Typed document, search and feed APIs for [Vespa.ai](https://vespa.ai) on .NET 8 and .NET 10.**
+**Typed document, search and feed APIs for [Vespa.ai](https://vespa.ai) on .NET 8, 10 and 11.**
 
-[![NuGet](https://img.shields.io/nuget/vpre/Vespa.NET?style=flat-square&logo=nuget&color=004880)](https://www.nuget.org/packages/Vespa.NET) [![.NET 10](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![.NET 8](https://img.shields.io/badge/.NET-8.0_(LTS)-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/outmatic/Vespa.NET/blob/main/LICENSE)
+[![NuGet](https://img.shields.io/nuget/vpre/Vespa.NET?style=flat-square&logo=nuget&color=004880)](https://www.nuget.org/packages/Vespa.NET) [![.NET 11](https://img.shields.io/badge/.NET-11.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![.NET 10](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![.NET 8](https://img.shields.io/badge/.NET-8.0-512bd4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com) [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/outmatic/Vespa.NET/blob/main/LICENSE)
 
 </div>
 
@@ -51,12 +51,14 @@ Wait for the config server at `http://localhost:19071/ApplicationStatus` to resp
 ```bash
 dotnet new console --name VespaQuickstart --framework net10.0
 cd VespaQuickstart
-dotnet add package Vespa.NET --version 4.0.0-preview.1
+dotnet add package Vespa.NET --version 4.0.0-preview.2
 ```
 
 The example targets this preview. To select the latest available version including prereleases, use `dotnet add package Vespa.NET --prerelease`. To install the latest stable release, use `dotnet add package Vespa.NET`.
 
-Use `--framework net8.0` to target .NET 8.
+Use `--framework net11.0` for .NET 11 or `--framework net8.0` for existing .NET 8 applications. .NET 8 is retained for compatibility after Microsoft's end of support.
+
+Building this repository requires the .NET 11 SDK. Each library target uses its default C# language version. Install the .NET 10 and 11 runtimes for the default tests. With the .NET 8 runtime installed, add `-p:TestNet8=true` to include it in the core and VectorData tests.
 
 Use generated JSON metadata when publishing a Vespa.NET 4.0 app with trimming or Native AOT. The support notes list the paths and platforms tested from installed packages. [Trimming and Native AOT](docs/configuration.md#trimming-and-native-aot)
 
@@ -219,15 +221,14 @@ using Vespa.Query;
 
 var yql = YqlBuilder<Product>
     .Select(p => p.Name, p => p.Price)
-    .Where(w =>
-    {
-        w.Field(p => p.Price).GreaterThan(10);
-        w.Field(p => p.Name).Contains("laptop");
-    })
+    .Where(w => w[p => p.Price].GreaterThan(10)
+        [p => p.Name].Contains("laptop"))
     .OrderBy(p => p.Price, SortDirection.Descending)
     .Limit(20)
     .Build();
 ```
+
+Both builders accept `w["price"]` as shorthand for `w.Field("price")`. With a typed builder, `w[p => p.Price]` also honors `[VespaField]` mappings. You can mix indexers and `.Field()` in the same chain.
 
 Fluent request builder captures YQL + ranking in one chain:
 

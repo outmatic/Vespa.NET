@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 
 namespace Vespa.Models.Tensors;
@@ -11,7 +12,7 @@ internal static class TensorJsonReader
         {
             JsonTokenType.Null => null,
             JsonTokenType.String => FromDenseArray(
-                TensorHexDecoder.Decode(reader.GetString()!, tensorType, VespaTensor.DetectValueType(tensorType)), tensorType),
+                new TensorHexDecoder(ref reader).Decode(tensorType, VespaTensor.DetectValueType(tensorType)), tensorType),
             JsonTokenType.StartArray => ReadArrayFormat(ref reader, tensorType),
             JsonTokenType.StartObject => ReadObjectFormat(ref reader, tensorType),
             _ => throw new JsonException($"Unexpected token type for tensor: {reader.TokenType}")
@@ -55,12 +56,12 @@ internal static class TensorJsonReader
     private static VespaTensor ReadDenseArray(ref Utf8JsonReader reader, Type valueType, string? tensorType)
     {
         if (valueType == typeof(float))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetSingle()), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetSingle()), tensorType);
 
         if (valueType == typeof(sbyte))
-            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => ToInt8(r.GetDouble())), tensorType);
+            return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => ToInt8(r.GetDouble())), tensorType);
 
-        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref r) => r.GetDouble()), tensorType);
+        return FromDenseArray(ReadFlatDenseValues(ref reader, static (ref Utf8JsonReader r) => r.GetDouble()), tensorType);
     }
 
     /// <summary>
@@ -70,33 +71,44 @@ internal static class TensorJsonReader
     /// </summary>
     private static T[] ReadFlatDenseValues<T>(ref Utf8JsonReader reader, ReadJsonNumber<T> readValue)
     {
-        var values = new List<T>();
+        var buffer = ArrayPool<T>.Shared.Rent(256);
+        var count = 0;
         var depth = 0;
-
-        while (true)
+        try
         {
-            switch (reader.TokenType)
+            do
             {
-                case JsonTokenType.Number:
-                    values.Add(readValue(ref reader));
-                    break;
-
-                case JsonTokenType.StartArray:
-                    depth++;
-                    break;
-
-                case JsonTokenType.EndArray:
-                    if (depth == 0)
-                        return [.. values];
-                    depth--;
-                    break;
-
-                default:
-                    throw new JsonException($"Unexpected token {reader.TokenType} in dense tensor array");
+                switch (reader.TokenType)
+                {
+                    case JsonTokenType.Number:
+                        if (count == buffer.Length)
+                        {
+                            var larger = ArrayPool<T>.Shared.Rent(checked(count * 2));
+                            buffer.CopyTo(larger, 0);
+                            ArrayPool<T>.Shared.Return(buffer);
+                            buffer = larger;
+                        }
+                        buffer[count++] = readValue(ref reader);
+                        break;
+                    case JsonTokenType.StartArray:
+                        depth++;
+                        break;
+                    case JsonTokenType.EndArray:
+                        if (depth == 0)
+                            return buffer.AsSpan(0, count).ToArray();
+                        depth--;
+                        break;
+                    default:
+                        throw new JsonException($"Unexpected token {reader.TokenType} in dense tensor array");
+                }
             }
+            while (reader.Read());
 
-            if (!reader.Read())
-                throw new JsonException("Unexpected end of JSON while reading a dense tensor array");
+            throw new JsonException("Unexpected end of JSON while reading a dense tensor array");
+        }
+        finally
+        {
+            ArrayPool<T>.Shared.Return(buffer);
         }
     }
 
@@ -125,6 +137,9 @@ internal static class TensorJsonReader
 
     private static VespaTensor ReadObjectFormat(ref Utf8JsonReader reader, string? declaredType)
     {
+        if (TryReadDenseObject(ref reader, declaredType) is { } dense)
+            return dense;
+
         using var doc = JsonDocument.ParseValue(ref reader);
         var root = doc.RootElement;
         // In value-only forms, "type", "values", "cells" and "blocks" can be
@@ -165,6 +180,60 @@ internal static class TensorJsonReader
         return ParseMappedOrMixed(properties, valueType, tensorType);
     }
 
+    // Probe a copy so ambiguous labels and other tensor forms still use the full parser.
+    private static VespaTensor? TryReadDenseObject(ref Utf8JsonReader reader, string? declaredType)
+    {
+        var probe = reader;
+        string? responseType = null;
+        Utf8JsonReader hex = default;
+        VespaTensor? dense = null;
+        while (probe.Read() && probe.TokenType == JsonTokenType.PropertyName)
+        {
+            if (probe.ValueTextEquals("type"u8))
+            {
+                if (responseType is not null || !probe.Read() || probe.TokenType != JsonTokenType.String)
+                    return null;
+                responseType = probe.GetString();
+                continue;
+            }
+
+            if (dense is not null || hex.TokenType != JsonTokenType.None ||
+                !(probe.ValueTextEquals("values"u8) || probe.ValueTextEquals("cells"u8)) || !probe.Read())
+                return null;
+            if (probe.TokenType == JsonTokenType.String)
+            {
+                hex = probe;
+                continue;
+            }
+
+            var knownType = responseType ?? declaredType;
+            if (probe.TokenType != JsonTokenType.StartArray || knownType is null || knownType.Contains('{') ||
+                !probe.Read() || probe.TokenType is not (JsonTokenType.Number or JsonTokenType.StartArray))
+                return null;
+
+            // A later type or duplicate field can change how these values are interpreted.
+            try
+            {
+                dense = ReadDenseArray(ref probe, VespaTensor.DetectValueType(knownType), knownType);
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException)
+            {
+                return null;
+            }
+        }
+
+        var tensorType = responseType ?? declaredType;
+        if (probe.TokenType != JsonTokenType.EndObject || tensorType is null ||
+            !tensorType.StartsWith("tensor", StringComparison.Ordinal) || tensorType.Contains('{'))
+            return null;
+        if (dense is null ? hex.TokenType == JsonTokenType.None : dense.Type != tensorType)
+            return null;
+
+        reader = probe;
+
+        return dense ?? Read(ref hex, tensorType);
+    }
+
     private static bool IsDenseBlockValue(JsonElement value) =>
         value.ValueKind == JsonValueKind.String ||
         (value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(e => e.ValueKind is JsonValueKind.Number or JsonValueKind.Array));
@@ -177,7 +246,7 @@ internal static class TensorJsonReader
 
         // Hex-encoded dense values (presentation.format.tensors=hex)
         if (cellsElem.ValueKind == JsonValueKind.String)
-            return FromDenseArray(TensorHexDecoder.Decode(cellsElem.GetString()!, tensorType, valueType), tensorType);
+            return FromDenseArray(new TensorHexDecoder(cellsElem.GetString()!).Decode(tensorType, valueType), tensorType);
 
         if (cellsElem.ValueKind != JsonValueKind.Array)
             throw new JsonException($"Unexpected JSON value for tensor 'cells': {cellsElem.ValueKind}");
@@ -205,32 +274,44 @@ internal static class TensorJsonReader
     private static Array ParseTypedValuesElement(JsonElement element, string? tensorType, Type valueType)
     {
         if (element.ValueKind == JsonValueKind.String)
-            return TensorHexDecoder.Decode(element.GetString()!, tensorType, valueType);
+            return new TensorHexDecoder(element.GetString()!).Decode(tensorType, valueType);
 
         if (element.ValueKind != JsonValueKind.Array)
             throw new JsonException($"Expected an array or hex string for tensor values, got {element.ValueKind}");
 
-        var flat = new List<JsonElement>();
-        FlattenValues(element, flat);
-
         if (valueType == typeof(float))
-            return flat.Select(e => e.GetSingle()).ToArray();
-
+            return ReadValues(element, static e => e.GetSingle());
         if (valueType == typeof(sbyte))
-            return flat.Select(e => ToInt8(e.GetDouble())).ToArray();
+            return ReadValues(element, static e => ToInt8(e.GetDouble()));
 
-        return flat.Select(e => e.GetDouble()).ToArray();
+        return ReadValues(element, static e => e.GetDouble());
     }
 
-    private static void FlattenValues(JsonElement array, List<JsonElement> output)
+    private static T[] ReadValues<T>(JsonElement array, Func<JsonElement, T> read)
     {
-        foreach (var item in array.EnumerateArray())
+        var values = new T[CountValues(array)];
+        var index = 0;
+        Fill(array);
+
+        return values;
+
+        void Fill(JsonElement current)
         {
-            if (item.ValueKind == JsonValueKind.Array)
-                FlattenValues(item, output);
-            else
-                output.Add(item);
+            foreach (var item in current.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.Array)
+                    Fill(item);
+                else
+                    values[index++] = read(item);
         }
+    }
+
+    private static int CountValues(JsonElement array)
+    {
+        var count = 0;
+        foreach (var item in array.EnumerateArray())
+            count += item.ValueKind == JsonValueKind.Array ? CountValues(item) : 1;
+
+        return count;
     }
 
     private static VespaTensor ParseCellsAndBlocks(JsonElement arrayElem, Type valueType, string? tensorType)

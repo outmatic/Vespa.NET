@@ -43,7 +43,7 @@ public sealed partial class FeedOperations
 
             if (response.HadIgnoredFields && accumulator.MarkIgnoredFields() && _logger is not null)
                 LogIgnoredFields(_logger, documentId);
-            accumulator.IncrementSuccess();
+            accumulator.IncrementSuccess(response.WasIgnored);
 
             return null;
         }

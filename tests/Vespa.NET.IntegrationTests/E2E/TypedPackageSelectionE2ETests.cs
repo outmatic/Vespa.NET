@@ -125,9 +125,9 @@ public sealed class TypedPackageSelectionE2ETests
         using var package = new MemoryStream();
         VespaSchemaBuilder.GenerateApplicationPackage(package, Schemas, options);
         package.Position = 0;
-        await using (var zip = new ZipArchive(package, ZipArchiveMode.Update, leaveOpen: true))
+        using (var zip = new ZipArchive(package, ZipArchiveMode.Update, leaveOpen: true))
         {
-            await using var entry = await zip.GetEntry("services.xml")!.OpenAsync(token);
+            await using var entry = zip.GetEntry("services.xml")!.Open();
             var services = await XDocument.LoadAsync(entry, LoadOptions.None, token);
             var documents = Assert.Single(services.Descendants("documents"));
             Assert.Equal("true", (string?)documents.Attribute("garbage-collection"));

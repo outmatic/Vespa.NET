@@ -144,6 +144,29 @@ public sealed class TypedStreamingSelectionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FinalRequestRejectsConflictingLocationsBeforeTransport(bool generated)
+    {
+        using var handler = new MockHttpMessageHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8080") };
+        var search = new SearchOperations(http, new()
+        {
+            JsonModels = generated ? new VespaJsonModels().With(TestModelJson.Default.GeneratedJsonProduct) : null
+        });
+        var request = new VespaSearchRequest { Yql = "select * from product where true" };
+        var selected = request.WithStreamingGroups("A");
+        VespaSearchRequest[] conflicts = [
+            selected.WithParameter("streaming.selection", "id.group == 'B'"),
+            selected with { StreamingGroupName = "B" },
+            request.WithParameter("streaming.groupname", "A").WithParameter("streaming.selection", "true")
+        ];
+        foreach (var conflict in conflicts)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => search.SearchAsync<GeneratedJsonProduct>(conflict));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("other")]
     public void GroupNameConflictsLeaveBothPropertiesIntact(string group)

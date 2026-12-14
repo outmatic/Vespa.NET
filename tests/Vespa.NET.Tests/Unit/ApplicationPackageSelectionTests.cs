@@ -163,6 +163,22 @@ public sealed class ApplicationPackageSelectionTests
     }
 
     [Fact]
+    public void TypedSelectionRequiresTheOriginalModelEvenAfterChaining()
+    {
+        using var output = new MemoryStream();
+        var options = new ApplicationPackageOptions()
+            .WithDocumentSelection<Product>(p => p.Quantity > 0)
+            .WithDocumentSelection<Other>(p => p.Enabled);
+        var error = Assert.Throws<ArgumentException>(() =>
+            VespaSchemaBuilder.GenerateApplicationPackage(output, [typeof(SameTarget), typeof(Other)], options));
+
+        Assert.Contains(nameof(Product), error.Message);
+        Assert.Equal(0, output.Length);
+        var raw = options with { DocumentSelections = new Dictionary<string, string> { ["product"] = "true" } };
+        Assert.Null(raw.SelectionModels);
+    }
+
+    [Fact]
     public void RuntimeSelection_RejectsAmbiguousTargetsBeforeWritingZip()
     {
         using var output = new MemoryStream();
