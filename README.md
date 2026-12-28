@@ -51,10 +51,10 @@ Wait for the config server at `http://localhost:19071/ApplicationStatus` to resp
 ```bash
 dotnet new console --name VespaQuickstart --framework net10.0
 cd VespaQuickstart
-dotnet add package Vespa.NET --version 4.0.0-preview.2
+dotnet add package Vespa.NET --version 4.0.0-rc.1
 ```
 
-The example targets this preview. To select the latest available version including prereleases, use `dotnet add package Vespa.NET --prerelease`. To install the latest stable release, use `dotnet add package Vespa.NET`.
+The example targets the first 4.0 release candidate. To select the latest available version including prereleases, use `dotnet add package Vespa.NET --prerelease`. To install the latest stable release, use `dotnet add package Vespa.NET`.
 
 Use `--framework net11.0` for .NET 11 or `--framework net8.0` for existing .NET 8 applications. .NET 8 is retained for compatibility after Microsoft's end of support.
 
