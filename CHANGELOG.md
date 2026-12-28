@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## [4.0.0-rc.1] - Unreleased
+## [4.0.0-rc.1] - 2026-12-28
 
 - Default HTTP and feed retries now skip updates that could apply a change twice, including increments and array removals by index. [Retry rules](docs/feed.md#automatic-retry-429--503)
 - Document operations reject blank IDs and path segments equal to `.` or `..` before sending a request. This prevents a single-document read from becoming a visit.
