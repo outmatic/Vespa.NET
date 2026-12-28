@@ -40,7 +40,9 @@ Use named arguments for conditions. `PutAsync(id, product, "product.price > 0")`
 
 The same document-type validation applies to reads, writes and feeds. Use names that match `[A-Za-z_][A-Za-z0-9_]*` and avoid the reserved names `true`, `false`, `and`, `or`, `not`, `null` and `id`, ignoring case.
 
-Pass a complete, valid Vespa ID or a bare ID. A malformed string with the full ID structure now fails local validation. A valid full ID must match the operation's namespace and document type. Numeric group IDs must be non-negative. Built-in feeds report malformed full IDs as per-entry errors.
+Pass a complete, valid Vespa ID or a bare ID. A malformed string with the full ID structure now fails local validation. A valid full ID must match the operation's namespace and document type. The user ID, group and namespace must each be nonblank and cannot equal `.` or `..` because URI normalization would change the target. Embedded dots remain valid. Numeric group IDs must be non-negative. Built-in feeds report invalid IDs as per-entry errors.
+
+The default HTTP and feed retry policies now skip an entire field update if it contains an operation other than `assign` or `remove`, or removes by array index. After losing a response, check the stored state before retrying an increment manually. Review any [custom resilience strategy](configuration.md#di-integration) separately.
 
 ## Write request options
 

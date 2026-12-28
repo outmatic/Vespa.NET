@@ -12,12 +12,13 @@ namespace Vespa.Tests.Unit;
 public sealed partial class MixedFeedTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Feed_WithMalformedFullId_RecordsLocalFailureAndProcessesTheNextDocument(bool mixed)
+    [InlineData(false, "id:other:other:n=oops:item")]
+    [InlineData(true, "id:other:other:n=oops:item")]
+    [InlineData(false, "id:tenant:inventory::")]
+    [InlineData(true, ".")]
+    public async Task Feed_WithInvalidId_RecordsLocalFailureAndProcessesTheNextDocument(bool mixed, string invalidId)
     {
         using var harness = new Harness();
-        const string invalidId = "id:other:other:n=oops:item";
         var item = new Item { Price = 10 };
 
         var result = mixed

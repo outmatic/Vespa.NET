@@ -133,6 +133,10 @@ public sealed class VespaClientOptions
 
     /// <summary>
     /// Enable automatic retry on transient failures.
+    /// <para>The default HTTP and feed policies retry a field update only when every operation
+    /// is an assignment or a removal without an array index. After an ambiguous failure,
+    /// check the stored state before resubmitting an increment or other non-idempotent update.
+    /// A custom HTTP resilience strategy controls its own retries.</para>
     /// <para>Applies at two levels: clients registered via DI (<c>AddVespaClient</c>) install an
     /// HTTP-handler resilience pipeline that retries transient responses before they surface,
     /// and the feed pipeline (<see cref="Feed.IFeedOperations"/>) additionally re-sends

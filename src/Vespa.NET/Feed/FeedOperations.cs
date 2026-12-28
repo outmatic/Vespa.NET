@@ -66,7 +66,7 @@ public sealed partial class FeedOperations(
                 condition: doc.Condition,
                 cancellationToken: ct),
             (docId, ex) => { if (_logger != null) LogDocumentUpdateFailed(_logger, docId, ex); },
-            onProgress: null, cancellationToken);
+            onProgress: null, cancellationToken, canRetry: static doc => FieldUpdateRetry.IsIdempotent(doc.Fields));
     }
 
     public Task<FeedResult> BulkDeleteAsync(
@@ -159,7 +159,8 @@ public sealed partial class FeedOperations(
         Func<FeedDocument<T>, CancellationToken, Task<VespaResponse>> operation,
         Action<string, Exception> onError,
         Action<FeedProgress>? onProgress,
-        CancellationToken cancellationToken) where T : class
+        CancellationToken cancellationToken,
+        Predicate<FeedDocument<T>>? canRetry = null) where T : class
     {
         if (_logger != null) LogPipelineStart(_logger, maxConcurrency, boundedCapacity);
 
@@ -191,7 +192,7 @@ public sealed partial class FeedOperations(
                 await foreach (var doc in channel.Reader.ReadAllAsync(pipelineToken))
                 {
                     if (await ExecuteFeedItemAsync(doc, doc.Id, operation, accumulator, pipelineToken,
-                        (doc.ExpectedDocumentType, documentType)) is { } error)
+                        (doc.ExpectedDocumentType, documentType), canRetry) is { } error)
                     {
                         accumulator.RecordFailure(doc.Id, error);
                         onError(doc.Id, error);

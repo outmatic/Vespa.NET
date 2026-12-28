@@ -66,7 +66,8 @@ public sealed partial class FeedOperations
                     var item = feedScheduler.Take(queue);
                     var operation = item.Operation;
                     var ns = operation.Namespace ?? _options.DefaultNamespace;
-                    if (await ExecuteFeedItemAsync(operation, operation.Id, executeOperation, accumulator, pipelineToken) is { } error)
+                    if (await ExecuteFeedItemAsync(operation, operation.Id, executeOperation, accumulator, pipelineToken,
+                        canRetry: static op => op.CanRetry) is { } error)
                     {
                         accumulator.RecordFailure(operation.Id, error, operation.Kind, operation.DocumentType, ns, item.Index);
                         if (_logger is not null)

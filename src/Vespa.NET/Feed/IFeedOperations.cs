@@ -13,7 +13,9 @@ namespace Vespa.Feed;
 /// thrown carrying the partial <see cref="FeedResult"/>, with the original fault as its inner
 /// exception. Cancellation via the caller's token surfaces as
 /// <see cref="OperationCanceledException"/>.</para>
-/// <para><b>Retry semantics:</b> when <see cref="VespaClientOptions.EnableRetry"/> is set, each
+/// <para>The feed retries a field update only if every operation is an assignment or
+/// a removal without an array index. Other field updates fail on the first error.</para>
+/// <para>When <see cref="VespaClientOptions.EnableRetry"/> is set, each eligible
 /// document operation that fails with HTTP 429 (<see cref="VespaTooManyRequestsException"/>,
 /// honoring its <see cref="VespaTooManyRequestsException.RetryAfter"/>) or HTTP 503
 /// (<see cref="VespaServerException"/>) is re-sent with exponential backoff and jitter, up to

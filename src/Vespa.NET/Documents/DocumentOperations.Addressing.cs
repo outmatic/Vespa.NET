@@ -196,7 +196,7 @@ public sealed partial class DocumentOperations
     {
         var ns = ResolveNamespace(@namespace);
         var url = BuildUrl(
-            $"{DocTypePrefix(documentType, ns)}/{scheme}/{Uri.EscapeDataString(bucket)}/{Uri.EscapeDataString(localId)}",
+            $"{DocTypePrefix(documentType, ns)}/{scheme}/{EscapePathSegment(bucket, scheme)}/{EscapePathSegment(localId, nameof(localId))}",
             requestOptions,
             extraParams);
 
