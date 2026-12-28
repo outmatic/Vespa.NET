@@ -307,13 +307,8 @@ public sealed partial class DocumentOperations
             extraParams: [("destinationCluster", destinationCluster)], requestOptions, continuation, contentFactory: null, cancellationToken);
     }
 
-    private string SelectionBasePath(string documentType, string? @namespace, SelectionRequestOptions? requestOptions)
-    {
-        if (requestOptions?.Group is { } group && string.IsNullOrWhiteSpace(group))
-            throw new ArgumentException("Group must not be blank.", nameof(requestOptions));
-
-        return DocumentCollectionPath(documentType, @namespace, requestOptions?.Group, requestOptions?.Number, nameof(requestOptions));
-    }
+    private string SelectionBasePath(string documentType, string? @namespace, SelectionRequestOptions? requestOptions) =>
+        DocumentCollectionPath(documentType, @namespace, requestOptions?.Group, requestOptions?.Number, nameof(requestOptions));
 
     private static void ValidateRootSelection(string selection, string cluster, SelectionRequestOptions? requestOptions)
     {

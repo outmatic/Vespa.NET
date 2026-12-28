@@ -63,6 +63,7 @@ Notes:
 - The SDK applies `ApiKey`, `DefaultRequestHeaders` and timeout to both the data-plane client and the admin client. When it builds the handlers, it also applies the connection and certificate options to both.
 - `Endpoint` and `ConfigServerEndpoint` must be absolute `http://`/`https://` URLs; `DefaultNamespace` and `Tenant` must be non-empty.
 - `EnableRetry` and `EnableCircuitBreaker` configure HTTP resilience through `AddVespaClient`. A directly constructed client uses feed-level retry when enabled and logs a warning about HTTP resilience if a logger is supplied.
+- The default HTTP and feed policies retry field updates only when every operation is `assign` or a `remove` without an array index. This applies to single documents, updates by selection and feeds. If the response to an increment is lost, the server may already have applied it. Check the stored value before resubmitting. [Vespa write semantics](https://docs.vespa.ai/en/writing/reads-and-writes.html#operations)
 - `UseCompression` enables automatic gzip and deflate response decompression on SDK-built handlers. The handler sets `Accept-Encoding`. Request bodies are sent uncompressed. For a caller-supplied `HttpClient`, configure response decompression on its handler. [Automatic decompression](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.automaticdecompression)
 - `CircuitBreakerMinimumThroughput` sets how many HTTP attempts the default DI circuit breaker must sample before it can open. It defaults to `5` and must be at least `2` when the breaker is enabled. Once the minimum is reached, a handled failure opens the circuit if at least half the sampled attempts have failed. Retries count as separate attempts. [Polly circuit breaker](https://www.pollydocs.org/strategies/circuit-breaker.html)
 - `UseProxy` defaults to `false` (requests bypass the system proxy); set it to `true` to honor `HTTPS_PROXY` and friends.
@@ -143,7 +144,9 @@ builder.Services.AddVespaClientWithResilienceStrategy(
     options,
     (pipeline, context) =>
     {
-        pipeline.AddRetry(new HttpRetryStrategyOptions { MaxRetryAttempts = 5 });
+        var retry = new HttpRetryStrategyOptions { MaxRetryAttempts = 5 };
+        retry.DisableFor(HttpMethod.Put);
+        pipeline.AddRetry(retry);
     });
 
 // Inject IVespaClient in your service
@@ -155,6 +158,8 @@ public class ProductService(IVespaClient vespa)
 ```
 
 Resolve a named client with `GetRequiredKeyedService<IVespaClient>(name)`. Names are case-sensitive. `Vespa.NET` is reserved for the unnamed client, so choose a different name for a keyed registration.
+
+`AddVespaClientWithResilienceStrategy` replaces the default HTTP strategy. The example disables HTTP retries for every `PUT` because Vespa uses that verb for partial updates. Feed-level retries still follow the [feed rules](feed.md#automatic-retry-429--503).
 
 ---
 

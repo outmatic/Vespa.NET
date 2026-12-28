@@ -38,7 +38,7 @@ public static class VespaDocumentId
     /// <summary>
     /// Attempts to parse a full Vespa document ID into its structural segments.
     /// Returns <see langword="false"/> for bare IDs and for <c>id:</c>-prefixed strings that
-    /// do not follow the grammar (missing segments, empty namespace/type, or a key/value-pairs
+    /// do not follow the grammar (missing segments, empty namespace/type, blank user ID, or a key/value-pairs
     /// segment that is neither empty nor a valid <c>g=</c>/<c>n=</c> location selector).
     /// </summary>
     public static bool TryParse(string id, [NotNullWhen(true)] out VespaDocumentIdParts? parts)
@@ -48,7 +48,8 @@ public static class VespaDocumentId
             return false;
 
         var segments = id.Split(':', 5);
-        if (segments.Length != 5 || segments[1].Length == 0 || segments[2].Length == 0)
+        if (segments.Length != 5 || segments[1].Length == 0 || segments[2].Length == 0 ||
+            string.IsNullOrWhiteSpace(segments[4]))
             return false;
 
         string? group = null;

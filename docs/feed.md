@@ -109,7 +109,7 @@ A typed condition is evaluated against the stored document and does not add a do
 - Different documents can execute concurrently. There is no global completion order or coordination between separate feed calls or clients.
 - `MaxConcurrency` (default 64) limits in-flight operations. `BoundedCapacity` (default 256) limits queued operations across all documents, including operations waiting behind a busy document. The source can have one additional prefetched entry.
 
-Retries follow the same rules described below. Ordering does not provide exactly-once execution: replaying non-idempotent updates such as increments can apply them more than once. Use test-and-set conditions when needed; see [Vespa reads and writes](https://docs.vespa.ai/en/writing/reads-and-writes.html).
+Before replaying a failed feed entry, check whether Vespa already applied the write. Ordering alone cannot guarantee exactly-once execution. Consider [test-and-set conditions](https://docs.vespa.ai/en/writing/reads-and-writes.html) when replaying operations.
 
 For mixed feeds, `FeedError` includes `OperationKind`, `DocumentType`, the resolved `Namespace`, and a zero-based `OperationIndex` in the source. These distinguish mutations with the same local ID. `FeedProgress` provides the corresponding `LastOperationKind`, `LastDocumentType`, `LastNamespace`, and `OperationIndex`. The additional metadata is null for the existing bulk and generic feed APIs.
 
@@ -232,7 +232,9 @@ A throwing callback faults the pipeline (see [Error Handling](#error-handling)).
 
 ## Automatic Retry (429 / 503)
 
-When `VespaClientOptions.EnableRetry` is set (the default), the feed pipeline re-sends individual document operations that fail with HTTP 429 (`VespaTooManyRequestsException`) or HTTP 503 (`VespaServerException`) — Vespa's transient backpressure signals:
+When `VespaClientOptions.EnableRetry` is set (the default), the feed pipeline retries puts, deletes and eligible field updates after HTTP 429 or 503.
+
+An update is eligible only when every operation is `assign` or a `remove` without an array index. Removing an element by index shifts its successor into the same position. An increment, an array append or any other operation outside this list disables retries for the entire update. The feed records the error once and continues with subsequent entries. The default HTTP strategy follows the same rule. [Vespa array removal](https://docs.vespa.ai/en/reference/schemas/document-json-format.html#remove)
 
 - The server's `Retry-After` header is honored when present; otherwise exponential backoff from `VespaClientOptions.FeedRetryBaseDelay` (default 200 ms) with jitter, capped at 30 s.
 - At most `VespaClientOptions.MaxRetryAttempts` extra attempts per document (default 3); once exhausted, the document counts as a single failure.

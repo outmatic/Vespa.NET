@@ -14,7 +14,8 @@ public sealed partial class FeedOperations
         Func<TItem, CancellationToken, Task<VespaResponse>> operation,
         FeedResultAccumulator accumulator,
         CancellationToken cancellationToken,
-        (string? ExpectedType, string DocumentType)? batchTarget = null)
+        (string? ExpectedType, string DocumentType)? batchTarget = null,
+        Predicate<TItem>? canRetry = null)
     {
         try
         {
@@ -31,7 +32,8 @@ public sealed partial class FeedOperations
                     break;
                 }
                 catch (VespaException ex) when (
-                    _options.EnableRetry && attempt < _options.MaxRetryAttempts && IsRetryableFeedError(ex))
+                    _options.EnableRetry && attempt < _options.MaxRetryAttempts && IsRetryableFeedError(ex) &&
+                    (canRetry is null || canRetry(item)))
                 {
                     var delay = ComputeRetryDelay(_options.FeedRetryBaseDelay, attempt,
                         (ex as VespaTooManyRequestsException)?.RetryAfter);

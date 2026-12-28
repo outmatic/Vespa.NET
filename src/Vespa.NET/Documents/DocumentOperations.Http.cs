@@ -68,10 +68,11 @@ public sealed partial class DocumentOperations
         Justification = "The reflection-disabled path creates content with generated metadata for the update envelope.")]
     private JsonContent CreateUpdateContent(Dictionary<string, FieldOperation> fieldOperations)
     {
+        var update = new FieldUpdateWire(fieldOperations);
         if (VespaJsonReflection.IsEnabled && _options.JsonModels is null)
-            return JsonContent.Create(new { fields = fieldOperations }, CreateJsonMediaType(), VespaJsonOptions.Default);
+            return JsonContent.Create(update, CreateJsonMediaType(), VespaJsonOptions.Default);
 
-        return JsonContent.Create(new FieldUpdateWire(fieldOperations), VespaProtocolJsonContext.Default.FieldUpdateWire, CreateJsonMediaType());
+        return JsonContent.Create(update, VespaProtocolJsonContext.Default.FieldUpdateWire, CreateJsonMediaType());
     }
 
     private async Task<VespaResponse> SendDeleteAsync(string url, CancellationToken cancellationToken)

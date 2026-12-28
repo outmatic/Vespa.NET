@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [4.0.0-rc.1] - Unreleased
+
+- Default HTTP and feed retries now skip updates that could apply a change twice, including increments and array removals by index. [Retry rules](docs/feed.md#automatic-retry-429--503)
+- Document operations reject blank IDs and path segments equal to `.` or `..` before sending a request. This prevents a single-document read from becoming a visit.
+
 ## [4.0.0-preview.2] - 2026-12-14
 
 - The SDK adds a .NET 11 target alongside .NET 8 and 10. Building the repository requires the .NET 11 SDK. Each target uses its default C# language version.

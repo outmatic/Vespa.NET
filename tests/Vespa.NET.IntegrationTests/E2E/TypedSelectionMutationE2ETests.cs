@@ -113,8 +113,10 @@ public sealed class TypedSelectionMutationE2ETests(VespaFixture fixture)
                     selection: p => p.Category == tag && p.Price < 25, cluster: "content")).DocumentCount ?? 0;
 
             Assert.Equal(2L, count);
-            Assert.Null(await documents.GetAsync<MutationProduct>(ids[0]));
-            Assert.Null(await documents.GetAsync<MutationProduct>(ids[1]));
+            // The selection visit can complete before each removal is visible to GET.
+            foreach (var id in ids.Take(2))
+                await AssertFieldChangedAsync(async token => await documents.GetAsync<MutationProduct>(id, cancellationToken: token) is not null,
+                    original: true, expected: false);
             Assert.Equal(30, (await documents.GetAsync<MutationProduct>(ids[2]))?.Fields?.Price);
         }
         finally

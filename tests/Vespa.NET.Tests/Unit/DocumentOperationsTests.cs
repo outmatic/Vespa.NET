@@ -224,6 +224,9 @@ public class DocumentOperationsTests : IDisposable
     [InlineData("id:test:testdoc:n=9223372036854775807:doc-1", "/document/v1/test/testdoc/number/9223372036854775807/doc-1")]
     // Bare IDs that merely contain "::" are not full Vespa IDs and must not be truncated
     [InlineData("a::b", "/document/v1/test/testdoc/docid/a%3A%3Ab")]
+    [InlineData("..hidden", "/document/v1/test/testdoc/docid/..hidden")]
+    [InlineData("id:test:testdoc::a.b", "/document/v1/test/testdoc/docid/a.b")]
+    [InlineData("%2E", "/document/v1/test/testdoc/docid/%252E")]
     [InlineData("id:short", "/document/v1/test/testdoc/docid/id%3Ashort")]
     public async Task GetAsync_NormalizesId_WithoutCorruptingUserPart(string docId, string expectedUrl)
     {
@@ -245,7 +248,15 @@ public class DocumentOperationsTests : IDisposable
     [InlineData("id:test:testdoc:g=:doc-1")]
     [InlineData("id:test:testdoc:g=blue,n=1:doc-1")]
     [InlineData("id::testdoc::doc-1")]
-    public async Task Crud_WithMalformedFullId_SendsNoRequest(string id)
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("id:test:testdoc::")]
+    [InlineData("id:test:testdoc:: ")]
+    [InlineData("id:test:testdoc::.")]
+    [InlineData("id:test:testdoc:n=1:")]
+    [InlineData("id:test:testdoc:g=team:..")]
+    [InlineData("id:test:testdoc:g=.:doc-1")]
+    public async Task Crud_WithInvalidId_SendsNoRequest(string id)
     {
         var fields = new Dictionary<string, FieldOperation> { ["name"] = FieldOp.Assign("name") };
 
@@ -253,6 +264,25 @@ public class DocumentOperationsTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.PutAsync(id, new TestDocument(), "testdoc"));
         await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.UpdateFieldsAsync(id, fields, "testdoc"));
         await Assert.ThrowsAsync<ArgumentException>("documentId", () => _documentOps.DeleteAsync(id, "testdoc"));
+        Assert.Empty(_mockHandler.Invocations);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task InvalidAddressSegments_AreRejectedBeforeSending(string segment)
+    {
+        await Assert.ThrowsAsync<ArgumentException>("localId", () => _documentOps.GetByGroupAsync<TestDocument>("team", segment, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("localId", () => _documentOps.DeleteByNumberAsync(1, segment, "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("group", () => _documentOps.PutByGroupAsync(segment, "item", new TestDocument(), "testdoc"));
+        await Assert.ThrowsAsync<ArgumentException>("namespace", () => _documentOps.GetAsync<TestDocument>("item", "testdoc", segment));
+        Assert.Throws<ArgumentException>("options", () => _documentOps.VisitAsync<TestDocument>("testdoc", options: new() { Group = segment }));
+        Assert.Throws<ArgumentException>("requestOptions", () =>
+        {
+            _ = _documentOps.DeleteBySelectionAsync("true", "testdoc", cluster: "content", requestOptions: new() { Group = segment });
+        });
         Assert.Empty(_mockHandler.Invocations);
     }
 

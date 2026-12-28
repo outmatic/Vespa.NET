@@ -7,17 +7,17 @@ GitHub uses the workflow at the pushed ref. Each release branch carries its own 
 
 | Release | Tag example | NuGet packages in publication order | Branch line |
 | --- | --- | --- | --- |
-| SDK | `sdk-v4.0.0-preview.2` | `Vespa.NET.Models`, `Vespa.NET`, `Vespa.NET.Testcontainers` | 3.x and 4.x |
+| SDK | `sdk-v4.0.0-rc.1` | `Vespa.NET.Models`, `Vespa.NET`, `Vespa.NET.Testcontainers` | 3.x and 4.x |
 | VectorData | `vectordata-v3.0.0-preview.1` | `Vespa.NET.VectorData` | 4.x |
 | Agent Framework | `agentframework-v2.0.0-preview.1` | `Vespa.NET.AgentFramework` | 4.x |
 
 The SDK projects share `VersionPrefix` and `VersionSuffix` in `Directory.Build.props`.
-For a preview, `4.0.0` and `preview.2` produce `4.0.0-preview.2`. Remove the suffix for the stable release.
+For the first release candidate, `4.0.0` and `rc.1` produce `4.0.0-rc.1`. Remove the suffix for the stable release.
 Each connector sets its own version in its project file.
 
 ## Verify a candidate locally
 
-Pack the solution into a new empty directory. From the repository root, run `python3 scripts/verify-sdk-publish.py <directory>` with a Native AOT toolchain installed. The script restores the local SDK in isolation and executes a trimmed and a Native AOT consumer on all three target frameworks. Check [the preview 2 checklist](preview-2.md) for the live matrix.
+Pack the solution into a new empty directory. From the repository root, run `python3 scripts/verify-sdk-publish.py <directory>` with a Native AOT toolchain installed. The script restores the local SDK in isolation and executes a trimmed and a Native AOT consumer on all three target frameworks. See the [RC 1 checklist](rc-1.md) for the live matrix and package checks.
 
 ## Publish from a reviewed commit
 

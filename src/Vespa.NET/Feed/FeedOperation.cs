@@ -151,6 +151,8 @@ public abstract class FeedOperation
 
     internal abstract Task<VespaResponse> ExecuteAsync(IDocumentOperations documents, string defaultNamespace, CancellationToken cancellationToken);
 
+    internal virtual bool CanRetry => true;
+
     internal DocumentKey GetDocumentKey(string defaultNamespace)
     {
         var ns = Namespace ?? defaultNamespace;
@@ -191,6 +193,8 @@ public abstract class FeedOperation
         string documentType, string? ns, bool createIfMissing, string? condition, DocumentRequestOptions? requestOptions)
         : FeedOperation(FeedOperationKind.Update, id, documentType, ns, condition, requestOptions)
     {
+        internal override bool CanRetry => FieldUpdateRetry.IsIdempotent(fields);
+
         internal override Task<VespaResponse> ExecuteAsync(IDocumentOperations documents, string defaultNamespace, CancellationToken cancellationToken) =>
             documents.UpdateFieldsAsync(Id, fields, DocumentType, Namespace ?? defaultNamespace, createIfMissing, Condition, RequestOptions, cancellationToken);
     }

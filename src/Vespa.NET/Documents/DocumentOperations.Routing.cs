@@ -9,6 +9,17 @@ public sealed partial class DocumentOperations
     private string ResolveNamespace(string? @namespace) =>
         @namespace ?? _options.DefaultNamespace;
 
+    private static string EscapePathSegment(string value, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
+        // EscapeDataString leaves dots intact. Uri would normalize these segments
+        // away, potentially turning a single-document GET into a visit.
+        if (value is "." or "..")
+            throw new ArgumentException("A document path segment cannot be '.' or '..'.", parameterName);
+
+        return Uri.EscapeDataString(value);
+    }
+
     /// <summary>
     /// Validated and escaped <c>/document/v1/{namespace}/{documentType}</c> prefix.
     /// The document type must be an identifier; the namespace is escaped as a path segment.
@@ -17,7 +28,7 @@ public sealed partial class DocumentOperations
     {
         VespaIdentifier.ValidateDocumentType(documentType);
 
-        return $"{VespaPaths.DocV1}/{Uri.EscapeDataString(ns)}/{Uri.EscapeDataString(documentType)}";
+        return $"{VespaPaths.DocV1}/{EscapePathSegment(ns, "namespace")}/{Uri.EscapeDataString(documentType)}";
     }
 
     private string DocBasePath(string documentType, string? @namespace) =>
@@ -33,7 +44,7 @@ public sealed partial class DocumentOperations
         var prefix = DocTypePrefix(documentType, ResolveNamespace(@namespace));
 
         return group is not null
-            ? $"{prefix}/group/{Uri.EscapeDataString(group)}"
+            ? $"{prefix}/group/{EscapePathSegment(group, optionsParameter)}"
             : $"{prefix}/number/{FormatDocumentNumber(number!.Value, optionsParameter)}";
     }
 
@@ -67,11 +78,12 @@ public sealed partial class DocumentOperations
                     $"Document ID '{documentId}' addresses document type '{parts.DocumentType}', but the operation targets document type '{documentType}'.",
                     nameof(documentId));
 
+            var userId = EscapePathSegment(parts.UserSpecified, nameof(documentId));
             path = parts switch
             {
-                { Group: not null } => $"{prefix}/group/{Uri.EscapeDataString(parts.Group)}/{Uri.EscapeDataString(parts.UserSpecified)}",
-                { Number: { } number } => $"{prefix}/number/{number.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(parts.UserSpecified)}",
-                _ => $"{prefix}/docid/{Uri.EscapeDataString(parts.UserSpecified)}"
+                { Group: not null } => $"{prefix}/group/{EscapePathSegment(parts.Group, nameof(documentId))}/{userId}",
+                { Number: { } number } => $"{prefix}/number/{number.ToString(CultureInfo.InvariantCulture)}/{userId}",
+                _ => $"{prefix}/docid/{userId}"
             };
         }
         else
@@ -79,7 +91,7 @@ public sealed partial class DocumentOperations
             if (VespaDocumentId.GetUserSpecified(documentId) != documentId)
                 throw new ArgumentException($"'{documentId}' is not a valid full Vespa document ID.", nameof(documentId));
 
-            path = $"{prefix}/docid/{Uri.EscapeDataString(documentId)}";
+            path = $"{prefix}/docid/{EscapePathSegment(documentId, nameof(documentId))}";
         }
 
         return (ns, BuildUrl(path, requestOptions, extraParams));

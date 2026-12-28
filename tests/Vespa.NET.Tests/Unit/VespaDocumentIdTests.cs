@@ -61,6 +61,9 @@ public class VespaDocumentIdTests
     [InlineData("id:onlythree:segments")]    // too few segments
     [InlineData("id::type::user")]           // empty namespace
     [InlineData("id:ns:::user")]             // empty document type
+    [InlineData("id:ns:type::")]
+    [InlineData("id:ns:type:n=1: ")]
+    [InlineData("id:ns:type:g=team:")]
     [InlineData("id:ns:type:bogus:user")]    // invalid key/value pair
     [InlineData("id:ns:type:n=abc:user")]    // non-numeric n=
     [InlineData("id:ns:type:g=:user")]       // empty group

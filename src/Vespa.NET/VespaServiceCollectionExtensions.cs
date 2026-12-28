@@ -259,7 +259,7 @@ public static partial class VespaServiceCollectionExtensions
         // Add retry policy if enabled
         if (options is { EnableRetry: true, MaxRetryAttempts: > 0 })
         {
-            resilienceBuilder.AddRetry(new HttpRetryStrategyOptions
+            var retry = new HttpRetryStrategyOptions
             {
                 MaxRetryAttempts = options.MaxRetryAttempts,
                 Delay = TimeSpan.FromMilliseconds(100),
@@ -273,7 +273,11 @@ public static partial class VespaServiceCollectionExtensions
 
                     return ValueTask.CompletedTask;
                 }
-            });
+            };
+            var isTransient = retry.ShouldHandle;
+            retry.ShouldHandle = async args =>
+                await isTransient(args) && FieldUpdateRetry.CanRetry(args.Context.GetRequestMessage());
+            resilienceBuilder.AddRetry(retry);
         }
 
         // Add circuit breaker if enabled
